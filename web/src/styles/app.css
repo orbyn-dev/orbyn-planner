@@ -66,6 +66,8 @@ button { cursor: pointer; }
 
 /* Shell */
 .app { position: relative; height: 100dvh; display: grid; grid-template-columns: var(--sp-56) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+/* Windows chrome owns a row; account pages already reserve it in their own padding. */
+:root[data-titlebar="windows"] .app { top: var(--titlebar); height: calc(100dvh - var(--titlebar)); }
 .app:has(.side[data-pinned="true"]) { grid-template-columns: var(--side-w, var(--sp-224)) minmax(0, 1fr); }
 /* Live regions and other helpers stay out of the grid, so the sidebar and the
    sheet always fill the window. */

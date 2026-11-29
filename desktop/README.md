@@ -29,6 +29,14 @@ cd src-tauri && cargo clippy
 cd src-tauri && cargo audit     # dependency advisories
 ```
 
+After building the web app, its title-bar layout regression can run against an already installed Chromium without downloads or a real user profile:
+
+```bash
+node ../web/scripts/titlebar-layout.mjs --dist ../web/dist --browser "<Chromium executable>" --out "<results.json>"
+```
+
+It checks Windows workspace/header separation at 900px and 1280px, pinned and collapsed sidebars in Light, Dark and Dim, unchanged Mac/browser workspace origins, and account-page padding. Native commands are stubbed in disposable browser contexts; this does not test native dragging, menus or caption behavior.
+
 **Builds are unsigned and not notarised yet.** macOS will warn about an unidentified developer and Windows SmartScreen about an unknown publisher; installers are for testing only.
 
 Production builds need an `https://` engine URL (`ORBYN_ENGINE_URL`); plain `http://` is accepted only for localhost and 127.0.0.1 in `npm run dev`.
