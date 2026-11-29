@@ -176,9 +176,10 @@ jobs:
         env:
           ORBYN_ENGINE_DIR: ${{ github.workspace }}/engine
       # Types and lint ran in "Cheap checks". The task-status vectors are read from the pinned engine checkout (the one generate:check uses).
+      # Shared runners can execute several PRs together. Bound test workers to avoid CPU contention;
+      # every test and its existing timeout still runs unchanged.
       - if: env.RUN == 'true'
-        # Bound parallel DOM/crypto suites on shared runners; keep every test and its timeout unchanged.
-        run: npm test -- --maxWorkers=4
+        run: npm test -- --maxWorkers=2
         env:
           ORBYN_ENGINE_DIR: ${{ github.workspace }}/engine
       - if: env.RUN == 'true'
