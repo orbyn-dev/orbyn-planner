@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { holdMemoryOnly } from "../lib/browserStorage";
 import { getSidebarSnapshot } from "./sidebarControls";
+import * as titlebar from "./titlebar";
 
 let setDesktop: (desktop: boolean) => void;
 
@@ -40,6 +41,44 @@ async function collapse() {
 }
 
 describe("desktop sidebar rail", () => {
+  it("keeps the saved expanded resize width across collapse, peek and pin", async () => {
+    localStorage.setItem("orbyn-planner.sidebar-width", "320");
+    render(<App />);
+    const rail = screen.getByRole("separator", { name: "Resize sidebar" });
+    expect(rail).toHaveAttribute("aria-valuenow", "320");
+    fireEvent.keyDown(rail, { key: "ArrowRight" });
+    expect(rail).toHaveAttribute("aria-valuenow", "336");
+    expect(localStorage.getItem("orbyn-planner.sidebar-width")).toBe("336");
+    expect(screen.getByRole("main").closest(".app")?.getAttribute("style")).toContain("--side-w: 336px");
+    const side = await collapse();
+    expect(screen.queryByRole("separator", { name: "Resize sidebar" })).toBeNull();
+    fireEvent.pointerEnter(side, { pointerType: "mouse" });
+    expect(pin()).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(pin());
+    expect(screen.getByRole("separator", { name: "Resize sidebar" })).toHaveAttribute("aria-valuenow", "336");
+  });
+
+  it("uses one pin state for the macOS title row and the sidebar toggle", async () => {
+    vi.spyOn(titlebar, "isMacShell").mockReturnValue(true);
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(pin()).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    await userEvent.click(pin());
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("retains the former title-row hidden preference until a pin choice replaces it", async () => {
+    localStorage.setItem("orbyn-planner.sidebar-hidden", "1");
+    const app = render(<App />);
+    expect(pin()).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(pin());
+    app.unmount();
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("shares pin state with external header controls and permits a fresh rail entry", () => {
     const app = render(<App />);
     expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });

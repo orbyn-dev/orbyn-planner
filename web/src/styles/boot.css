@@ -1,0 +1,31 @@
+/*
+ * The splash while the app opens (Planner Designs `p-splash`; the ask is orbyn-designs `briefs/planner-splash`).
+ * Linked from index.html rather than imported by main.tsx, so it paints in the first frame: before the JS
+ * bundle, the fonts and the engine's WebAssembly. Every value is a token.
+ *
+ * It is on screen from the first frame the window shows, so a launch starts with the mark instead of an empty
+ * window, and src/app/bootSplash.ts fades it out over the first real screen once it has been there long enough
+ * to be seen. Nothing moves, so reduced motion has nothing to turn off: the only thing that changes is opacity,
+ * at --m-fast, which the motion rules allow.
+ */
+@import "./tokens.css";
+
+/* The page is the app's own colour from its first paint, before the bundle, the fonts and the WebAssembly. */
+html { background: var(--bg); }
+
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--t2);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity var(--m-fast) var(--m-out);
+}
+#boot .boot-mark { width: var(--sp-64); height: var(--sp-64); display: block; }
+
+/* The first real screen has painted: fade out over it. */
+html[data-booted] #boot { opacity: 0; }

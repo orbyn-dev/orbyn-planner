@@ -8,12 +8,20 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; }
-/* The macOS desktop shell draws up to the top edge; --titlebar is the height it keeps clear for the traffic lights (src/app/titlebar.ts). */
+/* The macOS desktop shell draws up to the top edge and the traffic lights sit over it (src/app/titlebar.ts, Components `window-title-row`):
+   a 44 px row, no band. --titlebar is what single-pane screens keep clear under it; the sidebar starts its first control 56 px down. */
 :root { --titlebar: calc(var(--sp-28) * 0); }
-:root[data-titlebar="overlay"] { --titlebar: var(--sp-28); }
-.titlebar { position: fixed; inset: 0 0 auto 0; height: var(--titlebar); z-index: 200; }
+:root[data-titlebar="overlay"] { --titlebar: var(--sp-44); }
+.titlebar { position: fixed; inset: 0 0 auto 0; height: var(--sp-20); z-index: 200; }
+.titlerow { position: fixed; inset: 0 0 auto 0; height: var(--sp-44); z-index: 210; pointer-events: none; }
+.tr-drag { position: absolute; inset: 0 auto 0 0; width: var(--side-w, var(--sp-224)); pointer-events: auto; }
+.tr-buttons { position: absolute; top: var(--sp-8); left: var(--sp-80); display: flex; gap: var(--sp-2); pointer-events: auto; }
+.tbi { display: grid; place-items: center; width: var(--sp-28); height: var(--sp-28); padding: 0; border: 0; border-radius: var(--r-7); background: none; color: var(--t3); }
+.tbi .ic { width: var(--sp-16); height: var(--sp-16); }
+.tbi:hover:not(.dim) { background: var(--raise); color: var(--t1); }
+/* Dimmed: the design's t4 at 55% (about 24% ink); the repo keeps t4 out of text colours, so it is t3 at the same strength. */
+.tbi.dim { opacity: .43; cursor: default; }
 body {
-  padding-top: var(--titlebar);
   margin: 0; background: var(--bg); color: var(--t1);
   font: var(--fw-regular) var(--fs-13)/1.45 var(--sans); -webkit-font-smoothing: antialiased;
 }
@@ -34,17 +42,17 @@ button { cursor: pointer; }
 .ic.sm { width: var(--sp-13); height: var(--sp-13); }
 
 /* Shell */
-.app { position: relative; height: calc(100dvh - var(--titlebar)); display: grid; grid-template-columns: var(--sp-56) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
-.app:has(.side[data-pinned="true"]) { grid-template-columns: var(--sp-224) minmax(0, 1fr); }
+.app { position: relative; height: 100dvh; display: grid; grid-template-columns: var(--sp-56) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.app:has(.side[data-pinned="true"]) { grid-template-columns: var(--side-w, var(--sp-224)) minmax(0, 1fr); }
 /* Live regions and other helpers stay out of the grid, so the sidebar and the
    sheet always fill the window. */
 .toast-live { position: fixed; right: var(--sp-12); bottom: var(--sp-12); z-index: 50; width: var(--sp-340); max-width: calc(100vw - var(--sp-24)); display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-8); pointer-events: none; }
 .toast-live > * { pointer-events: auto; }
-.side { position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-8); width: var(--sp-56); min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); border-right: var(--bw) solid var(--line); }
-.side[data-expanded="true"] { width: var(--sp-224); }
+.side { position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-8); width: var(--sp-56); min-width: 0; min-height: 0; overflow: visible; background: var(--bg); border-right: var(--bw) solid var(--line); }
+.side[data-expanded="true"] { width: var(--side-w, var(--sp-224)); }
 .side[data-expanded="true"][data-pinned="false"] { box-shadow: var(--sh-pop); }
 .side .primary { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.side .side-toggle, .side .nav, .side .search { flex: none; display: flex; align-items: center; gap: var(--sp-12); width: 100%; height: var(--sp-36); padding: 0 var(--sp-10); border: 0; border-radius: var(--r-6); white-space: nowrap; font-size: var(--fs-13); color: var(--t2); }
+.side .side-toggle, .side .nav, .side .search { flex: none; display: flex; align-items: center; gap: var(--sp-12); width: 100%; height: var(--sp-36); padding: 0 var(--sp-10); border: 0; border-radius: var(--r-6); white-space: nowrap; overflow: hidden; font-size: var(--fs-13); color: var(--t2); }
 .side .side-toggle { margin-bottom: var(--sp-8); background: transparent; text-align: left; }
 .side .side-toggle:hover { background: var(--raise); }
 .side .ic, .side .ic.sm { width: var(--sp-18); height: var(--sp-18); }
@@ -54,6 +62,19 @@ button { cursor: pointer; }
 .side[data-expanded="false"] .nav[data-badge="true"]::after { content: ""; position: absolute; top: var(--sp-4); right: var(--sp-4); width: var(--sp-6); height: var(--sp-6); border-radius: var(--r-round); background: var(--t3); }
 .side[data-expanded="false"] .nav[data-badge="true"]:has(.amber)::after { background: var(--amber); }
 .side .nav.bottom { margin-top: auto; }
+:root[data-titlebar="overlay"] .side { padding-top: var(--sp-56); }
+:root[data-titlebar="overlay"] .sheet { border-top: 0; border-radius: 0; } /* the unified window: the sheet runs to the top edge, no top border and no top radius */
+/* The resize rail on the sidebar's right edge, as in Engineering: 16 px to grab, a 2 px line while hovered, focused or dragged. */
+.side-rail { position: absolute; z-index: 3; top: 0; right: calc(var(--sp-8) * -1); bottom: 0; width: var(--sp-16); cursor: col-resize; touch-action: none; }
+.side-rail::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--sp-7); width: var(--sp-2); border-radius: var(--r-2); background: color-mix(in srgb, var(--t1) 60%, transparent); opacity: 0; transition: opacity var(--m-fast) var(--m-io); }
+.side-rail:hover::after, .side-rail:focus-visible::after, .side-rail[data-dragging]::after { opacity: 1; }
+/* The width pill while dragging: the width, and the limit it stopped at. */
+.side-pill { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 8; pointer-events: none; padding: var(--sp-4) var(--sp-7); border-radius: var(--r-7); background: var(--t1); color: var(--main); font: var(--fs-11)/1 var(--mono); white-space: nowrap; }
+:root.resizing, :root.resizing * { user-select: none; cursor: col-resize !important; } /* while the sidebar is dragged: no text selection, one cursor */
+.nav .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-rail:focus-visible { outline: none; }
+.app:has(.side[data-pinned="false"]) .tr-drag { width: var(--sp-56); }
+:root[data-titlebar="overlay"] .app:has(.side[data-pinned="false"]) .sheet { padding-top: var(--sp-44); }
 .search {
   display: flex; align-items: center; gap: var(--sp-8); height: var(--sp-32); margin-bottom: var(--sp-4); padding: 0 var(--sp-10);
   border-radius: var(--r-9); background: var(--raise); color: var(--t3);
@@ -83,6 +104,14 @@ button { cursor: pointer; }
 .ph h1, .ph h2, .ph h3 { font-size: var(--fs-22); font-weight: var(--fw-medium); letter-spacing: var(--ls-title); color: var(--t1); }
 .ph .sub { color: var(--t3); }
 .ph .acts { margin-left: auto; display: flex; gap: var(--sp-6); align-self: center; }
+/* Narrow pages (a window at its 900 px minimum next to a wide sidebar leaves about 480 px): a heading and a label never wrap, the date line shortens
+   with an ellipsis, and the actions drop to a line of their own instead of squeezing the heading. Nothing changes while everything fits. */
+.btn, .ghost, .danger, .pill { white-space: nowrap; }
+.ph { flex-wrap: wrap; row-gap: var(--sp-6); }
+.ph h1, .ph h2, .ph h3 { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph .sub { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph .acts { flex-wrap: wrap; }
+.ph .acts > * { flex: none; }
 
 .btn {
   display: inline-flex; align-items: center; gap: var(--sp-6); height: var(--sp-30); padding: 0 var(--sp-13); border: 0; border-radius: var(--r-9);
@@ -146,6 +175,12 @@ button { cursor: pointer; }
   .today-cols { flex: 1; overflow: hidden; }
   .today-cols > .blk:first-child { overflow: auto; min-height: 0; padding-right: var(--sp-10); }
 }
+/* Narrow Today (Planner Designs v69 p-narrow-today-480): under 560 px the counts sit two by two, the week at a glance goes under the day, the page scrolls as one, and the date shortens. */
+@media (min-width: 768px) {
+  .sheet-main[data-tight] .today-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.sheet-main[data-tight] .today-cols { grid-template-columns: minmax(0, 1fr); flex: none; overflow: visible; }
+.sheet-main[data-tight] .today-cols > .blk:first-child { overflow: visible; padding-right: 0; }
 .card.red-ring { max-width: var(--sp-520); box-shadow: inset 0 0 0 var(--bw) var(--red-bg); }
 .row .meta.amber { color: var(--amber-text); font-weight: var(--fw-medium); }
 .sw { width: var(--sp-8); height: var(--sp-8); border-radius: var(--r-3); display: inline-block; }
@@ -176,10 +211,26 @@ button { cursor: pointer; }
 
 .split { display: grid; grid-template-columns: var(--sp-260) minmax(0, 1fr); min-height: 0; flex: 1; }
 .split > .l { border-right: var(--bw) solid var(--line); padding: var(--sp-12) var(--sp-10); display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.split > .l .nav { width: 100%; border: 0; background: transparent; text-align: left; font-size: var(--fs-13); }
+/* The design's base .nav is 32px; only the global sidebar narrows it (.side .nav), so a split page's rows keep 32 (Planner Designs settings). */
+.split > .l .nav { width: 100%; height: var(--sp-32); border: 0; background: transparent; text-align: left; font-size: var(--fs-13); }
 .split > .l .nav.on { background: var(--sel); }
 .split > .r { min-width: 0; display: flex; flex-direction: column; }
-.split .ph h1, .split .ph h2 { font-size: var(--fs-18); }
+/* Narrow Settings and Lists: the category or list column shrinks, then (under 560 px, as on the phone) goes above the page; rows may wrap and grow instead of
+   overlapping, and their controls wrap onto the next line. */
+.sheet-main[data-narrow] .split { grid-template-columns: var(--sp-200) minmax(0, 1fr); }
+.sheet-main[data-tight] .split { grid-template-columns: minmax(0, 1fr); }
+/* Settings under 560 px: one Category row above the page opens the list of categories (Planner Designs v69 p-narrow-settings-480). */
+.catrow { display: flex; align-items: center; justify-content: space-between; width: 100%; height: var(--sp-40); text-align: left; }
+.catrow > span:last-child { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--t1); }
+.catlist { display: flex; flex-direction: column; }
+.catlist .nav { width: 100%; height: var(--sp-40); justify-content: space-between; border: 0; background: transparent; text-align: left; }
+.catlist .nav.on { background: var(--sel); }
+.sheet-main[data-narrow] .kv { height: auto; min-height: var(--sp-26); flex-wrap: wrap; row-gap: var(--sp-4); }
+.sheet-main[data-narrow] .kv[style*="height"] { height: auto !important; min-height: var(--sp-40); }
+.sheet-main[data-narrow] .ctl { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.sheet-main[data-narrow] .srow { flex-wrap: wrap; }
+/* A split page keeps its 22px heading; only the settings category title is smaller (Planner Designs settings). */
+.split .ph h2 { font-size: var(--fs-18); }
 
 /* Phone */
 .tabbar { display: none; }
@@ -233,6 +284,13 @@ button { cursor: pointer; }
 .sheet-grid { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
 .sheet-grid.has-panel { grid-template-columns: minmax(0, 1fr) var(--sp-420); }
 .sheet-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
+/* A sheet under 880 px has no room for the 420 px panel beside a usable page (a narrow window, or a wide sidebar): the panel covers the page, as it does on the phone. */
+@media (min-width: 768px) {
+  .sheet-grid[data-overlay] { position: relative; }
+  .sheet-grid[data-overlay].has-panel { grid-template-columns: minmax(0, 1fr); }
+  .sheet-grid[data-overlay] .task-panel { position: absolute; inset: 0; z-index: 5; border-left: 0; }
+  .sheet-grid[data-overlay].has-panel .sheet-main { visibility: hidden; }
+}
 .visually-hidden { position: absolute; width: var(--sp-1); height: var(--sp-1); overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .link-btn { background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
 .note { font-size: var(--fs-12-5); }
@@ -488,12 +546,46 @@ button.pillx { border: 0; }
 .menu button:hover, .menu button:focus-visible { background: var(--sel); }
 .move-btn { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--t3); font-size: var(--fs-11-5); text-decoration: underline; text-underline-offset: var(--sp-2); }
 .board.scroll { overflow-x: auto; }
+/* Narrow Tasks: the List column goes first, then Priority (as on the phone), so the title keeps room; the Board's lanes keep a readable width and the board scrolls sideways. */
+@media (min-width: 768px) {
+  .sheet-main[data-table] .tr.tasks { grid-template-columns: var(--sp-22) minmax(0, 1fr) var(--sp-84) !important; }
+  .sheet-main[data-table] .tr.tasks > :nth-child(3), .sheet-main[data-table] .tr.tasks > :nth-child(5) { display: none; }
+  .sheet-main[data-table] .tr.tasks, .sheet-main[data-table] .tr.projects { min-height: var(--sp-46); }
+}
+.tcell { display: flex; flex-direction: column; min-width: 0; }
+/* Under a task's (or project's) title in a narrow table: its list (or next task) in muted text. */
+.tcell .lst { display: none; align-items: center; gap: var(--sp-5); color: var(--t3); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcell .lst .sw { flex: none; }
+@media (min-width: 768px) { .tcell .lst { display: flex; } }
+/* Narrow Board (Planner Designs v69 p-narrow-board-480): lanes keep 260 px and scroll sideways with snap, the next lane peeks in, and a lane's header stays at the top of its lane. Only the board scrolls sideways. */
+.sheet-main[data-narrow] .board:not(.scroll) { grid-auto-flow: column; grid-auto-columns: var(--sp-260); grid-template-columns: none !important; align-items: start; flex: 1 1 auto; min-height: 0; overflow: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--sp-28); }
+.sheet-main[data-narrow] .board:not(.scroll) .lane { scroll-snap-align: start; }
+.sheet-main[data-narrow] .board:not(.scroll) .lane-h { position: sticky; top: 0; z-index: 1; background: var(--raise); }
+/* Narrow Tasks (Planner Designs v70 p-narrow-tasks-filters-480, -active-480, -search-480, -search-empty-480): a Filters sheet, a row of the filters that are on, and an inline search. */
+.actv { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-28) var(--sp-8); }
+.actv .pill.sm { gap: var(--sp-4); }
+.srow-bar { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-22) var(--sp-28) var(--sp-8); }
+.srow-bar .srch { flex: 1; display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.srow-bar .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--t1); outline: none; }
+.srow-bar .srch:focus-within { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
+.srow-bar + .nwhint { padding: 0 var(--sp-28) var(--sp-6); }
+.hl { background: var(--sel); border-radius: var(--r-3); }
+.nores { display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); padding: var(--sp-40) var(--sp-28); text-align: center; color: var(--t3); }
+.nores b { color: var(--t1); font-weight: var(--fw-medium); }
+.modal-back.sheet-back { align-items: flex-end; padding: 0; }
+.filter-sheet { width: 100%; max-width: none; max-height: 90%; overflow: auto; border-radius: var(--r-16) var(--r-16) 0 0; padding: var(--sp-10) var(--sp-20) var(--sp-20); gap: var(--sp-8); }
+.filter-sheet .grab { align-self: center; width: var(--sp-36); height: var(--sp-4); border-radius: var(--r-pill); background: var(--line2); }
+.filter-sheet .fh { display: flex; align-items: baseline; justify-content: space-between; }
+.filter-sheet .fh span { color: var(--t3); font-size: var(--fs-12); }
+.filter-sheet .cg { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.filter-sheet .fa { display: flex; justify-content: space-between; gap: var(--sp-8); padding-top: var(--sp-8); }
+.sheet-main[data-narrow] .board:not(.scroll) { grid-auto-flow: column; grid-auto-columns: minmax(var(--sp-176), 1fr); grid-template-columns: none !important; overflow-x: auto; }
 .project-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .month-row { display: contents; }
 .md:focus-visible, .slot:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-n2); }
 
 /* Accounts: the public pages, the approval screen, the devices list */
-.public-page { min-height: calc(100dvh - var(--titlebar)); display: flex; align-items: center; justify-content: center; padding: var(--sp-24) var(--sp-16); background: var(--bg); }
+.public-page { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: calc(var(--sp-24) + var(--titlebar)) var(--sp-16) var(--sp-24); background: var(--bg); }
 .public { display: flex; flex-direction: column; align-items: center; gap: var(--sp-16); max-width: var(--sp-640); text-align: center; }
 .public h1 { font-size: var(--fs-30); font-weight: var(--fw-medium); letter-spacing: var(--ls-heading); color: var(--t1); }
 .public p { color: var(--t3); max-width: 46ch; }
@@ -508,6 +600,9 @@ button.pillx { border: 0; }
 .account-actions { display: flex; gap: var(--sp-8); justify-content: flex-end; flex-wrap: wrap; }
 .amber-text { color: var(--amber-text); font-weight: var(--fw-medium); }
 .device-row b { align-items: center; }
+/* A device's Remove is a word after its state, not a button box (Planner Designs settings-account). */
+.device-row .link-btn { color: var(--red); }
+.device-row .link-btn:disabled { color: var(--t3); }
 
 /* Tags: a small chip next to a task's title, and the row that manages them in the task panel */
 .ttwrap { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; overflow: hidden; }
@@ -694,8 +789,8 @@ button.pillx { border: 0; }
 .pm-empty { margin: var(--sp-14) 0 0; }
 
 /* In the task and event panels and the new task and event cards a row is a label and its value; the control looks like the value until it is hovered or focused. */
-.task-panel .kv .ctl .inp, .authcard .kv .ctl .inp { border-color: transparent; background: transparent; text-align: right; }
-.task-panel .kv .ctl .inp:hover, .authcard .kv .ctl .inp:hover, .task-panel .kv .ctl .inp:focus-visible, .authcard .kv .ctl .inp:focus-visible { border-color: var(--line2); background: var(--raise); }
+.task-panel .kv .ctl .inp, .authcard .kv .ctl .inp, .split .kv .ctl .inp { border-color: transparent; background: transparent; text-align: right; }
+.task-panel .kv .ctl .inp:hover, .authcard .kv .ctl .inp:hover, .split .kv .ctl .inp:hover, .task-panel .kv .ctl .inp:focus-visible, .authcard .kv .ctl .inp:focus-visible, .split .kv .ctl .inp:focus-visible { border-color: var(--line2); background: var(--raise); }
 /* The View options popover on Tasks. */
 .view-options { display: flex; flex-direction: column; gap: var(--sp-8); width: var(--sp-280); }
 .vo-group { display: flex; flex-direction: column; gap: var(--sp-6); align-items: flex-start; }
@@ -783,9 +878,37 @@ button.pillx { border: 0; }
 @media (min-width: 768px) {
   .ph:has(.pills) { flex-wrap: nowrap; }
   .ph:has(.pills) h1, .ph:has(.pills) h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ph:has(.pills) .sub { white-space: nowrap; }
+  .ph:has(.pills) .sub { flex: none; white-space: nowrap; }
   .ph:has(.pills) .acts { flex: none; flex-wrap: nowrap; }
 }
+/* Narrow Calendar on a desktop window (Planner Designs v69 p-narrow-week-480, p-narrow-month-480): below 760 px the toolbar is a title row and a bar with the arrows,
+   the range and the views; the week is three days; the side column goes under the grid. */
+@media (min-width: 768px) {
+  .sheet-main[data-narrow] .ph:has(.pills) { flex-wrap: wrap; }
+  .sheet-main[data-narrow] .ph:has(.pills) .acts { flex-wrap: wrap; max-width: 100%; }
+  .sheet-main[data-narrow] .calwrap, .sheet-main[data-narrow] .calwrap.day { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .sheet-main[data-narrow] .cal-side { border-left: 0; border-top: var(--bw) solid var(--line); max-height: var(--sp-200); }
+  .sheet-main[data-narrow] .month { padding-left: var(--sp-16); padding-right: var(--sp-16); }
+}
+.nwbar { display: flex; align-items: center; gap: var(--sp-6); padding: var(--sp-2) var(--sp-20) var(--sp-8); }
+.nwbar .rng { font-size: var(--fs-13); color: var(--t2); white-space: nowrap; }
+.nwbar .sp { flex: 1; }
+.nwbar .ghost.icon { background: none; }
+.nwbar .pills { flex-wrap: nowrap; }
+.pill.sm { height: var(--sp-26); padding: 0 var(--sp-9); }
+.nwhint { padding: 0 var(--sp-20) var(--sp-6); font-size: var(--fs-11-5); color: var(--t3); }
+.md.sel { box-shadow: inset 0 0 0 var(--bw-2) var(--t1); border-radius: var(--r-8); }
+/* The day agenda over the narrow month (Planner Designs v70 p-narrow-month-agenda-480). */
+.pnltop { display: flex; align-items: center; gap: var(--sp-8); padding-bottom: var(--sp-8); }
+.agttl { display: flex; align-items: baseline; gap: var(--sp-8); padding: var(--sp-8) 0 var(--sp-4); }
+.agttl b { font-size: var(--fs-18); font-weight: var(--fw-medium); color: var(--t1); }
+.agttl span { color: var(--t3); font-size: var(--fs-12-5); }
+.agempty { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-24) 0; }
+.agempty b { font-weight: var(--fw-medium); color: var(--t1); }
+.agempty span { color: var(--t3); }
+.dots { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.dots i { width: var(--sp-6); height: var(--sp-6); border-radius: var(--r-round); display: inline-block; }
+.dots em { font-style: normal; font-size: var(--fs-10-5); color: var(--t3); margin-left: var(--sp-1); }
 @media (max-width: 1240px) {
   .cal-btn .lbl { display: none; }
   .cal-btn { padding: 0; width: var(--sp-30); justify-content: center; }
@@ -959,6 +1082,12 @@ button.pillx { border: 0; }
 .cal-banners { display: flex; flex-direction: column; gap: var(--sp-6); padding: var(--sp-4) var(--sp-28) 0; }
 /* Lists (Planner Designs lists, p-lists-offline): rows 38 px apart; the offline notice is a banner above them. */
 .tr.list { min-height: var(--sp-38); }
+/* Narrow Projects: the Next column goes first, so the project name stays on one line; tag chips in a tight Tasks row would only show their first letters, so they wait for room. */
+@media (min-width: 768px) {
+  .sheet-main[data-table] .tr.projects { grid-template-columns: minmax(0, 1fr) var(--sp-110) var(--sp-120) !important; }
+  .sheet-main[data-table] .tr.projects > :nth-child(2) { display: none; }
+}
+.sheet-main[data-tight] .ttwrap .tagchips { display: none; }
 .offline-banner { padding: var(--sp-4) var(--sp-28) var(--sp-10); }
 
 /* Quiet hours (Planner Designs settings-notifications): the times are plain 64 x 28 px boxes, no picker icon. */
@@ -999,3 +1128,13 @@ button.pillx { border: 0; }
 .tags-empty { gap: var(--sp-6); padding: var(--sp-18) var(--sp-14); align-items: flex-start; }
 .tags-empty b { font-weight: var(--fw-medium); color: var(--t1); }
 .tags-empty .t3, .tags-note { font-size: var(--fs-12-5); }
+
+/* Confirm it's you (Planner Designs v73 p-reauth): the password again before an action the engine only allows after a recent sign-in. */
+.reauth-form { display: flex; flex-direction: column; gap: var(--sp-12); }
+.reauth-subject { display: flex; align-items: center; gap: var(--sp-8); background: var(--raise); border-radius: var(--r-8); padding: var(--sp-8) var(--sp-10); }
+.reauth-note { display: flex; align-items: center; gap: var(--sp-8); background: var(--raise); border-radius: var(--r-8); padding: var(--sp-8) var(--sp-10); color: var(--t2); font-size: var(--fs-12-5); }
+.reauth-note.bad { background: var(--red-bg); color: var(--red); }
+.field.bad { box-shadow: inset 0 0 0 var(--bw) var(--red); }
+.so-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-16); }
+.so-cols b { font-weight: var(--fw-medium); }
+.so-cols ul { padding-left: var(--sp-16); list-style: disc; color: var(--t3); font-size: var(--fs-12); margin-top: var(--sp-4); }
