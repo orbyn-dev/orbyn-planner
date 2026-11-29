@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RouterProvider, useRouter } from "../../state/router";
 import { TitleRow } from "./TitleRow";
 
 function Harness({ hidden = false, onToggle = () => {} }: { hidden?: boolean; onToggle?: () => void }) {
-  const { navigate, path, back, forward, canBack, canForward } = useRouter();
+  const { navigate, path, back, forward, canGoBack: canBack, canGoForward: canForward } = useRouter();
   return (
     <>
       <TitleRow sideHidden={hidden} onToggle={onToggle} canBack={canBack} canForward={canForward} onBack={back} onForward={forward} />
@@ -33,30 +34,21 @@ describe("the window title row", () => {
     expect(toggle).toHaveBeenCalledOnce();
   });
 
-  it("Back and Forward move through the screens opened in this window", () => {
-    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
-    const forward = vi.spyOn(window.history, "forward").mockImplementation(() => {});
+  it("Back and Forward move through the screens opened in this window", async () => {
     render(<RouterProvider><Harness /></RouterProvider>);
     fireEvent.click(screen.getByText("go tasks"));
     fireEvent.click(screen.getByText("go calendar"));
     expect(screen.getByRole("button", { name: "Back" }).getAttribute("aria-disabled")).toBe("false");
     expect(screen.getByRole("button", { name: "Forward" }).getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(back).toHaveBeenCalledOnce();
-    // The browser answers a Back with popstate on the entry before.
-    act(() => {
-      window.history.replaceState({ i: 1 }, "", "/tasks");
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.getByText("/tasks")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Forward" }).getAttribute("aria-disabled")).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
-    expect(forward).toHaveBeenCalledOnce();
-    back.mockRestore();
-    forward.mockRestore();
+    await userEvent.click(screen.getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(screen.getByText("/calendar")).toBeInTheDocument());
   });
 
   it("a dimmed arrow does nothing", () => {
-    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const back = vi.spyOn(window.history, "go").mockImplementation(() => {});
     render(<RouterProvider><Harness /></RouterProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(back).not.toHaveBeenCalled();

@@ -179,7 +179,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
       event.preventDefault();
       suppressed.current = true;
       setPeek(false);
-      toggle.current?.focus();
+      (toggle.current ?? document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]"))?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

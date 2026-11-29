@@ -79,7 +79,7 @@ export function DesktopTitlebar() {
   return (
     <header ref={header} className="desktop-titlebar" aria-label="Window" onMouseDown={drag}>
       <div className="desktop-navigation">
-        <button type="button" className="desktop-chrome" aria-label="Toggle sidebar" aria-pressed={sidebar?.pinned ?? false} aria-expanded={sidebar?.expanded ?? false} disabled={appBlocked || !sidebar} onClick={toggleSidebar}>
+        <button type="button" className="desktop-chrome" data-sidebar-toggle aria-label="Toggle sidebar" aria-pressed={sidebar?.pinned ?? false} aria-expanded={sidebar?.expanded ?? false} disabled={appBlocked || !sidebar} onClick={toggleSidebar}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
         </button>
         <span className="desktop-divider" aria-hidden="true" />

@@ -20,6 +20,22 @@ afterEach(() => {
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
 });
 
+it("returns Escape focus to the Windows header toggle after dismissing sidebar hover", async () => {
+  render(<><DesktopTitlebar /><div id="root"><App /></div></>);
+  await screen.findByRole("heading", { name: "Nothing planned today" });
+  const header = within(screen.getByRole("banner", { name: "Window" }));
+  const toggle = header.getByRole("button", { name: "Toggle sidebar" });
+  const sidebar = screen.getByRole("complementary");
+  await userEvent.click(toggle);
+  expect(sidebar).toHaveAttribute("data-pinned", "false");
+  fireEvent.pointerEnter(sidebar, { pointerType: "mouse" });
+  act(() => within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Tasks" }).focus());
+  expect(sidebar).toHaveAttribute("data-expanded", "true");
+  await userEvent.keyboard("{Escape}");
+  expect(sidebar).toHaveAttribute("data-expanded", "false");
+  expect(toggle).toHaveFocus();
+});
+
 it("connects D to the actual sidebar, route history and workspace lifecycle", async () => {
   function Preview() {
     const [mounted, setMounted] = useState(true);
