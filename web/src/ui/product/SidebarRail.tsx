@@ -13,13 +13,14 @@ function pillText(width: number): string {
  * `--side-w` variable on the app and the width is saved when the drag ends), double-click for the default width, Left and Right
  * move it 16 px when the rail has focus.
  */
-export function SidebarRail({ width, onChange }: { width: number; onChange: (width: number) => void }) {
+export function SidebarRail({ width, onChange, hidden = false }: { width: number; onChange: (width: number) => void; hidden?: boolean }) {
   const [dragging, setDragging] = useState(false);
   const [live, setLive] = useState(width);
   const latest = useRef(width);
   const preview = (next: number) => document.querySelector<HTMLElement>(".app")?.style.setProperty("--side-w", `${next}px`);
   return (
     <div
+      hidden={hidden}
       className="side-rail"
       role="separator"
       aria-orientation="vertical"

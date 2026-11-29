@@ -42,16 +42,28 @@ button { cursor: pointer; }
 .ic.sm { width: var(--sp-13); height: var(--sp-13); }
 
 /* Shell */
-.app { height: 100dvh; display: grid; grid-template-columns: var(--side-w, var(--sp-224)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.app { position: relative; height: 100dvh; display: grid; grid-template-columns: var(--sp-56) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.app:has(.side[data-pinned="true"]) { grid-template-columns: var(--side-w, var(--sp-224)) minmax(0, 1fr); }
 /* Live regions and other helpers stay out of the grid, so the sidebar and the
    sheet always fill the window. */
 .toast-live { position: fixed; right: var(--sp-12); bottom: var(--sp-12); z-index: 50; width: var(--sp-340); max-width: calc(100vw - var(--sp-24)); display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-8); pointer-events: none; }
 .toast-live > * { pointer-events: auto; }
-.side { position: relative; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-12) var(--sp-10) var(--sp-10); min-width: 0; }
+.side { position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-8); width: var(--sp-56); min-width: 0; min-height: 0; overflow: visible; background: var(--bg); border-right: var(--bw) solid var(--line); }
+.side[data-expanded="true"] { width: var(--side-w, var(--sp-224)); }
+.side[data-expanded="true"][data-pinned="false"] { box-shadow: var(--sh-pop); }
+.side .primary { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.side .side-toggle, .side .nav, .side .search { flex: none; display: flex; align-items: center; gap: var(--sp-12); width: 100%; height: var(--sp-36); padding: 0 var(--sp-10); border: 0; border-radius: var(--r-6); white-space: nowrap; overflow: hidden; font-size: var(--fs-13); color: var(--t2); }
+.side .side-toggle { margin-bottom: var(--sp-8); background: transparent; text-align: left; }
+.side .side-toggle:hover { background: var(--raise); }
+.side .ic, .side .ic.sm { width: var(--sp-18); height: var(--sp-18); }
+.side :is(.side-label, .search > span, .search > kbd) { opacity: 0; transition: opacity var(--m-fast) var(--m-out); }
+.side[data-expanded="true"] :is(.side-label, .search > span, .search > kbd) { opacity: 1; }
+.side .nav[data-badge="true"] { position: relative; }
+.side[data-expanded="false"] .nav[data-badge="true"]::after { content: ""; position: absolute; top: var(--sp-4); right: var(--sp-4); width: var(--sp-6); height: var(--sp-6); border-radius: var(--r-round); background: var(--t3); }
+.side[data-expanded="false"] .nav[data-badge="true"]:has(.amber)::after { background: var(--amber); }
+.side .nav.bottom { margin-top: auto; }
 :root[data-titlebar="overlay"] .side { padding-top: var(--sp-56); }
 :root[data-titlebar="overlay"] .sheet { border-top: 0; border-radius: 0; } /* the unified window: the sheet runs to the top edge, no top border and no top radius */
-.app.side-hidden { grid-template-columns: minmax(0, 1fr); }
-.app.side-hidden .side { display: none; }
 /* The resize rail on the sidebar's right edge, as in Engineering: 16 px to grab, a 2 px line while hovered, focused or dragged. */
 .side-rail { position: absolute; z-index: 3; top: 0; right: calc(var(--sp-8) * -1); bottom: 0; width: var(--sp-16); cursor: col-resize; touch-action: none; }
 .side-rail::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--sp-7); width: var(--sp-2); border-radius: var(--r-2); background: color-mix(in srgb, var(--t1) 60%, transparent); opacity: 0; transition: opacity var(--m-fast) var(--m-io); }
@@ -61,9 +73,8 @@ button { cursor: pointer; }
 :root.resizing, :root.resizing * { user-select: none; cursor: col-resize !important; } /* while the sidebar is dragged: no text selection, one cursor */
 .nav .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-rail:focus-visible { outline: none; }
-.app.side-hidden .tr-drag { display: none; }
-.app.side-hidden .sheet { padding-top: var(--sp-44); }
-.side .primary { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; min-height: 0; }
+.app:has(.side[data-pinned="false"]) .tr-drag { width: var(--sp-56); }
+:root[data-titlebar="overlay"] .app:has(.side[data-pinned="false"]) .sheet { padding-top: var(--sp-44); }
 .search {
   display: flex; align-items: center; gap: var(--sp-8); height: var(--sp-32); margin-bottom: var(--sp-4); padding: 0 var(--sp-10);
   border-radius: var(--r-9); background: var(--raise); color: var(--t3);
@@ -232,7 +243,7 @@ button { cursor: pointer; }
 .more-sheet .nav { height: var(--sp-48); font-size: var(--fs-14); }
 
 @media (max-width: 767px) {
-  .app { display: flex; flex-direction: column; }
+  .app, .app:has(.side[data-pinned="true"]) { display: flex; flex-direction: column; }
   .side { display: none; }
   .sheet { flex: 1; background: var(--bg); border: 0; border-radius: 0; }
   .ph { flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-12); padding: var(--sp-12) var(--sp-20) var(--sp-8); }
