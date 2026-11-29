@@ -218,7 +218,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
       onPointerLeave={() => { pointer.current = false; refresh(); }}
       onFocus={refresh}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { if (!pointer.current) suppressed.current = false; setPeek(!suppressed.current && pointer.current); } }}>
-      {!phone && pinned && <SidebarRail width={width} onChange={onWidthChange} />}
+      <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
       {!phone && <button ref={toggle} type="button" className="side-toggle" aria-label={pinned ? "Collapse sidebar" : "Pin sidebar open"}
         aria-controls="primary-navigation" aria-expanded={pinned || peek} aria-pressed={pinned} onClick={changePinned}>
         <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
