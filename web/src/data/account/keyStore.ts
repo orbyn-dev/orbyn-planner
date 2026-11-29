@@ -32,6 +32,8 @@ export interface SyncState {
   snapshotGeneration?: number;
   /** Durable local-mirror work; ids/types only, never record fields or keys. */
   mirrorPending?: MirrorIntent[];
+  /** Opaque IDs only. Relationship content remains in the sealed engine snapshot. */
+  noteLinks?: Record<string, string[]>;
   /** Zones this device writes to or reads, by name. */
   zones: string[];
   /** The zone each record was last synced to, by "type:id", so a record that moves lists is moved in the store. */
@@ -78,7 +80,7 @@ export interface SyncState {
 
 /** What only the engine's snapshot can vouch for. Dropping or replacing the snapshot makes it untrue. */
 export function withoutEngineSide(state: SyncState): SyncState {
-  return { ...state, snapshotGeneration: (state.snapshotGeneration ?? 0) + 1, mirrorPending: [], staged: {}, stagedZone: {}, keysSent: {}, keysReached: {}, made: {}, quarantined: {}, verified: [], reset: true };
+  return { ...state, snapshotGeneration: (state.snapshotGeneration ?? 0) + 1, mirrorPending: [], noteLinks: {}, staged: {}, stagedZone: {}, keysSent: {}, keysReached: {}, made: {}, quarantined: {}, verified: [], reset: true };
 }
 
 export const emptySyncState = (): SyncState => ({ zones: [], zoneOf: {}, staged: {}, stagedZone: {}, keysSent: {}, made: {}, approvals: {}, resentAt: {}, failed: {}, backoff: {}, quarantined: {}, lastSyncedAt: null });

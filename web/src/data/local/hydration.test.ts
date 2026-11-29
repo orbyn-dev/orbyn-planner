@@ -211,18 +211,19 @@ describe("covered query oracle and atomic preparation", () => {
     store.close(); other.close();
   });
 
-  it("rechecks a covered one-off precondition if another tab changes it into a repeat", async () => {
+  it("rechecks a covered one-off precondition with a current revision after it becomes a repeat", async () => {
     const seed = new LocalStore({ persistence: new IdbPersistence(), now: clock, broadcast: false }); await seed.ready;
     const t = seed.addTask({ title: "one-off", due: "2026-11-07" }); await seed.flush(); seed.close();
-    const pause = barrier(); const resume = barrier();
-    class Paused extends IdbPersistence { override async scan(...args: Parameters<IdbPersistence["scan"]>) { pause.release(); await resume.promise; return super.scan(...args); } }
-    const p = new Paused(); const store = new LocalStore({ persistence: p, now: clock, broadcast: false }); await pause.promise;
-    const other = new IdbPersistence();
+    const p = new IdbPersistence(); const other = new IdbPersistence();
     await other.apply({ at: clock().toISOString(), patches: [{ type: "task", id: t.id, op: "update", key: "repeat", fields: { repeat: { start: "2026-11-07", repeat: { frequency: "daily", interval: 1, weekdays: [], end: { type: "never" } } } } }] });
-    store.setDone(t.id, true); await store.flush();
-    expect((await other.load()).tasks[0]?.done).toBe(false);
-    expect(store.getState().persistence.status).toBe("failed");
-    resume.release(); await store.ready; store.close(); other.close();
+    const current = await other.load();
+    expect(current.stamp).toBeDefined();
+    await expect(p.apply({ at: clock().toISOString(), patches: [{ type: "task", id: t.id, op: "update", key: "covered-done", fields: { done: true } }] }, current.stamp, [{ id: t.id }])).rejects.toThrow("changed");
+    const unchanged = await other.load();
+    expect(unchanged.tasks[0]?.done).toBe(false);
+    expect(unchanged.stamp).toEqual(current.stamp);
+    expect(unchanged.outbox).toEqual(current.outbox);
+    p.close(); other.close();
   });
 
   it("keeps account data separate throughout partial loading", async () => {

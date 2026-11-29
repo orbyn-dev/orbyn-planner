@@ -68,8 +68,7 @@ try {
       await send("Runtime.enable", {}, sessionId);
       await send("Network.enable", {}, sessionId);
       await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${observeUsability.toString()})()` }, sessionId);
-      await send("Page.navigate", { url: `${origin}/__seed` }, sessionId);
-      await evaluate(sessionId, `new Promise(resolve => { if(document.readyState==='complete') resolve(); else window.addEventListener('load', resolve, {once:true}); })`);
+      await navigatePage(send, handlers, socket, sessionId, `${origin}/__seed`);
       const seed = await evaluate(sessionId, `(${seedDatabase.toString()})(${JSON.stringify(fixture)})`);
       // The first navigation records one-time schema/backfill separately from matched steady cold/warm runs.
       for (const mode of ["initial", "cold", "warm"]) {

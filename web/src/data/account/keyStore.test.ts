@@ -1,7 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KEY_DB_NAME, KEY_DB_VERSION, KeyStoreUnavailable, emptySyncState, createIdbKeyStore, createMemoryKeyStore, type StoredSession } from "./keyStore";
+import { KEY_DB_NAME, KEY_DB_VERSION, KeyStoreUnavailable, emptySyncState, createIdbKeyStore, createMemoryKeyStore, withoutEngineSide, type StoredSession } from "./keyStore";
 import { TokenStore } from "./tokenStore";
 import { wrapSecretFrom } from "./wrapSecret";
 
@@ -138,6 +138,18 @@ describe("the token store", () => {
 });
 
 describe("snapshot and mirror atomic writer boundary", () => {
+  it("invalidates both mirror receipts and note-link indexes when an engine snapshot resets", () => {
+    const state = { ...emptySyncState(), snapshotGeneration: 3, noteLinks: { "notes-links:device": ["link"] }, mirrorPending: [{ id: "intent", zone: "list:inbox", records: [{ id: "task" }], applied: true }], staged: { "task:task": "staged-edit" }, lastSyncedAt: "2026-11-07T10:00:00Z" };
+    const reset = withoutEngineSide(state);
+    expect(reset.snapshotGeneration).toBe(4);
+    expect(reset.mirrorPending).toEqual([]);
+    expect(reset.noteLinks).toEqual({});
+    expect(reset.staged).toEqual({});
+    expect(reset.lastSyncedAt).toBe(state.lastSyncedAt);
+    expect(reset.reset).toBe(true);
+    expect(state.noteLinks).toEqual({ "notes-links:device": ["link"] });
+  });
+
   it("commits a sealed snapshot and applied intent together and preserves legacy session data", async () => {
     const old = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(KEY_DB_NAME, 4);
