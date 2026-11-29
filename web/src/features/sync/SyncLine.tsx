@@ -153,7 +153,7 @@ export function withPersistence(status: SyncStatus, persistence: { status: strin
   return status;
 }
 
-/** Derives the sync status from the connection, the engine health check and the changes waiting. */
+/** Derives the sync status from the connection and the active sync controller. */
 export function useSyncStatus(pending = 0, sync: SyncState | null = null, syncNow?: () => void): { status: SyncStatus; retry: () => void } {
   const [online, setOnline] = useState(() => navigator.onLine);
 
