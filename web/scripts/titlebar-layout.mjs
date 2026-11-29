@@ -90,11 +90,23 @@ try {
       }
     } finally { await send("Target.disposeBrowserContext", { browserContextId }); }
   }
-  const { targetId } = await send("Target.createTarget", { url: `${origin}/__public` });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const account = await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(document.readyState!=='complete'||!document.querySelector('.public-page')){if(Date.now()>deadline)throw Error('Account fixture did not load');await new Promise(requestAnimationFrame);}return{bodyPadding:getComputedStyle(document.body).paddingTop,pagePadding:getComputedStyle(document.querySelector('.public-page')).paddingTop,top:document.querySelector('.public-page').getBoundingClientRect().top};})()`);
-  assert.equal(account.bodyPadding, "0px"); assert.equal(account.pagePadding, "66px"); assert.equal(account.top, 0);
-  results.push({ accountFixture: account });
+  const { browserContextId } = await send("Target.createBrowserContext");
+  try {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Page.enable", {}, sessionId);
+    let timer, handler;
+    const loaded = new Promise((done, reject) => {
+      timer = setTimeout(() => reject(new Error("Account fixture navigation timed out")), 15000);
+      handler = message => { if (message.sessionId === sessionId && message.method === "Page.loadEventFired") done(); };
+      events.add(handler);
+    });
+    try { await Promise.all([loaded, send("Page.navigate", { url: `${origin}/__public` }, sessionId)]); }
+    finally { clearTimeout(timer); events.delete(handler); }
+    const account = await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(document.readyState!=='complete'||!document.querySelector('.public-page')){if(Date.now()>deadline)throw Error('Account fixture did not load');await new Promise(requestAnimationFrame);}return{bodyPadding:getComputedStyle(document.body).paddingTop,pagePadding:getComputedStyle(document.querySelector('.public-page')).paddingTop,top:document.querySelector('.public-page').getBoundingClientRect().top};})()`);
+    assert.equal(account.bodyPadding, "0px"); assert.equal(account.pagePadding, "66px"); assert.equal(account.top, 0);
+    results.push({ accountFixture: account });
+  } finally { await send("Target.disposeBrowserContext", { browserContextId }); }
   await send("Browser.close");
   console.log(`Passed ${results.length - 1} workspace geometry cases plus account padding control`);
 } finally {
