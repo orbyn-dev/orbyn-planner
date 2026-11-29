@@ -169,10 +169,10 @@ export function useSyncStatus(pending = 0, sync: SyncState | null = null, syncNo
   }, []);
 
   const syncing = sync !== null && sync.phase !== "off";
-  const retry = useCallback(() => {
-    syncNow?.();
-  }, [syncNow]);
+  const retry = useCallback(() => syncNow?.(), [syncNow]);
 
+  // Nothing syncs without an account, so a planner on this device alone never asks the engine anything and never reports a sync error
+  // ("Use without an account keeps everything on this device", docs/architecture.md): it reads "On this device", or "Offline" when the browser is.
   let status: SyncStatus;
   if (syncing && sync) {
     if (sync.phase === "offline" || !online) status = { kind: "offline", waiting: pending, lastSynced: sync.lastSyncedAt };

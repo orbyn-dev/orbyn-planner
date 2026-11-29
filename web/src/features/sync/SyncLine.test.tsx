@@ -77,22 +77,50 @@ function Probe() {
   return <SyncLine status={status} />;
 }
 
+const ok = () => new Response(JSON.stringify({ status: "ok", version: "1", database: "ok" }));
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("useSyncStatus", () => {
-  it("shows browser offline and returns to local when online", async () => {
-    vi.useFakeTimers();
+  it("says On this device when no account is syncing, and never asks the engine anything", async () => {
+    const fetchMock = vi.fn(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
     render(<Probe />);
     expect(screen.getByRole("status")).toHaveTextContent("On this device");
-    act(() => window.dispatchEvent(new Event("offline")));
-    await act(async () => { await vi.advanceTimersByTimeAsync(SYNC_STATE_MIN_MS); });
-    expect(screen.getByRole("status")).toHaveTextContent("Offline");
-    act(() => window.dispatchEvent(new Event("online")));
-    await act(async () => { await vi.advanceTimersByTimeAsync(SYNC_STATE_MIN_MS); });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("an engine that cannot be reached is not a sync error for a planner with no account", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("unreachable"); }));
+    render(<Probe />);
     expect(screen.getByRole("status")).toHaveTextContent("On this device");
+    expect(screen.queryByText(/Couldn’t sync/)).toBeNull();
+  });
+
+  it("reads Offline when the browser is, and On this device when it returns", async () => {
+    vi.useFakeTimers();
+    try {
+      const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      render(<Probe />);
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await tick(SYNC_STATE_MIN_MS);
+      expect(screen.getByText("Offline")).toBeInTheDocument();
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await tick(SYNC_STATE_MIN_MS);
+      expect(screen.getByText("On this device")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
 import { useDialog } from "../ui/primitives/useDialog";
-import { CalendarPage, EventPanel, NewEventDialog } from "../features/calendar";
+import { CalendarPage, DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
 import { ListsPage } from "../features/lists";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsPage } from "../features/notifications";
@@ -31,6 +31,12 @@ import { NAV, PHONE_MENU, SETTINGS, TABS, type NavItem } from "./nav";
 import { SyncLine, useSyncStatus, withPersistence } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { Link, RouterProvider, useRouter } from "../state/router";
+import { TitleRow } from "../ui/product/TitleRow";
+import { SidebarRail } from "../ui/product/SidebarRail";
+import { useSidebarWidth } from "../ui/product/sidebarWidth";
+import { isMacShell } from "./titlebar";
+import { endBoot } from "./bootSplash";
+import { ContentWidthContext, useContentWidth, useSheetOverlay } from "../lib/contentWidth";
 
 const PAGES: Record<string, () => ReactNode> = {
   "/today": () => <TodayPage />,
@@ -47,7 +53,7 @@ function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = fals
   return (
     <Link to={item.path} className={className} onClick={onNavigate}>
       <Icon name={item.icon} />
-      <span>{item.label}</span>
+      <span className="lbl">{item.label}</span>
       {badge && <span className={amberBadge ? "n amber" : "n"}>{badge}</span>}
     </Link>
   );
@@ -56,6 +62,7 @@ function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = fals
 /** The sidebar's search-or-add field: opens the dialog, also from Ctrl+K or Cmd+K. */
 function QuickFind() {
   const ui = useUi();
+  const searchHint = /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl+K";
   const { searchOpen, openSearch, closeSearch } = ui;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -72,7 +79,7 @@ function QuickFind() {
     <button type="button" className="search" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" aria-label="Search or add">
       <Icon name="search" small />
       <span>Search or add</span>
-      <kbd>⌘K</kbd>
+      <kbd>{searchHint}</kbd>
     </button>
   );
 }
@@ -121,9 +128,40 @@ function PhoneMenu({ onClose, unread }: { onClose: () => void; unread: number })
   );
 }
 
+const SIDEBAR_KEY = "orbyn-planner.sidebar-hidden";
+
+/** Whether the sidebar is collapsed from the title row's toggle; kept on this device. */
+function useSidebarHidden(): [boolean, () => void] {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = useCallback(() => {
+    setHidden((was) => {
+      try {
+        window.localStorage.setItem(SIDEBAR_KEY, was ? "0" : "1");
+      } catch {
+        /* kept for this session only */
+      }
+      return !was;
+    });
+  }, []);
+  return [hidden, toggle];
+}
+
 function Shell() {
-  const { path } = useRouter();
+  const { path, back, forward, canBack, canForward } = useRouter();
+  const mac = useMemo(() => isMacShell(), []);
+  const [sideHidden, toggleSide] = useSidebarHidden();
+  const [sideWidth, setSideWidth] = useSidebarWidth();
   const main = useRef<HTMLElement>(null);
+  const sheetGrid = useRef<HTMLDivElement>(null);
+  const sheetMain = useRef<HTMLDivElement>(null);
+  const widthFlags = useContentWidth(sheetGrid, sheetMain);
+  useSheetOverlay(sheetGrid);
   const ui = useUi();
   const { tasks } = usePlanner();
   const now = useNow();
@@ -138,7 +176,8 @@ function Shell() {
   const page = project ? () => <ProjectPage id={decodeURIComponent(project[1]!)} /> : (PAGES[path === "/" ? "/today" : path] ?? PAGES["/today"]!);
 
   return (
-    <div className="app">
+    <div className={mac && sideHidden ? "app side-hidden" : "app"} style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
+      {mac && <TitleRow sideHidden={sideHidden} onToggle={toggleSide} canBack={canBack} canForward={canForward} onBack={back} onForward={forward} />}
       <a
         className="skip"
         href="#content"
@@ -150,6 +189,7 @@ function Shell() {
         Skip to content
       </a>
       <aside className="side">
+        <SidebarRail width={sideWidth} onChange={setSideWidth} />
         <QuickFind />
         <nav aria-label="Primary" className="primary">
           {NAV.map((item) => (
@@ -160,8 +200,10 @@ function Shell() {
       </aside>
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
-        <div className={ui.taskId || ui.eventKey ? "sheet-grid has-panel" : "sheet-grid"}>
-          <div className="sheet-main">{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : page()}</div>
+        <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
+          <div ref={sheetMain} className="sheet-main"><ContentWidthContext.Provider value={widthFlags}>{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : page()}</ContentWidthContext.Provider></div>
+          <DayPanel />
+          <IncomingTaskLink />
           <TaskPanel />
           <EventPanel />
         </div>
@@ -187,6 +229,31 @@ function Shell() {
   );
 }
 
+function IncomingTaskLink() {
+  const auth = useAuth(), ui = useUi();
+  const { tasks } = usePlanner();
+  useEffect(() => {
+    if (import.meta.env.VITE_ECOSYSTEM_SYNC !== "1" || auth?.status !== "signedIn" || !auth.session) return;
+    const query = new URLSearchParams(location.search);
+    const id = query.get("orbynTask"), accountId = query.get("orbynAccount");
+    if (!id || accountId !== auth.session.accountId || !/^[0-9a-f-]{36}$/i.test(id) || !tasks.some(task => task.id === id)) return;
+    ui.openTask(id);
+    query.delete("orbynTask"); query.delete("orbynAccount");
+    history.replaceState(null, "", location.pathname + (query.size ? `?${query}` : ""));
+  }, [auth?.status, auth?.session, tasks, ui]);
+  return null;
+}
+
+/** Ends the splash in index.html once the account gate has a screen to show, never while it still renders nothing. */
+function BootSplash() {
+  const auth = useAuth();
+  const status = auth?.status ?? "local";
+  useEffect(() => {
+    if (status !== "loading") endBoot();
+  }, [status]);
+  return null;
+}
+
 /** `auth` turns accounts on: signed out, the public pages show first. Without it the planner runs on this device alone. */
 export function App({ store, auth }: { store?: PlannerStore; auth?: AuthServices }) {
   useExternalLinks();
@@ -194,6 +261,7 @@ export function App({ store, auth }: { store?: PlannerStore; auth?: AuthServices
     <UiProvider>
       <PrefsProvider>
         <AuthProvider services={auth ?? null}>
+          <BootSplash />
           <PlannerStores fixed={store}>
             <AuthGate>
               <SyncProvider>
