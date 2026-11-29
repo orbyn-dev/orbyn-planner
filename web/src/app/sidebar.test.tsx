@@ -41,6 +41,42 @@ async function collapse() {
 }
 
 describe("desktop sidebar rail", () => {
+  it("reveals on fresh pointer entry after a collapse click leaves focus on the toggle", async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(pin()).toHaveFocus();
+    expect(pin()).toHaveAttribute("aria-expanded", "false");
+    const side = screen.getByRole("complementary");
+    fireEvent.pointerLeave(side, { pointerType: "mouse" });
+    expect(pin()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.pointerEnter(side, { pointerType: "mouse" });
+    expect(pin()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("reveals when keyboard moves from a just-collapsed toggle to another sidebar control", async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(pin()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Search or add" })).toHaveFocus();
+    expect(pin()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps Escape suppression through pointer re-entry until pointer and focus both leave", async () => {
+    render(<App />);
+    const side = await collapse();
+    fireEvent.pointerEnter(side, { pointerType: "mouse" });
+    await userEvent.keyboard("{Escape}");
+    expect(pin()).toHaveFocus();
+    fireEvent.pointerLeave(side, { pointerType: "mouse" });
+    fireEvent.pointerEnter(side, { pointerType: "mouse" });
+    expect(pin()).toHaveAttribute("aria-expanded", "false");
+    act(() => screen.getByRole("main").focus());
+    fireEvent.pointerLeave(side, { pointerType: "mouse" });
+    fireEvent.pointerEnter(side, { pointerType: "mouse" });
+    expect(pin()).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("keeps resize capture cleanup attached when the sidebar is collapsed mid-drag", () => {
     render(<App />);
     const rail = screen.getByRole("separator", { name: "Resize sidebar" });
