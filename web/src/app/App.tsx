@@ -150,12 +150,12 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
   const sidebar = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const pointer = useRef(false);
-  const suppressed = useRef(false);
+  const suppression = useRef<"transition" | "escape" | null>(null);
 
   const refresh = useCallback(() => {
     const focused = sidebar.current?.contains(document.activeElement) ?? false;
-    if (!pointer.current && !focused) suppressed.current = false;
-    setPeek(!suppressed.current && (pointer.current || focused));
+    if (!pointer.current && !focused) suppression.current = null;
+    setPeek(suppression.current === null && (pointer.current || focused));
   }, []);
 
   useEffect(() => {
@@ -164,7 +164,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
     const onChange = () => {
       setPhone(query.matches);
       pointer.current = false;
-      suppressed.current = sidebar.current?.contains(document.activeElement) ?? false;
+      suppression.current = sidebar.current?.contains(document.activeElement) ? "transition" : null;
       setPeek(false);
     };
     query.addEventListener("change", onChange);
@@ -176,7 +176,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
-      suppressed.current = true;
+      suppression.current = "escape";
       setPeek(false);
       toggle.current?.focus();
     };
@@ -188,7 +188,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
     const next = !pinnedRef.current;
     pinnedRef.current = next;
     setPinned(next);
-    suppressed.current = pointer.current || (sidebar.current?.contains(document.activeElement) ?? false);
+    suppression.current = !next && (pointer.current || sidebar.current?.contains(document.activeElement)) ? "transition" : null;
     setPeek(false);
     try { browserStorage.set(SIDEBAR_KEY, next ? "expanded" : "collapsed"); } catch { /* Preference remains in memory. */ }
   }, []);
@@ -214,10 +214,19 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
 
   return (
     <aside ref={sidebar} className="side" data-pinned={pinned} data-expanded={pinned || peek}
-      onPointerEnter={(event) => { if (event.pointerType !== "touch") { pointer.current = true; refresh(); } }}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") {
+          pointer.current = true;
+          if (suppression.current === "transition") suppression.current = null;
+          refresh();
+        }
+      }}
       onPointerLeave={() => { pointer.current = false; refresh(); }}
-      onFocus={refresh}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { if (!pointer.current) suppressed.current = false; setPeek(!suppressed.current && pointer.current); } }}>
+      onFocus={(event) => {
+        if (suppression.current === "transition" && event.target !== toggle.current) suppression.current = null;
+        refresh();
+      }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { if (!pointer.current) suppression.current = null; setPeek(suppression.current === null && pointer.current); } }}>
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
       {!phone && <button ref={toggle} type="button" className="side-toggle" aria-label={pinned ? "Collapse sidebar" : "Pin sidebar open"}
         aria-controls="primary-navigation" aria-expanded={pinned || peek} aria-pressed={pinned} onClick={changePinned}>
