@@ -2,7 +2,7 @@ import { normaliseSignupCode } from "../../core/account/signupCode";
 import { ApiFailure } from "../../core/account/errors";
 import { isAuthFailed, type ApprovalEngine, type AuthCrypto, type DeviceKeys } from "../../core/account/authCrypto";
 import { decodeBytes, encodeBytes, utf8 } from "../../lib/bytes";
-import type { StoredSession } from "../../data/account/keyStore";
+import { emptySyncState, type StoredSession } from "../../data/account/keyStore";
 import type { Device } from "../../generated/Device";
 import type { DeviceList } from "../../generated/DeviceList";
 import type { ProtectionLevel } from "../../generated/ProtectionLevel";
@@ -355,9 +355,10 @@ export async function signIn(services: AuthServices, input: { email: string; pas
   let known = null as DeviceKeys | null;
   /** True while a code step holds this attempt's keys: they are released when it finishes or is cancelled. */
   let holding = false;
+  let password: Uint8Array | null = null;
   try {
     const email = emailOrFail(crypto, input.email);
-    const password = utf8(input.password);
+    password = utf8(input.password);
     const saved = await services.keys.loadKeys();
     const identity = saved ? await services.keys.loadIdentity() : null;
     const foreign = saved !== null && identity?.email !== email;
@@ -435,9 +436,22 @@ export async function signIn(services: AuthServices, input: { email: string; pas
   } catch (error) {
     return asFailure(error);
   } finally {
+    // The password's bytes are not kept past the sign-in; a code step that follows needs only the keys.
+    password?.fill(0);
     // Whichever keys this attempt held (the saved ones opened, or new ones), they go back to the module.
     if (!holding) (keys ?? known)?.free();
   }
+}
+
+/**
+ * "Confirm it's you" (Planner Designs v73 p-reauth): the engine answers `reauthentication_required` to removing a device, signing
+ * out everywhere, turning two-factor off and changing protection unless this session's password sign-in finished in the last ten
+ * minutes. The answer does not use up the signed request, so the recovery is a new sign-in with the same device keys (a trusted start,
+ * so it needs only the password: no approval and no second-factor code) and then the same request again. The new session replaces
+ * this one; the password's bytes are zeroed when the sign-in is done, win or lose.
+ */
+export async function confirmIdentity(services: AuthServices, session: StoredSession, password: string): Promise<StoredSession> {
+  return signIn(services, { email: session.email, password, name: session.name });
 }
 
 /**
@@ -509,10 +523,44 @@ export async function signOut(services: AuthServices, options: { keepDevice?: bo
 }
 
 /**
+ * Marks every zone this device holds for rotation before a device is removed: the key the removed device keeps must
+ * not open what the account writes next. Written before the removal request and kept when the answer is lost, so an
+ * app closed straight after the answer still rotates on its next pass. Returns the zones it added, for a rollback.
+ */
+async function markRotation(services: AuthServices): Promise<string[]> {
+  return services.engine.exclusive(async () => {
+    if (!(await services.keys.loadKeys())) return [];
+    const state = (await services.keys.loadSyncState()) ?? emptySyncState();
+    const pending = state.rotateZones ?? [];
+    const added = state.zones.filter((zone) => !pending.includes(zone));
+    if (added.length > 0) await services.keys.saveSyncState({ ...state, rotateZones: [...pending, ...added] });
+    return added;
+  });
+}
+
+/** The server refused the removal: the zones it marked are put back as they were. */
+async function unmarkRotation(services: AuthServices, added: string[]): Promise<void> {
+  if (added.length === 0) return;
+  await services.engine.exclusive(async () => {
+    const state = await services.keys.loadSyncState();
+    if (!state?.rotateZones) return;
+    const left = state.rotateZones.filter((zone) => !added.includes(zone));
+    const next = { ...state };
+    if (left.length === 0) delete next.rotateZones;
+    else next.rotateZones = left;
+    await services.keys.saveSyncState(next);
+  });
+}
+
+/**
  * Removes a device. The engine asks for this device's signature over the account, the device, its
  * keys and a removal sequence one above every removal this device has counted. The count lives in
  * the engine's saved state, so it only goes up; the list is counted first, and again afterwards so
  * this removal is counted before the next.
+ *
+ * A removed device keeps the zone keys it already holds, so the zones are marked first and the next
+ * pass rotates them (see `runCycle`). Only a trusted device was ever sent keys; a pending one is
+ * removed without touching them.
  */
 export async function removeDevice(services: AuthServices, session: StoredSession, device: Device): Promise<void> {
   const list = await services.api.devices();
@@ -520,13 +568,31 @@ export async function removeDevice(services: AuthServices, session: StoredSessio
     engine.verifyDevices(list);
     return engine.signRemoval(device);
   });
-  await services.api.removeDevice(device.id, body);
+  const marked = device.state === "trusted" ? await markRotation(services) : [];
+  try {
+    await services.api.removeDevice(device.id, body);
+  } catch (error) {
+    // An answer from the server means nothing was removed; a lost or dropped request may have removed it, so the
+    // marking stays and the next pass rotates: fresh keys for a device that still exists are harmless. A network
+    // failure is not an answer (`status` 0), so it keeps the marking.
+    if (error instanceof ApiFailure && error.status >= 400) await unmarkRotation(services, marked);
+    throw error;
+  }
   try {
     const after = await services.api.devices();
     await services.engine.run(session, (engine) => void engine.verifyDevices(after));
   } catch {
     // The removal is done; the next one counts it from the list.
   }
+}
+
+/**
+ * Ends every session of the account, this one too (`DELETE /v1/sessions`). The engine asks for a password sign-in from the last ten minutes
+ * (`reauthentication_required`, answered by "Confirm it’s you"), refuses a pending device (`device_not_trusted`) and refuses with
+ * `deletion_scheduled` during the seven days of a scheduled deletion. The device itself is not touched: the caller signs out locally and keeps its data.
+ */
+export async function signOutEverywhere(services: AuthServices): Promise<void> {
+  await services.api.signOutEverywhere();
 }
 
 /** The ids of the devices this device itself verifies (never the server's word), or null if it can't tell. */

@@ -1924,5 +1924,542 @@
         "wait": 300
       }
     ]
+  },
+  "p-narrow-today-480": {
+    "kind": "desktop",
+    "design": "p-narrow-today-480",
+    "route": "/today",
+    "scenario": "today",
+    "window": {
+      "width": 902,
+      "height": 980,
+      "side": 420
+    }
+  },
+  "p-narrow-tasks-480": {
+    "kind": "desktop",
+    "design": "p-narrow-tasks-480",
+    "route": "/tasks",
+    "scenario": "tasks",
+    "window": {
+      "width": 902,
+      "height": 740,
+      "side": 420
+    }
+  },
+  "p-narrow-tasks-600": {
+    "kind": "desktop",
+    "design": "p-narrow-tasks-600",
+    "route": "/tasks",
+    "scenario": "tasks",
+    "window": {
+      "width": 902,
+      "height": 740,
+      "side": 300
+    }
+  },
+  "p-narrow-projects-480": {
+    "kind": "desktop",
+    "design": "p-narrow-projects-480",
+    "route": "/projects",
+    "scenario": "project-board",
+    "window": {
+      "width": 902,
+      "height": 520,
+      "side": 420
+    }
+  },
+  "p-narrow-board-480": {
+    "kind": "desktop",
+    "design": "p-narrow-board-480",
+    "route": "/tasks",
+    "scenario": "board",
+    "steps": [
+      {
+        "role": "radio",
+        "name": "Board"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 600,
+      "side": 420
+    }
+  },
+  "p-narrow-settings-480": {
+    "kind": "desktop",
+    "design": "p-narrow-settings-480",
+    "route": "/settings",
+    "scenario": "today",
+    "window": {
+      "width": 902,
+      "height": 760,
+      "side": 420
+    }
+  },
+  "p-narrow-settings-480-list": {
+    "kind": "desktop",
+    "design": "p-narrow-settings-480-list",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.catrow"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 560,
+      "side": 420
+    }
+  },
+  "p-narrow-week-480": {
+    "kind": "desktop",
+    "design": "p-narrow-week-480",
+    "route": "/calendar",
+    "scenario": "week",
+    "now": "2026-11-07T11:40:00.000Z",
+    "window": {
+      "width": 902,
+      "height": 800,
+      "side": 420
+    }
+  },
+  "p-narrow-week-600": {
+    "kind": "desktop",
+    "design": "p-narrow-week-600",
+    "route": "/calendar",
+    "scenario": "week",
+    "now": "2026-11-07T11:40:00.000Z",
+    "window": {
+      "width": 902,
+      "height": 800,
+      "side": 300
+    }
+  },
+  "p-narrow-month-480": {
+    "kind": "desktop",
+    "design": "p-narrow-month-480",
+    "route": "/calendar",
+    "scenario": "month",
+    "steps": [
+      {
+        "role": "radio",
+        "name": "Month"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 740,
+      "side": 420
+    }
+  },
+  "p-narrow-month-600": {
+    "kind": "desktop",
+    "design": "p-narrow-month-600",
+    "route": "/calendar",
+    "scenario": "month",
+    "steps": [
+      {
+        "role": "radio",
+        "name": "Month"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 740,
+      "side": 300
+    }
+  },
+  "p-narrow-tasks-filters-480": {
+    "kind": "desktop",
+    "design": "p-narrow-tasks-filters-480",
+    "route": "/tasks",
+    "scenario": "tasks",
+    "steps": [
+      {
+        "click": "button.pill:text-is(\"Filters\")"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 760,
+      "side": 420
+    }
+  },
+  "p-narrow-tasks-filters-active-480": {
+    "kind": "desktop",
+    "design": "p-narrow-tasks-filters-active-480",
+    "route": "/tasks",
+    "scenario": "tasks",
+    "steps": [
+      {
+        "click": "button.pill:text-is(\"Filters\")"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Work\")"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Today\")"
+      },
+      {
+        "click": "[role=dialog] .fa .btn"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 600,
+      "side": 420
+    }
+  },
+  "p-narrow-tasks-search-480": {
+    "kind": "desktop",
+    "design": "p-narrow-tasks-search-480",
+    "route": "/tasks",
+    "scenario": "tasks",
+    "steps": [
+      {
+        "click": "button[aria-label=\"Search tasks\"]"
+      },
+      {
+        "type": "launch"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 600,
+      "side": 420
+    }
+  },
+  "p-narrow-tasks-search-empty-480": {
+    "kind": "desktop",
+    "design": "p-narrow-tasks-search-empty-480",
+    "route": "/tasks",
+    "scenario": "tasks",
+    "steps": [
+      {
+        "click": "button[aria-label=\"Search tasks\"]"
+      },
+      {
+        "type": "invoices"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 520,
+      "side": 420
+    }
+  },
+  "p-narrow-month-agenda-480": {
+    "kind": "desktop",
+    "design": "p-narrow-month-agenda-480",
+    "route": "/calendar",
+    "scenario": "month",
+    "steps": [
+      {
+        "role": "radio",
+        "name": "Month"
+      },
+      {
+        "click": "[data-day=\"2026-11-10\"]"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 640,
+      "side": 420
+    }
+  },
+  "p-narrow-month-agenda-600": {
+    "kind": "desktop",
+    "design": "p-narrow-month-agenda-600",
+    "route": "/calendar",
+    "scenario": "month",
+    "steps": [
+      {
+        "role": "radio",
+        "name": "Month"
+      },
+      {
+        "click": "[data-day=\"2026-11-10\"]"
+      },
+      {
+        "click": ".day-panel button[aria-haspopup=menu]"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 640,
+      "side": 300
+    }
+  },
+  "p-narrow-month-agenda-empty-480": {
+    "kind": "desktop",
+    "design": "p-narrow-month-agenda-empty-480",
+    "route": "/calendar",
+    "scenario": "month",
+    "steps": [
+      {
+        "role": "radio",
+        "name": "Month"
+      },
+      {
+        "click": "[data-day=\"2026-11-15\"]"
+      }
+    ],
+    "window": {
+      "width": 902,
+      "height": 520,
+      "side": 420
+    }
+  },
+  "p-reauth-before-remove-device": {
+    "kind": "desktop",
+    "design": "p-reauth-before-remove-device",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "button[aria-label=\"Remove B\"]"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Remove\")"
+      }
+    ]
+  },
+  "p-reauth": {
+    "kind": "desktop",
+    "design": "p-reauth",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "button[aria-label=\"Remove B\"]"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Remove\")"
+      }
+    ]
+  },
+  "p-reauth-checking": {
+    "kind": "desktop",
+    "design": "p-reauth-checking",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "button[aria-label=\"Remove B\"]"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Remove\")"
+      },
+      {
+        "eval": "window.__matchEngine.hold.add('/v1/sessions/login/start')"
+      },
+      {
+        "fill": "#reauth-password",
+        "value": "correct horse"
+      },
+      {
+        "click": "[role=dialog] form .btn"
+      },
+      {
+        "wait": 600
+      }
+    ]
+  },
+  "p-reauth-wrong-password": {
+    "kind": "desktop",
+    "design": "p-reauth-wrong-password",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "button[aria-label=\"Remove B\"]"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Remove\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.refuseNext('/v1/sessions/login/start',401,'login_failed','Login failed.')"
+      },
+      {
+        "fill": "#reauth-password",
+        "value": "correct horse"
+      },
+      {
+        "click": "[role=dialog] form .btn"
+      },
+      {
+        "wait": 600
+      }
+    ]
+  },
+  "p-reauth-throttled": {
+    "kind": "desktop",
+    "design": "p-reauth-throttled",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "button[aria-label=\"Remove B\"]"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Remove\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.refuseNext('/v1/sessions/login/start',429,'too_many_attempts','Too many attempts.',1,720)"
+      },
+      {
+        "fill": "#reauth-password",
+        "value": "correct horse"
+      },
+      {
+        "click": "[role=dialog] form .btn"
+      },
+      {
+        "wait": 600
+      }
+    ]
+  },
+  "p-reauth-network": {
+    "kind": "desktop",
+    "design": "p-reauth-network",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "button[aria-label=\"Remove B\"]"
+      },
+      {
+        "click": "[role=dialog] button:text-is(\"Remove\")"
+      },
+      {
+        "fill": "#reauth-password",
+        "value": "correct horse"
+      },
+      {
+        "eval": "window.__matchEngine.offline.value = true"
+      },
+      {
+        "click": "[role=dialog] form .btn"
+      },
+      {
+        "wait": 600
+      }
+    ]
+  },
+  "p-signout-everywhere": {
+    "kind": "desktop",
+    "design": "p-signout-everywhere",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "click": "main button:text-is(\"Sign out everywhere\")"
+      }
+    ]
+  },
+  "p-reauth-before-signout-everywhere": {
+    "kind": "desktop",
+    "design": "p-reauth-before-signout-everywhere",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "window.__matchEngine.engine.ageSessions()"
+      },
+      {
+        "click": "main button:text-is(\"Sign out everywhere\")"
+      },
+      {
+        "click": "[role=dialog] .btn"
+      }
+    ]
+  },
+  "p-signout-everywhere-blocked": {
+    "kind": "desktop",
+    "design": "p-signout-everywhere-blocked",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "eval": "(() => { const e = window.__matchEngine.engine; [...e.accounts.values()][0].deletion = { at: Date.UTC(2026, 10, 14), token: 'x' }; })()"
+      },
+      {
+        "wait": 10500
+      },
+      {
+        "click": "main button:text-is(\"Sign out everywhere\")"
+      },
+      {
+        "wait": 600
+      }
+    ]
+  },
+  "p-signout-everywhere-done": {
+    "kind": "desktop",
+    "design": "p-signout-everywhere-done",
+    "route": "/settings",
+    "scenario": "today",
+    "steps": [
+      {
+        "click": "button.nav:has-text(\"Account\")"
+      },
+      {
+        "click": "main button:text-is(\"Sign out everywhere\")"
+      },
+      {
+        "click": "[role=dialog] .btn"
+      },
+      {
+        "wait": 1500
+      }
+    ]
   }
 }

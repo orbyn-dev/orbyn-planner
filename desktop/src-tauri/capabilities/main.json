@@ -1,8 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The local main window can open http(s) links and save exports with the person's chosen path. desktop_shell operates only the calling main Windows window: mounted-titlebar readiness, native-frame recovery, maximized state, the existing native menu, minimize, maximize/restore, close and drag. The macOS strip may start dragging. No plugin commands, remote origins or filesystem paths are granted.",
-  "windows": ["main"],
+  "description": "The local main window can open http(s) links and save exports with the person's chosen path. desktop_shell operates only the calling main Windows window: mounted-titlebar readiness, native-frame recovery, maximized state, the existing native menu, minimize, maximize/restore, close and drag. The page may show its own window after parsing the splash. The macOS strip may start dragging and toggle maximization. No plugin commands, remote origins or filesystem paths are granted.",
+  "windows": [
+    "main"
+  ],
   "local": true,
-  "permissions": ["allow-open-link", "allow-save-export", "allow-desktop-shell", "core:window:allow-start-dragging"]
+  "permissions": [
+    "allow-open-link",
+    "allow-save-export",
+    "allow-desktop-shell",
+    "core:window:allow-start-dragging",
+    "allow-show-window",
+    "core:window:allow-internal-toggle-maximize"
+  ]
 }
