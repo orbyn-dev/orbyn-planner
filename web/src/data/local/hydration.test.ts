@@ -211,6 +211,30 @@ describe("covered query oracle and atomic preparation", () => {
     store.close(); other.close();
   });
 
+  it("rejects covered completion during hydration when another writer changes the task into a repeat", async () => {
+    const seed = new LocalStore({ persistence: new IdbPersistence(), now: clock, broadcast: false }); await seed.ready;
+    const t = seed.addTask({ title: "one-off", due: "2026-11-07" }); await seed.flush(); seed.close();
+    const pause = barrier(); const resume = barrier();
+    class Paused extends IdbPersistence {
+      override async scan(...args: Parameters<IdbPersistence["scan"]>) { pause.release(); await resume.promise; return super.scan(...args); }
+    }
+    const store = new LocalStore({ persistence: new Paused(), now: clock, broadcast: false });
+    const other = new IdbPersistence();
+    try {
+      await pause.promise;
+      expect(store.getState().coverage?.today).toBeDefined();
+      expect(store.getState().tasks.find(task => task.id === t.id)).toMatchObject({ done: false, repeat: null });
+      await other.apply({ at: clock().toISOString(), patches: [{ type: "task", id: t.id, op: "update", key: "repeat", fields: { repeat: { start: "2026-11-07", repeat: { frequency: "daily", interval: 1, weekdays: [], end: { type: "never" } } } } }] });
+      expect(store.getState().ready).toBe(false);
+      store.setDone(t.id, true); await store.flush();
+      expect((await other.load()).tasks[0]?.done).toBe(false);
+      expect(store.getState().persistence.status).toBe("failed");
+    } finally {
+      resume.release();
+      try { await store.ready; } finally { store.close(); other.close(); }
+    }
+  });
+
   it("rechecks a covered one-off precondition with a current revision after it becomes a repeat", async () => {
     const seed = new LocalStore({ persistence: new IdbPersistence(), now: clock, broadcast: false }); await seed.ready;
     const t = seed.addTask({ title: "one-off", due: "2026-11-07" }); await seed.flush(); seed.close();
