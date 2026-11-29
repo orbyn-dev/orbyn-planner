@@ -1,6 +1,6 @@
 # Orbyn Planner desktop
 
-A thin Tauri 2 shell around the web app in `../web`: one window, the standard menus, and the window's size and position remembered. It has two commands for the page to call (`open_link`, and `save_export`, which saves an export through the system's save dialog) and no network code; the page talks to the engine itself.
+A thin Tauri 2 shell around the web app in `../web`: one window, the standard menus, and the window's size and position remembered. Its local main page can open a link (`open_link`), save an export through the system dialog (`save_export`), reveal its window after parsing the splash (`show_window`), and operate the narrow Windows title-bar controls (`desktop_shell`). It has no network code; the page talks to the engine itself.
 
 ## Needs
 
@@ -28,6 +28,14 @@ cd src-tauri && cargo test        # the navigation allowlist
 cd src-tauri && cargo clippy
 cd src-tauri && cargo audit     # dependency advisories
 ```
+
+After building the web app, its title-bar layout regression can run against an already installed Chromium without downloads or a real user profile:
+
+```bash
+node ../web/scripts/titlebar-layout.mjs --dist ../web/dist --browser "<Chromium executable>" --out "<results.json>"
+```
+
+It checks Windows workspace/header separation at 900px and 1280px, pinned and collapsed sidebars in Light, Dark and Dim, unchanged Mac/browser workspace origins, and account-page padding. Native commands are stubbed in disposable browser contexts; this does not test native dragging, menus or caption behavior.
 
 **Builds are unsigned and not notarised yet.** macOS will warn about an unidentified developer and Windows SmartScreen about an unknown publisher; installers are for testing only.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
 import { useDialog } from "../ui/primitives/useDialog";
@@ -22,11 +22,15 @@ import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
+import { PHONE_MAX_PX } from "../styles/tokens";
+import { browserStorage } from "../lib/browserStorage";
 import { initialsOf } from "../lib/initials";
+import { getSidebarSnapshot, registerSidebarControls, subscribeSidebar } from "./sidebarControls";
 import { NAV, PHONE_MENU, SETTINGS, TABS, type NavItem } from "./nav";
 import { SyncLine, useSyncStatus, withPersistence } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { Link, RouterProvider, useRouter } from "../state/router";
+import { registerShellNavigation } from "./desktopShell";
 import { TitleRow } from "../ui/product/TitleRow";
 import { SidebarRail } from "../ui/product/SidebarRail";
 import { useSidebarWidth } from "../ui/product/sidebarWidth";
@@ -59,10 +63,10 @@ const PAGES: Record<string, () => ReactNode> = {
 
 function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = false }: { item: NavItem; className?: string; onNavigate?: () => void; badge?: string; amberBadge?: boolean }) {
   return (
-    <Link to={item.path} className={className} onClick={onNavigate}>
+    <Link to={item.path} className={className} onClick={onNavigate} data-badge={badge ? "true" : undefined} aria-label={badge ? `${item.label}, ${badge}${item.path === "/notifications" ? " unread" : ""}` : item.label}>
       <Icon name={item.icon} />
-      <span className="lbl">{item.label}</span>
-      {badge && <span className={amberBadge ? "n amber" : "n"}>{badge}</span>}
+      <span className="lbl side-label">{item.label}</span>
+      {badge && <span className={amberBadge ? "n amber side-label" : "n side-label"}>{badge}</span>}
     </Link>
   );
 }
@@ -137,28 +141,120 @@ function PhoneMenu({ onClose, unread }: { onClose: () => void; unread: number })
   );
 }
 
-const SIDEBAR_KEY = "orbyn-planner.sidebar-hidden";
+const SIDEBAR_KEY = "orbyn-planner.sidebar";
 
-/** Whether the sidebar is collapsed from the title row's toggle; kept on this device. */
-function useSidebarHidden(): [boolean, () => void] {
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return window.localStorage.getItem(SIDEBAR_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const toggle = useCallback(() => {
-    setHidden((was) => {
-      try {
-        window.localStorage.setItem(SIDEBAR_KEY, was ? "0" : "1");
-      } catch {
-        /* kept for this session only */
-      }
-      return !was;
-    });
+function readSidebarPinned(): boolean {
+  try {
+    const saved = browserStorage.get(SIDEBAR_KEY);
+    return saved === null ? browserStorage.get("orbyn-planner.sidebar-hidden") !== "1" : saved !== "collapsed";
+  }
+  catch { return true; }
+}
+
+function Sidebar({ unread, width, onWidthChange }: { unread: number; width: number; onWidthChange: (width: number) => void }) {
+  const [pinned, setPinned] = useState(readSidebarPinned);
+  const pinnedRef = useRef(pinned);
+  const registration = useRef<ReturnType<typeof registerSidebarControls> | null>(null);
+  const [peek, setPeek] = useState(false);
+  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(`(max-width: ${PHONE_MAX_PX}px)`).matches);
+  const sidebar = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const pointer = useRef(false);
+  const suppression = useRef<"transition" | "escape" | null>(null);
+
+  const refresh = useCallback(() => {
+    const focused = sidebar.current?.contains(document.activeElement) ?? false;
+    if (!pointer.current && !focused) suppression.current = null;
+    setPeek(suppression.current === null && (pointer.current || focused));
   }, []);
-  return [hidden, toggle];
+
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const query = matchMedia(`(max-width: ${PHONE_MAX_PX}px)`);
+    const onChange = () => {
+      setPhone(query.matches);
+      pointer.current = false;
+      suppression.current = sidebar.current?.contains(document.activeElement) ? "transition" : null;
+      setPeek(false);
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (pinned || !peek) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      suppression.current = "escape";
+      setPeek(false);
+      (toggle.current ?? document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]"))?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [pinned, peek]);
+
+  const changePinned = useCallback(() => {
+    const next = !pinnedRef.current;
+    pinnedRef.current = next;
+    setPinned(next);
+    suppression.current = !next && (pointer.current || sidebar.current?.contains(document.activeElement)) ? "transition" : null;
+    setPeek(false);
+    try { browserStorage.set(SIDEBAR_KEY, next ? "expanded" : "collapsed"); } catch { /* Preference remains in memory. */ }
+  }, []);
+
+  const currentSnapshot = useRef({ pinned, expanded: pinned || peek, toggle: changePinned });
+  useLayoutEffect(() => {
+    currentSnapshot.current = { pinned, expanded: pinned || peek, toggle: changePinned };
+  }, [pinned, peek, changePinned]);
+
+  useLayoutEffect(() => {
+    if (phone) return;
+    const entry = registerSidebarControls(currentSnapshot.current);
+    registration.current = entry;
+    return () => {
+      entry.unregister();
+      if (registration.current === entry) registration.current = null;
+    };
+  }, [phone, changePinned]);
+
+  useLayoutEffect(() => {
+    registration.current?.update({ pinned, expanded: pinned || peek, toggle: changePinned });
+  }, [pinned, peek, changePinned]);
+
+  // The Windows title bar has its own sidebar toggle, so the sidebar shows none of its own there.
+  const titlebarToggle = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
+
+  return (
+    <aside ref={sidebar} className="side" data-pinned={pinned} data-expanded={pinned || peek}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") {
+          pointer.current = true;
+          if (suppression.current === "transition") suppression.current = null;
+          refresh();
+        }
+      }}
+      onPointerLeave={() => { pointer.current = false; refresh(); }}
+      onFocus={(event) => {
+        if (suppression.current === "transition" && event.target !== toggle.current) suppression.current = null;
+        refresh();
+      }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { if (!pointer.current) suppression.current = null; setPeek(suppression.current === null && pointer.current); } }}>
+      <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
+      {!phone && !titlebarToggle && <button ref={toggle} type="button" className="side-toggle" aria-label={pinned ? "Collapse sidebar" : "Pin sidebar open"}
+        aria-controls="primary-navigation" aria-expanded={pinned || peek} aria-pressed={pinned} onClick={changePinned}>
+        <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
+        <span className="side-label">{pinned ? "Collapse sidebar" : "Pin sidebar open"}</span>
+      </button>}
+      <QuickFind />
+      <nav id="primary-navigation" aria-label="Primary" className="primary">
+        {NAV.map((item) => (
+          item.path === "/tasks" ? <DueNavLink key={item.path} item={item} /> : <NavLink key={item.path} item={item} badge={item.path === "/notifications" && unread > 0 ? String(unread) : undefined} />
+        ))}
+        <NavLink item={SETTINGS} className="nav bottom" />
+      </nav>
+    </aside>
+  );
 }
 
 function DueNavLink({ item }: { item: NavItem }) {
@@ -184,9 +280,9 @@ function FullPlannerPage({ children }: { children: ReactNode }) {
 }
 
 function Shell() {
-  const { path, back, forward, canBack, canForward } = useRouter();
+  const { path, canGoBack, canGoForward, back, forward } = useRouter();
   const mac = useMemo(() => isMacShell(), []);
-  const [sideHidden, toggleSide] = useSidebarHidden();
+  const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
   const [sideWidth, setSideWidth] = useSidebarWidth();
   const main = useRef<HTMLElement>(null);
   const sheetGrid = useRef<HTMLDivElement>(null);
@@ -194,6 +290,21 @@ function Shell() {
   const widthFlags = useContentWidth(sheetGrid, sheetMain);
   useSheetOverlay(sheetGrid);
   const ui = useUi();
+  const destination = path === "/completed" ? "Completed" : ([...NAV, SETTINGS].find((item) => path === item.path || path.startsWith(`${item.path}/`)) ?? NAV[0]!).label;
+  const currentNavigation = useRef({ destination, canGoBack, canGoForward, back, forward });
+  const navigationRegistration = useRef<ReturnType<typeof registerShellNavigation> | null>(null);
+  useLayoutEffect(() => {
+    currentNavigation.current = { destination, canGoBack, canGoForward, back, forward };
+    navigationRegistration.current?.update(currentNavigation.current);
+  }, [destination, canGoBack, canGoForward, back, forward]);
+  useLayoutEffect(() => {
+    const entry = registerShellNavigation(currentNavigation.current);
+    navigationRegistration.current = entry;
+    return () => {
+      entry.unregister();
+      if (navigationRegistration.current === entry) navigationRegistration.current = null;
+    };
+  }, []);
   const unread = useUnreadNotifications();
   const project = /^\/projects\/([^/]+)$/.exec(path);
   const firstRun = useFirstRun();
@@ -202,9 +313,9 @@ function Shell() {
   const page = project ? () => <LazyRoute key="loadProject" load={loadProject} pageProps={{ id: decodeURIComponent(project[1]!) }} /> : (PAGES[path === "/" ? "/today" : path] ?? PAGES["/today"]!);
 
   return (
-    <div className={mac && sideHidden ? "app side-hidden" : "app"} style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
+    <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
-      {mac && <TitleRow sideHidden={sideHidden} onToggle={toggleSide} canBack={canBack} canForward={canForward} onBack={back} onForward={forward} />}
+      {mac && <TitleRow sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} />}
       <a
         className="skip"
         href="#content"
@@ -215,16 +326,7 @@ function Shell() {
       >
         Skip to content
       </a>
-      <aside className="side">
-        <SidebarRail width={sideWidth} onChange={setSideWidth} />
-        <QuickFind />
-        <nav aria-label="Primary" className="primary">
-          {NAV.map((item) => (
-            item.path === "/tasks" ? <DueNavLink key={item.path} item={item} /> : <NavLink key={item.path} item={item} badge={item.path === "/notifications" && unread > 0 ? String(unread) : undefined} />
-          ))}
-          <NavLink item={SETTINGS} className="nav bottom" />
-        </nav>
-      </aside>
+      <Sidebar unread={unread} width={sideWidth} onWidthChange={setSideWidth} />
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
