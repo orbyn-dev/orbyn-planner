@@ -41,6 +41,19 @@ async function collapse() {
 }
 
 describe("desktop sidebar rail", () => {
+  it("keeps resize capture cleanup attached when the sidebar is collapsed mid-drag", () => {
+    render(<App />);
+    const rail = screen.getByRole("separator", { name: "Resize sidebar" });
+    Object.defineProperty(rail, "setPointerCapture", { value: vi.fn() });
+    fireEvent.pointerDown(rail, { pointerId: 1 });
+    expect(document.documentElement).toHaveClass("resizing");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(rail).toBeInTheDocument();
+    expect(rail).toHaveAttribute("hidden");
+    fireEvent.lostPointerCapture(rail, { pointerId: 1 });
+    expect(document.documentElement).not.toHaveClass("resizing");
+  });
+
   it("keeps the saved expanded resize width across collapse, peek and pin", async () => {
     localStorage.setItem("orbyn-planner.sidebar-width", "320");
     render(<App />);
