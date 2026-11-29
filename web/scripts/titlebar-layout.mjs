@@ -73,7 +73,10 @@ try {
         events.add(handler);
       });
       await Promise.all([loaded, send("Page.navigate", { url: `${origin}/today` }, sessionId)]);
-      const metrics = await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('.app .side .search')||document.getElementById('boot')){if(Date.now()>deadline)throw Error('Workspace did not become visible: '+document.body.innerText);await new Promise(requestAnimationFrame);}document.documentElement.dataset.theme=${JSON.stringify(theme)};await new Promise(requestAnimationFrame);const rect=s=>{const r=document.querySelector(s)?.getBoundingClientRect();return r?{top:r.top,bottom:r.bottom,height:r.height}:null;};return{header:rect('.desktop-titlebar'),app:rect('.app'),sidebar:rect('.side'),search:rect('.side .search'),sheet:rect('.sheet'),heading:rect('.sheet .ph h1'),viewport:innerHeight,scrollHeight:document.documentElement.scrollHeight};})()`);
+      await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('.app .side .search')||document.getElementById('boot')){if(Date.now()>deadline)throw Error('Workspace did not become visible: '+document.body.innerText);await new Promise(requestAnimationFrame);}})()`);
+      const themeScripts = { light: "document.documentElement.dataset.theme = 'light'", dark: "document.documentElement.dataset.theme = 'dark'", dim: "document.documentElement.dataset.theme = 'dim'" };
+      await evaluate(sessionId, themeScripts[theme]);
+      const metrics = await evaluate(sessionId, `(async()=>{await new Promise(requestAnimationFrame);const rect=s=>{const r=document.querySelector(s)?.getBoundingClientRect();return r?{top:r.top,bottom:r.bottom,height:r.height}:null;};return{header:rect('.desktop-titlebar'),app:rect('.app'),sidebar:rect('.side'),search:rect('.side .search'),sheet:rect('.sheet'),heading:rect('.sheet .ph h1'),viewport:innerHeight,scrollHeight:document.documentElement.scrollHeight};})()`);
       results.push({ mode, width, pinned, theme, ...metrics });
       const top = mode === "windows" ? metrics.header.bottom : 0;
       assert.ok(metrics.app.top >= top && metrics.sidebar.top >= top && metrics.sheet.top >= top, `Workspace overlapped titlebar: ${JSON.stringify(results.at(-1))}`);
