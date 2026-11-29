@@ -34,6 +34,7 @@ import { NAV, PHONE_MENU, SETTINGS, TABS, type NavItem } from "./nav";
 import { SyncLine, useSyncStatus, withPersistence } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { Link, RouterProvider, useRouter } from "../state/router";
+import { registerShellNavigation } from "./desktopShell";
 import { TitleRow } from "../ui/product/TitleRow";
 import { SidebarRail } from "../ui/product/SidebarRail";
 import { useSidebarWidth } from "../ui/product/sidebarWidth";
@@ -178,7 +179,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
       event.preventDefault();
       suppression.current = "escape";
       setPeek(false);
-      toggle.current?.focus();
+      (toggle.current ?? document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]"))?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -212,6 +213,9 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
     registration.current?.update({ pinned, expanded: pinned || peek, toggle: changePinned });
   }, [pinned, peek, changePinned]);
 
+  // The Windows title bar has its own sidebar toggle, so the sidebar shows none of its own there.
+  const titlebarToggle = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
+
   return (
     <aside ref={sidebar} className="side" data-pinned={pinned} data-expanded={pinned || peek}
       onPointerEnter={(event) => {
@@ -228,7 +232,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
       }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { if (!pointer.current) suppression.current = null; setPeek(suppression.current === null && pointer.current); } }}>
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
-      {!phone && <button ref={toggle} type="button" className="side-toggle" aria-label={pinned ? "Collapse sidebar" : "Pin sidebar open"}
+      {!phone && !titlebarToggle && <button ref={toggle} type="button" className="side-toggle" aria-label={pinned ? "Collapse sidebar" : "Pin sidebar open"}
         aria-controls="primary-navigation" aria-expanded={pinned || peek} aria-pressed={pinned} onClick={changePinned}>
         <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
         <span className="side-label">{pinned ? "Collapse sidebar" : "Pin sidebar open"}</span>
@@ -245,7 +249,7 @@ function Sidebar({ due, unread, width, onWidthChange }: { due: number; unread: n
 }
 
 function Shell() {
-  const { path, back, forward, canBack, canForward } = useRouter();
+  const { path, canGoBack, canGoForward, back, forward } = useRouter();
   const mac = useMemo(() => isMacShell(), []);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
   const [sideWidth, setSideWidth] = useSidebarWidth();
@@ -255,6 +259,21 @@ function Shell() {
   const widthFlags = useContentWidth(sheetGrid, sheetMain);
   useSheetOverlay(sheetGrid);
   const ui = useUi();
+  const destination = path === "/completed" ? "Completed" : ([...NAV, SETTINGS].find((item) => path === item.path || path.startsWith(`${item.path}/`)) ?? NAV[0]!).label;
+  const currentNavigation = useRef({ destination, canGoBack, canGoForward, back, forward });
+  const navigationRegistration = useRef<ReturnType<typeof registerShellNavigation> | null>(null);
+  useLayoutEffect(() => {
+    currentNavigation.current = { destination, canGoBack, canGoForward, back, forward };
+    navigationRegistration.current?.update(currentNavigation.current);
+  }, [destination, canGoBack, canGoForward, back, forward]);
+  useLayoutEffect(() => {
+    const entry = registerShellNavigation(currentNavigation.current);
+    navigationRegistration.current = entry;
+    return () => {
+      entry.unregister();
+      if (navigationRegistration.current === entry) navigationRegistration.current = null;
+    };
+  }, []);
   const { tasks } = usePlanner();
   const now = useNow();
   const due = dueCount(tasks, now);
@@ -269,7 +288,7 @@ function Shell() {
 
   return (
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
-      {mac && <TitleRow sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} canBack={canBack} canForward={canForward} onBack={back} onForward={forward} />}
+      {mac && <TitleRow sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} />}
       <a
         className="skip"
         href="#content"
