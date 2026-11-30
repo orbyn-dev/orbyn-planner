@@ -120,6 +120,8 @@ export interface CalendarEvent {
   end: string;
   place: string;
   notes: string;
+  profile?: string;
+  colour?: ListColour | null;
   people: Person[];
   /** Minutes before the start, or null for no reminder. */
   reminder: number | null;
@@ -234,6 +236,8 @@ export interface NewEvent {
   end: string;
   place?: string;
   notes?: string;
+  profile?: string;
+  colour?: ListColour | null;
   people?: Person[];
   reminder?: number | null;
   /** A rule; the series starts on the event's first day. */
@@ -245,7 +249,7 @@ export interface NewEvent {
 }
 
 export type EventPatch = Partial<
-  Pick<CalendarEvent, "title" | "calendarId" | "allDay" | "start" | "end" | "place" | "notes" | "people" | "reminder" | "repeat" | "overrideOf">
+  Pick<CalendarEvent, "title" | "calendarId" | "allDay" | "start" | "end" | "place" | "notes" | "profile" | "colour" | "people" | "reminder" | "repeat" | "overrideOf">
 >;
 
 /** One event read from a subscribed calendar's feed. */

@@ -141,6 +141,8 @@ function copyOf(event: CalendarEvent) {
     allDay: event.allDay,
     place: event.place,
     notes: event.notes,
+    profile: event.profile ?? "",
+    colour: event.colour ?? null,
     people: event.people.map((p) => ({ ...p })),
     reminder: event.reminder,
   };
@@ -184,7 +186,7 @@ export function duplicateOccurrence(store: PlannerStore, occ: Occurrence): Calen
 }
 
 /** The fields an undo puts back on an event. */
-const EVENT_FIELDS = ["title", "calendarId", "allDay", "start", "end", "place", "notes", "people", "reminder", "repeat", "overrideOf"] as const;
+const EVENT_FIELDS = ["title", "calendarId", "allDay", "start", "end", "place", "notes", "profile", "colour", "people", "reminder", "repeat", "overrideOf"] as const;
 
 /**
  * Runs a change to events and returns how to undo it: events it changed go back to what they were
@@ -202,7 +204,7 @@ export function undoableEvents<T>(store: PlannerStore, run: () => T): { result: 
       for (const e of made) store.deleteEvent(e.id);
       for (const e of changed) {
         const was = before.get(e.id)!;
-        store.updateEvent(e.id, Object.fromEntries(EVENT_FIELDS.map((f) => [f, was[f]])));
+        store.updateEvent(e.id, Object.fromEntries(EVENT_FIELDS.map((f) => [f, f === "profile" ? (was.profile ?? "") : f === "colour" ? (was.colour ?? null) : was[f]])));
       }
     },
   };

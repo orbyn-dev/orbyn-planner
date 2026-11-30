@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPage } from "../features/settings";
 import { detectPlatform, isDesktop } from "../lib/platform";
@@ -31,13 +30,8 @@ describe("detectPlatform", () => {
 });
 
 describe("the install hint", () => {
-  const openPlanning = async () => {
+  it("shows on the web", () => {
     render(<Settings />);
-    await userEvent.click(screen.getByRole("button", { name: "Planning" }));
-  };
-
-  it("shows on the web", async () => {
-    await openPlanning();
     expect(screen.getByText(/coming as a desktop app/)).toBeInTheDocument();
   });
 

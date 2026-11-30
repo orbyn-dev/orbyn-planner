@@ -173,7 +173,7 @@ describe("the public pages", () => {
     await mount(services(), "/settings");
     await goLocalOnly();
     await openAccount();
-    expect(screen.getByText("This device only")).toBeInTheDocument();
+    expect(await screen.findByText("This device only")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByRole("form", { name: "Sign in" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to the planner" }));
@@ -1333,7 +1333,7 @@ describe("signing out", () => {
     const auth = services();
     await mount(auth, path);
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: path === "/settings" ? "Settings" : "Primary" });
     return auth;
   }
 
@@ -1636,7 +1636,7 @@ describe("two-factor", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await openAccount();
     return auth;
   }
@@ -1728,7 +1728,7 @@ describe("the protection level", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     if (used) await signStandardProtection(auth, auth.tokens.getSession()!);
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return auth;
@@ -1863,7 +1863,7 @@ describe("deleting the account", () => {
     const auth = services(keys);
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return { auth, keys };
   }
@@ -1958,7 +1958,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     const view = await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await scheduleDeletion(auth, auth.tokens.getSession()!);
     return { auth, view };
   }
@@ -1979,7 +1979,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     const session = auth.tokens.getSession()!;
     await signIn(services(), SAM); // another device, waiting for approval (before two-factor is on)
     await enrolTotp(auth, session);
@@ -2004,7 +2004,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     // Another device scheduled it; this one has not looked yet.
     engine.accounts.get("sam@example.com")!.deletion = { at: nowMs + 7 * 86_400_000, token: "t" };
     await expect(auth.api.setProtection({ level: "standard", seq: 9, prev: "x", signed_at: 1, device_signature: "s" } as never)).rejects.toMatchObject({ code: "deletion_scheduled" });

@@ -255,15 +255,16 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
         </div>
       )}
       <div aria-label="Protection" role="radiogroup" className="pv-cards">
-      <div className={`card pv-card${error ? " pv-err" : kind === "verified" || kind === "confirming" || kind === "unlisted" || kind === "unset" || !report ? "" : " pv-bad"}`}>
+      {/* settings-privacy @ c76eb41: two radio cards. The current level is the selected card (inset 1.5 px --t1); the body sits 24 px in, under the title. */}
+      <div className={`card pv-card${error ? " pv-err" : kind === "verified" || kind === "confirming" ? " pv-sel" : kind === "unlisted" || kind === "unset" || !report ? "" : " pv-bad"}`}>
         {error ? (
           <>
             <div className="pv-head">
               <span className="pv-red"><Icon name="alert" small /></span>
               <b style={{ fontWeight: "var(--fw-medium)" }} role="alert">Couldn’t check protection</b>
             </div>
-            <span className="t2 pv-text">Orbyn didn’t answer. This device keeps the setting it last confirmed.</span>
-            <div><button type="button" className="btn sm" onClick={() => void load()}>Try again</button></div>
+            <span className="pv-body">Orbyn didn’t answer. This device keeps the setting it last confirmed.</span>
+            <div className="pv-act"><button type="button" className="btn sm" onClick={() => void load()}>Try again</button></div>
           </>
         ) : !report ? (
           // Nothing for the first 400 ms: a quick answer should not flash a loading state.
@@ -282,11 +283,13 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>{level} protection</b>
               <span className="st ok"><span className="sd" />Verified</span>
             </div>
-            <span className="t2 pv-text">
-              Confirmed by your devices.
-              {/* "on this device" only when the signed record says this device signed the head and that head is the level verified now; no name from the server is ever shown. */}
-              {report.head && ` Last change ${day(secsOf(report.head))}${report.signer?.thisDevice && report.seq === report.head.seq ? " on this device" : ""}.`}
-              {report.level === "standard" && <><br /><span className="t3">Your planner is encrypted on your devices. Right now only your trusted devices hold your keys, and Orbyn holds no copy of them. Standard’s recovery copy, account recovery and server push and email reminders are <Planned />, and so is Advanced protection.</span></>}
+            <span className="pv-body">
+              <span className="pv-lead">
+                Confirmed by your devices.
+                {/* "on this device" only when the signed record says this device signed the head and that head is the level verified now; no name from the server is ever shown. */}
+                {report.head && ` Last change ${day(secsOf(report.head))}${report.signer?.thisDevice && report.seq === report.head.seq ? " on this device" : ""}.`}
+              </span>
+              {report.level === "standard" && <>Your planner is encrypted on your devices. Right now only your trusted devices hold your keys, and Orbyn holds no copy of them. Standard’s recovery copy, account recovery and server push and email reminders are <Planned />, and so is Advanced protection.</>}
             </span>
           </>
         ) : kind === "confirming" ? (
@@ -296,7 +299,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>{level} protection</b>
               <span className="st info"><span className="sd" />Confirming</span>
             </div>
-            <span className="t2 pv-text">Confirmed on this browser. Your other devices confirm it the next time they open.</span>
+            <span className="pv-body">Confirmed on this browser. Your other devices confirm it the next time they open.</span>
           </>
         ) : kind === "unset" ? (
           <>
@@ -305,7 +308,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>Choose your protection level</b>
               <span className="st neutral"><span className="sd" />Not set</span>
             </div>
-            <span className="t2 pv-text">No device has set a protection level for this account yet. Until one does, your data uses Standard protection.</span>
+            <span className="pv-body">No device has set a protection level for this account yet. Until one does, your data uses Standard protection.</span>
             <div className="pv-line">
               <button type="button" className="btn sm" disabled={paused} title={paused ? PAUSED_PROTECTION_HINT : undefined} onClick={() => setChoosing(true)}>Choose</button>
               {paused && <span className="t3 small">Paused while your account is scheduled for deletion.</span>}
@@ -318,7 +321,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>{level} protection{confirmedOn}</b>
               <span className="st err"><span className="sd" />Can’t confirm</span>
             </div>
-            <span className="t2 pv-text">{REASON_LINES[problemKind!].line}</span>
+            <span className="pv-body">{REASON_LINES[problemKind!].line}</span>
             <div className="pv-line">
               {kind === "unknownDevice" || kind === "unlisted" ? (
                 <button type="button" className="btn sm" onClick={onReviewDevices}>Review devices</button>
@@ -330,11 +333,12 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
           </>
         )}
       </div>
-      <div className="srow">
-        <div className="lab2">
-          <b className="pv-choice"><span className="radio" role="radio" aria-checked="false" aria-disabled="true" aria-label="Advanced protection" tabIndex={-1} />Advanced protection</b>
-          <small className="planned-text">Advanced is <Planned />. When it ships: switching from Standard deletes Orbyn’s copy of your keys at once; server backups made before the switch may keep a copy until the keys are rotated, which is Planned. An account that starts on Advanced never had one.</small>
+      <div className="card pv-card">
+        <div className="pv-head">
+          <span className="radio" role="radio" aria-checked="false" aria-disabled="true" aria-label="Advanced protection" tabIndex={-1} />
+          <b style={{ fontWeight: "var(--fw-medium)" }}>Advanced protection</b>
         </div>
+        <span className="pv-body">Advanced is <Planned />. When it ships: switching from Standard deletes Orbyn’s copy of your keys at once; server backups made before the switch may keep a copy until the keys are rotated, which is Planned. An account that starts on Advanced never had one.</span>
       </div>
       </div>
       {details && report && kind && <DetailsDialog report={report} kind={kind} confirmed={confirmed} onClose={() => setDetails(false)} onReviewDevices={onReviewDevices} />}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
-import { CannotMoveSeries, breaksCycle, deleteOccurrence, duplicateOccurrence, editOccurrence, shiftWeekdays } from "./eventScope";
+import { CannotMoveSeries, breaksCycle, deleteOccurrence, duplicateOccurrence, editOccurrence, shiftWeekdays, undoableEvents } from "./eventScope";
 import { expandEvents, repeatLabel } from "./occurrences";
 import { repeatEvery } from "./repeat";
 
@@ -50,6 +50,20 @@ describe("expandEvents", () => {
     expect(repeatLabel(base.repeat)).toBe("Every week");
     expect(repeatLabel({ ...base.repeat!, repeat: { ...base.repeat!.repeat, interval: 2 } })).toBe("Every 2 weeks");
     expect(repeatLabel({ ...base.repeat!, repeat: { ...base.repeat!.repeat, weekdays: ["tue", "thu"] } })).toBe("Every Tuesday and Thursday");
+  });
+});
+
+describe("event metadata", () => {
+  it("survives recurrence splits, duplicate, and undo", async () => {
+    const { store, base, occ } = await weekly();
+    store.updateEvent(base.id, { profile: " Work ", colour: "c4" });
+    const duplicate = duplicateOccurrence(store, occ("2026-11-09"));
+    expect(duplicate).toMatchObject({ profile: "Work", colour: "c4", repeat: null });
+    const { result, undo } = undoableEvents(store, () => editOccurrence(store, occ("2026-11-16"), "following", { profile: "Home", colour: "c1" }));
+    expect(result).toMatchObject({ profile: "Home", colour: "c1" });
+    undo();
+    expect(store.getState().events.find((event) => event.id === base.id)).toMatchObject({ profile: "Work", colour: "c4" });
+    expect(store.getState().events.find((event) => event.id === result!.id)?.deletedAt).not.toBeNull();
   });
 });
 

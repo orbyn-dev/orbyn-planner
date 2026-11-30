@@ -42,6 +42,7 @@ describe("Settings · Privacy · Export your data", () => {
         </UiProvider>
       </ClockProvider>,
     );
+    await userEvent.click(screen.getByRole("button", { name: /Category/ }));
     await userEvent.click(screen.getByRole("button", { name: "Privacy" }));
     await userEvent.click(screen.getByRole("button", { name: "Export…" }));
     const dialog = screen.getByRole("dialog", { name: "Export your data" });

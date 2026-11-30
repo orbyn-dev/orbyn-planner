@@ -132,7 +132,7 @@ describe("tags in the planner", () => {
     const tag = store.addTag("Errands", "c4");
     store.setTaskTag(mail.id, tag.id, true);
     await userEvent.click(await screen.findByRole("button", { name: "Tags" }));
-    expect(screen.getByText("1 task")).toBeInTheDocument();
+    expect(await screen.findByText("1 task")).toBeInTheDocument();
     expect(screen.getByText("Deleting a tag hides it. You can restore it for 30 days.")).toBeInTheDocument();
     // Add: off until a name is typed; a name that exists (any case) shows the error and keeps Add off.
     const add = screen.getByRole("button", { name: "Add" });
@@ -174,7 +174,7 @@ describe("tags in the planner", () => {
   it("Settings · Tags with no tags says where tags come from, and still has the Add row and the footnote (p-set-tags-empty)", async () => {
     await open("/settings");
     await userEvent.click(await screen.findByRole("button", { name: "Tags" }));
-    expect(screen.getByText("No tags yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No tags yet.")).toBeInTheDocument();
     expect(screen.getByText("Add one above, or from a task. It appears here, where you can rename it, change its colour or delete it.")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "New tag name" })).toBeInTheDocument();
     expect(screen.getByText("Deleting a tag hides it. You can restore it for 30 days.")).toBeInTheDocument();

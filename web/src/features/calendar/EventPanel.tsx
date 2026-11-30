@@ -11,20 +11,22 @@ import { formatWhen, type When } from "../../core/planner/whenParser";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useDialog } from "../../ui/primitives/useDialog";
 import { usePlannerSelector, useStore } from "../../state/store";
-import { CannotMoveSeries, undoableEvents, deleteOccurrence, duplicateOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
+import { CannotMoveSeries, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
 import { expandEvents, type Occurrence } from "../../core/planner/occurrences";
 import type { Repeat } from "../../core/planner/repeat";
-import type { Person, Response } from "../../core/planner/types";
+import type { ListColour, Person, Response } from "../../core/planner/types";
 import { RESPONSE_LABELS, parsePeople } from "./eventForm";
 import { CalendarRow } from "./CalendarRow";
 import { ReminderRow, RepeatRow } from "../tasks";
 import { EventScopeDialog } from "./EventScopeDialog";
+import { EventColourPicker, EventProfileField } from "./EventAppearance";
 
 const timePart = (value: string) => (value.length > 10 ? value.slice(11, 16) : "");
 
 function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const store = useStore();
   const calendars = usePlannerSelector((state) => state.calendars);
+  const events = usePlannerSelector((state) => state.events);
   const ui = useUi();
   const ref = useRef<HTMLElement>(null);
   const phone = useMediaQuery(PHONE_QUERY);
@@ -53,6 +55,8 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const [people, setPeople] = useState<Person[]>(event.people);
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState(event.notes);
+  const [profile, setProfile] = useState(event.profile ?? "");
+  const [colour, setColour] = useState<ListColour | null>(event.colour ?? null);
   const [ask, setAsk] = useState<null | "save" | "delete">(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -74,6 +78,8 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
         calendarId,
         place: place.trim(),
         notes,
+        profile: profile.trim(),
+        colour,
         people,
         reminder,
         // Only a changed repeat is sent; the same one must not reset the dates skipped from it.
@@ -104,15 +110,13 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
 
   const duplicate = () => {
     if (!ready) return;
-    const copy = duplicateOccurrence(store, occ);
-    ui.openEvent(copy.id, copy.start.slice(0, 10));
-    ui.showToast("Event duplicated");
+    ui.openNewEvents([{ start: occ.start, end: occ.end, allDay: occ.allDay }], { title: event.title, start: occ.start, end: occ.end, allDay: occ.allDay, calendarId: event.calendarId, notes: event.notes, place: event.place, people: event.people, reminder: event.reminder, profile: event.profile ?? "", colour: event.colour ?? null });
   };
 
   const panel = (
     <aside ref={ref} className="task-panel" role={phone ? "dialog" : "complementary"} aria-modal={phone ? "true" : undefined} aria-label="Event" tabIndex={-1}>
       <div className="tp-head">
-        <span className="sw" style={{ background: `var(--${calendar?.colour ?? "c1"})` }} aria-hidden="true" />
+        <span className="sw" style={{ background: `var(--${colour ?? calendar?.colour ?? "c1"})` }} aria-hidden="true" />
         <input className="tp-title" aria-label="Title" value={title} data-autofocus disabled={locked} onChange={(e) => setTitle(e.target.value)} />
         <button type="button" className="icon-btn" aria-label="Close" onClick={ui.closeEvent}>
           <Icon name="x" />
@@ -124,6 +128,8 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
         {({ close }) => <WhenBody kind="event" value={when} today={dateKey(now)} weekStart={prefs.weekStart} onChange={(w) => w && setWhen(w)} onDone={close} />}
       </PopoverRow>
       <CalendarRow calendars={editable} value={calendarId} disabled={locked} onChange={setCalendarId} />
+      <EventProfileField value={profile} onChange={setProfile} profiles={events.map((item) => item.profile ?? "")} disabled={locked} />
+      <EventColourPicker value={colour} onChange={setColour} disabled={locked} />
       <div className="kv">
         <span>Where</span>
         <b className="ctl"><input className="inp" aria-label="Where" value={place} disabled={locked} onChange={(e) => setPlace(e.target.value)} /></b>

@@ -1,3 +1,4 @@
+import { eventMetadataFields } from "./eventMetadata";
 import { addWall } from "./wall";
 import { firstOccurrence, type Repeat, type Series } from "./repeat";
 import type { CalendarEvent } from "./types";
@@ -41,7 +42,8 @@ export function toView(stored: Fields): CalendarEvent {
     } else rest[k] = v;
   }
   const rule = rest.repeat as StoredRule | null | undefined;
-  const event = { overrideOf: null, zone: null, ...rest, repeat: null } as unknown as CalendarEvent;
+  const metadata = eventMetadataFields(rest);
+  const event = { overrideOf: null, zone: null, ...metadata, profile: metadata.profile ?? "", colour: metadata.colour ?? null, repeat: null } as unknown as CalendarEvent;
   if (!rule) return event;
   return rollIntoSeries({ ...event, repeat: { start: rule.start, repeat: rule.repeat, skipped: skipped.sort() } });
 }
@@ -81,7 +83,7 @@ export function applyEventFields(event: CalendarEvent, fields: Fields): Calendar
     const rule = fields.repeat as StoredRule | null;
     next.repeat = rule ? { start: rule.start, repeat: rule.repeat, skipped: next.repeat?.skipped ?? [] } : null;
   }
-  for (const [k, v] of Object.entries(fields)) {
+  for (const [k, v] of Object.entries(eventMetadataFields(fields))) {
     if (k === "repeat") continue;
     if (k.startsWith(SKIP_PREFIX)) {
       if (!next.repeat) continue;

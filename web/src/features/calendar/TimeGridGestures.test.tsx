@@ -1,0 +1,247 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LocalStore } from "../../data/local/LocalStore";
+import { MemoryPersistence } from "../../data/local/persistence";
+import { StoreProvider, usePlanner } from "../../state/store";
+import { UiProvider, useUi, useToasts } from "../../ui/product/UiProvider";
+import { expandEvents } from "../../core/planner/occurrences";
+import { HOUR_PX } from "../../styles/tokens";
+import { TimeGrid } from "./TimeGrid";
+import { repeatEvery } from "../../core/planner/repeat";
+
+const DAYS = ["2026-11-06", "2026-11-07"];
+function Grid() {
+  const { events } = usePlanner();
+  return <TimeGrid days={DAYS} occurrences={expandEvents(events, DAYS[0]!, DAYS[1]!)} today={DAYS[0]!} now={new Date(2026, 10, 6, 10)} mode="week" />;
+}
+function Probe() {
+  const ui = useUi();
+  const { toasts } = useToasts();
+  return <><output data-testid="draft">{JSON.stringify(ui.newEventDraft)}</output><output data-testid="new-event-date">{ui.newEventDate}</output><output data-testid="opened">{JSON.stringify(ui.eventKey)}</output>{toasts.map((toast) => <button key={toast.id} onClick={toast.undo}>{toast.message}</button>)}</>;
+}
+
+async function setup(seed?: (store: LocalStore) => void) {
+  const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+  await store.ready;
+  seed?.(store);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const index = DAYS.indexOf(this.dataset.day ?? "");
+    return { left: Math.max(index, 0) * 100, right: (Math.max(index, 0) + 1) * 100, top: 0, bottom: 24 * HOUR_PX, width: 100, height: 24 * HOUR_PX, x: 0, y: 0, toJSON() {} };
+  });
+  const view = render(<StoreProvider store={store}><UiProvider><Grid /><Probe /></UiProvider></StoreProvider>);
+  const slot = (day = DAYS[0]!, hour = 9) => view.container.querySelector<HTMLElement>(`[data-slot="${day}T${hour}"]`)!;
+  return { store, ...view, slot };
+}
+
+afterEach(() => vi.restoreAllMocks());
+const draft = () => JSON.parse(screen.getByTestId("draft").textContent!);
+const seedEvent = (store: LocalStore) => store.addEvent({ title: "Planning", start: "2026-11-06T09:00", end: "2026-11-06T11:00", notes: "Agenda", profile: "Work", colour: "c3", people: [{ email: "a@example.test", response: "none" }] });
+
+describe("calendar direct booking", () => {
+  it("leaves touch swipes over slots and events to native scrolling without capture or edits", async () => {
+    const { store, slot, container } = await setup(seedEvent);
+    const root = container.querySelector<HTMLElement>("[data-booking]")!;
+    const capture = vi.fn();
+    root.setPointerCapture = capture;
+    const before = store.getState().events;
+    for (const target of [slot(), screen.getByRole("button", { name: /Planning.*9:00/ })]) {
+      expect(fireEvent.pointerDown(target, { button: 0, pointerType: "touch", pointerId: 4, clientX: 20, clientY: 9 * HOUR_PX })).toBe(true);
+      fireEvent.pointerMove(target, { pointerType: "touch", pointerId: 4, clientX: 20, clientY: 10 * HOUR_PX });
+      fireEvent.pointerCancel(target, { pointerType: "touch", pointerId: 4 });
+    }
+    expect(capture).not.toHaveBeenCalled();
+    expect(draft()).toBeNull();
+    expect(screen.getByTestId("new-event-date")).toBeEmptyDOMElement();
+    expect(store.getState().events).toEqual(before);
+    // Cancelling a native pan must not consume the next ordinary tap/click.
+    fireEvent.click(slot());
+    expect(screen.getByTestId("new-event-date")).toHaveTextContent(DAYS[0]!);
+    expect(screen.getByTestId("opened")).toHaveTextContent("null");
+  });
+
+  it("allows native vertical panning and pinch zoom on the calendar columns and events", async () => {
+    // Native panning is governed by CSS; jsdom cannot synthesize a browser pan.
+    const nodeFs = "node:fs";
+    const fs = await import(/* @vite-ignore */ nodeFs) as { readFileSync(path: string, encoding: "utf8"): string };
+    const css = fs.readFileSync(`${(globalThis as { process?: { cwd(): string } }).process!.cwd()}/src/features/calendar/booking.css`, "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    try {
+      const rules = Array.from(style.sheet!.cssRules) as CSSStyleRule[];
+      for (const selector of [".calmain[data-booking] .dcol", ".calmain[data-booking] .ev"]) {
+        expect(rules.find((rule) => rule.selectorText === selector)?.style.getPropertyValue("touch-action")).toBe("pan-y pinch-zoom");
+      }
+    } finally { style.remove(); }
+  });
+
+  it("opens the selected half-hour range on pointer release without creating records", async () => {
+    const { store, slot } = await setup();
+    fireEvent.pointerDown(slot(), { button: 0, pointerId: 1, clientX: 20, clientY: 9 * HOUR_PX });
+    fireEvent.pointerMove(slot(), { pointerId: 1, clientX: 20, clientY: 10 * HOUR_PX });
+    fireEvent.pointerUp(slot(), { pointerId: 1, clientX: 20, clientY: 10 * HOUR_PX });
+    expect(JSON.parse(screen.getByTestId("draft").textContent!)).toEqual({ blocks: [{ start: "2026-11-06T09:00", end: "2026-11-06T10:30" }] });
+    expect(store.getState().events).toHaveLength(0);
+  });
+
+  it("collects disjoint ranges until the final modifier is released", async () => {
+    const { slot } = await setup();
+    for (const [x, y, day, hour] of [[20, 9 * HOUR_PX, DAYS[0], 9], [120, 12 * HOUR_PX, DAYS[1], 12]] as const) {
+      fireEvent.pointerDown(slot(day, hour), { button: 0, pointerId: 1, clientX: x, clientY: y, ctrlKey: true });
+      fireEvent.pointerUp(slot(day, hour), { pointerId: 1, clientX: x, clientY: y, ctrlKey: true });
+    }
+    expect(draft()).toBeNull();
+    fireEvent.keyUp(document, { key: "Control", metaKey: true });
+    expect(draft()).toBeNull();
+    fireEvent.keyUp(document, { key: "Meta" });
+    expect(draft().blocks).toEqual([{ start: "2026-11-06T09:00", end: "2026-11-06T09:30" }, { start: "2026-11-07T12:00", end: "2026-11-07T12:30" }]);
+  });
+
+  it("clears cancelled gestures and Escape collections without opening a draft", async () => {
+    const { slot } = await setup();
+    fireEvent.pointerDown(slot(), { button: 0, pointerId: 1, clientX: 20, clientY: 9 * HOUR_PX, ctrlKey: true });
+    fireEvent.pointerCancel(slot(), { pointerId: 1 });
+    fireEvent.keyUp(document, { key: "Control" });
+    expect(draft()).toBeNull();
+    fireEvent.pointerDown(slot(), { button: 0, pointerId: 2, clientX: 20, clientY: 9 * HOUR_PX, ctrlKey: true });
+    fireEvent.pointerUp(slot(), { pointerId: 2, ctrlKey: true });
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyUp(document, { key: "Control" });
+    expect(draft()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear selection" })).not.toBeInTheDocument();
+  });
+
+  it("copies an invocation snapshot and pastes its duration and metadata at the slot", async () => {
+    const { store, slot } = await setup(seedEvent);
+    const event = screen.getByRole("button", { name: /Planning.*9:00/ });
+    fireEvent.contextMenu(event, { clientX: 20, clientY: 9 * HOUR_PX });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Copy/ }));
+    act(() => store.updateEvent(store.getState().events[0]!.id, { title: "Later title", notes: "Changed" }));
+    fireEvent.contextMenu(slot(DAYS[1], 12), { clientX: 120, clientY: 12 * HOUR_PX });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Paste here/ }));
+    expect(draft().blocks).toEqual([{ start: "2026-11-07T12:00", end: "2026-11-07T14:00", allDay: false }]);
+    expect(draft().template).toMatchObject({ title: "Planning", notes: "Agenda", profile: "Work", colour: "c3" });
+    for (const field of ["id", "repeat", "series", "overrideOf", "readOnly", "zone"]) expect(draft().template).not.toHaveProperty(field);
+    expect(store.getState().events).toHaveLength(1);
+  });
+
+  it("duplicates the context invocation event even if another event gets focus", async () => {
+    await setup((store) => { seedEvent(store); store.addEvent({ title: "Other", start: "2026-11-07T15:00", end: "2026-11-07T16:00" }); });
+    fireEvent.contextMenu(screen.getByRole("button", { name: /Planning.*9:00/ }));
+    act(() => screen.getByRole("button", { name: /Other.*15:00/ }).focus());
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Duplicate/ }));
+    expect(draft().template.title).toBe("Planning");
+    expect(draft().blocks[0]).toMatchObject({ start: "2026-11-06T09:00", end: "2026-11-06T11:00" });
+  });
+
+  it("supports keyboard context menus, roving menu focus and Escape focus return", async () => {
+    await setup(seedEvent);
+    const event = screen.getByRole("button", { name: /Planning.*9:00/ });
+    act(() => event.focus());
+    fireEvent.keyDown(event, { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menuitem", { name: /^Copy/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: /^Duplicate/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(event).toHaveFocus();
+  });
+
+  it("ignores editable, composing, Alt and dialog shortcuts and handles native Edit copy/paste locally", async () => {
+    const { slot, container } = await setup(seedEvent);
+    const event = screen.getByRole("button", { name: /Planning.*9:00/ });
+    act(() => event.focus());
+    const input = document.createElement("input");
+    container.append(input);
+    fireEvent.keyDown(input, { key: "d", ctrlKey: true });
+    fireEvent.keyDown(event, { key: "d", ctrlKey: true, isComposing: true });
+    fireEvent.keyDown(event, { key: "d", ctrlKey: true, altKey: true });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    container.append(dialog);
+    fireEvent.keyDown(dialog, { key: "d", ctrlKey: true });
+    expect(draft()).toBeNull();
+    dialog.remove();
+    const read = vi.fn(), write = vi.fn();
+    fireEvent.copy(event, { clipboardData: { getData: read, setData: write } });
+    act(() => slot(DAYS[1], 14).focus());
+    fireEvent.paste(slot(DAYS[1], 14), { clipboardData: { getData: read, setData: write } });
+    expect(draft().blocks[0]).toMatchObject({ start: "2026-11-07T14:00", end: "2026-11-07T16:00" });
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("moves on captured pointer release and offers undo without opening the event panel", async () => {
+    const { store } = await setup(seedEvent);
+    const event = screen.getByRole("button", { name: /Planning.*9:00/ });
+    fireEvent.pointerDown(event, { button: 0, pointerId: 1, clientX: 20, clientY: 9 * HOUR_PX });
+    fireEvent.pointerMove(event, { pointerId: 1, clientX: 120, clientY: 10 * HOUR_PX });
+    fireEvent.pointerUp(event, { pointerId: 1, clientX: 120, clientY: 10 * HOUR_PX });
+    expect(store.getState().events[0]).toMatchObject({ start: "2026-11-07T10:00", end: "2026-11-07T12:00" });
+    expect(screen.getByTestId("opened")).toHaveTextContent("null");
+    fireEvent.click(screen.getByRole("button", { name: "Event moved" }));
+    expect(store.getState().events[0]).toMatchObject({ start: "2026-11-06T09:00", end: "2026-11-06T11:00" });
+  });
+
+  it("asks the existing recurrence scope before keyboard movement and can undo a single-occurrence split", async () => {
+    const { store } = await setup((store) => store.addEvent({ title: "Daily", start: "2026-11-06T09:00", end: "2026-11-06T10:00", repeat: repeatEvery("daily") }));
+    const event = screen.getAllByRole("button", { name: /Daily.*9:00/ })[0]!;
+    fireEvent.keyDown(event, { key: "ArrowDown" });
+    expect(screen.getByRole("dialog", { name: "Change a repeating event" })).toBeInTheDocument();
+    expect(store.getState().events).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(store.getState().events.filter((event) => event.deletedAt === null)).toHaveLength(2);
+    expect(store.getState().events.find((event) => event.overrideOf)).toMatchObject({ start: "2026-11-06T09:30", end: "2026-11-06T10:30" });
+    fireEvent.click(screen.getByRole("button", { name: "Event moved" }));
+    expect(store.getState().events.filter((event) => event.deletedAt === null)).toHaveLength(1);
+    expect(store.getState().events[0]!.repeat!.skipped).toEqual([]);
+  });
+
+  it("keeps subscribed events immovable while allowing standalone copied drafts", async () => {
+    const { store } = await setup((store) => {
+      const calendar = store.addSubscription("Feed", "c2", "https://example.test/feed.ics");
+      store.replaceFeedEvents(calendar.id, [{ title: "Feed event", start: "2026-11-06T09:00", end: "2026-11-06T10:00" }]);
+    });
+    const event = screen.getByRole("button", { name: /Feed event.*9:00/ });
+    const before = store.getState().events;
+    fireEvent.pointerDown(event, { button: 0, pointerId: 1, clientX: 20, clientY: 9 * HOUR_PX });
+    fireEvent.pointerMove(event, { pointerId: 1, clientX: 120, clientY: 10 * HOUR_PX });
+    fireEvent.pointerUp(event, { pointerId: 1 });
+    fireEvent.keyDown(event, { key: "ArrowDown" });
+    expect(store.getState().events).toEqual(before);
+    fireEvent.keyDown(event, { key: "d", ctrlKey: true });
+    expect(draft().template.title).toBe("Feed event");
+    expect(draft().template).not.toHaveProperty("readOnly");
+    expect(store.getState().events).toHaveLength(1);
+  });
+
+  it("discards copied content, invocation menus and last-event shortcuts when the store changes", async () => {
+    const { rerender, slot } = await setup(seedEvent);
+    const event = screen.getByRole("button", { name: /Planning.*9:00/ });
+    fireEvent.keyDown(event, { key: "c", ctrlKey: true });
+    fireEvent.contextMenu(event);
+    const next = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+    await next.ready;
+    rerender(<StoreProvider store={next}><UiProvider><Grid /><Probe /></UiProvider></StoreProvider>);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "d", ctrlKey: true });
+    act(() => slot(DAYS[1], 12).focus());
+    fireEvent.keyDown(slot(DAYS[1], 12), { key: "v", ctrlKey: true });
+    fireEvent.paste(slot(DAYS[1], 12));
+    expect(draft()).toBeNull();
+    expect(next.getState().events).toHaveLength(0);
+  });
+
+  it("clears a pending series move on store change so the new account is not blocked", async () => {
+    const { rerender, slot } = await setup((store) => store.addEvent({ title: "Daily", start: "2026-11-06T09:00", end: "2026-11-06T10:00", repeat: repeatEvery("daily") }));
+    fireEvent.keyDown(screen.getAllByRole("button", { name: /Daily.*9:00/ })[0]!, { key: "ArrowDown" });
+    expect(screen.getByRole("dialog", { name: "Change a repeating event" })).toBeInTheDocument();
+    const next = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+    await next.ready;
+    rerender(<StoreProvider store={next}><UiProvider><Grid /><Probe /></UiProvider></StoreProvider>);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.pointerDown(slot(), { button: 0, pointerId: 1, clientX: 20, clientY: 9 * HOUR_PX });
+    fireEvent.pointerUp(slot(), { pointerId: 1 });
+    expect(draft().blocks[0]).toEqual({ start: "2026-11-06T09:00", end: "2026-11-06T09:30" });
+  });
+});

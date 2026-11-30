@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useUi } from "../../ui/product/UiProvider";
 import { WEEKDAYS, dateOf, formatTime, isOverdue, parseDue, startOfDay } from "../../core/planner/dates";
-import { lastDayOf, touchesDay } from "../../core/planner/wall";
+import { lastDayOf, touchesDay, wallMinutes } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
 import type { Occurrence } from "../../core/planner/occurrences";
 import type { Task } from "../../core/planner/types";
@@ -16,6 +16,9 @@ export { colourOf } from "./presentation";
 const px = (minutes: number) => (minutes * HOUR_PX) / 60;
 const eventKey = (day: string, occurrence: Occurrence) => JSON.stringify([day, occurrence.event.id, occurrence.date]);
 type GridFocus = { key: string; top: number; slot: boolean };
+import { useBookingGestures } from "./useBookingGestures";
+import type { EventBlock } from "../../ui/product/UiProvider";
+
 
 function range(occ: Occurrence): string {
   if (occ.allDay) return "All day";
@@ -55,6 +58,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
   const [pendingFocus, setPendingFocus] = useState<GridFocus | null>(null);
   const tabEntry = useRef<"first" | "last" | null>(null);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const { attachRoot, selection, preview, cancel, handlers, focusSlot, focusEvent, onEventKey, contextEvent, contextSlot, overlays } = useBookingGestures(days, occurrences);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Occurrence[]>();
@@ -168,6 +172,10 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
     return `${WEEKDAYS[date.getDay()]} ${date.getDate()}`;
   };
   const onSlotKey = (event: KeyboardEvent<HTMLElement>, day: string, hour: number) => {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      contextSlot(event, { day, minute: hour * 60 });
+      return;
+    }
     const delta = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
     if (delta) {
       event.preventDefault();
@@ -191,7 +199,8 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
 
   return (
     <div className={`calwrap${mode === "day" ? " day" : ""}${side ? "" : " single"}`}>
-      <div className="calmain">
+      <div className="calmain" ref={attachRoot} data-booking="" {...handlers}>
+        <div className="booking-status" role="status"><span>{selection.length > 0 ? `${selection.length} ${selection.length === 1 ? "block" : "blocks"} selected · Release Ctrl / ⌘ to create` : "Drag to select a time · Ctrl / ⌘ adds more blocks"}</span>{selection.length > 0 && <button type="button" onClick={cancel}>Clear selection</button>}</div>
         <div className="cal" style={{ gridTemplateColumns: columns }}>
           <div />
           {days.map((d) => {
@@ -207,7 +216,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
               <div className="adl" style={{ gridRow: `2 / span ${bars.length + (singles.length > 0 ? 1 : 0)}` }}>All day</div>
               {bars.map((b, k) => (
                 <div key={`${b.occ.event.id}-${b.occ.date}`} className="adb" style={{ gridColumn: `${b.start + 2} / span ${b.len}`, gridRow: 2 + k }}>
-                  <button type="button" className="chipx allday" style={{ borderLeft: `var(--bw-3) solid ${colourOf(calendars, b.occ.event)}` }} onClick={() => ui.openEvent(b.occ.event.id, b.occ.date)}>
+                  <button type="button" className="chipx allday" data-row-id={b.occ.event.id} data-event-date={b.occ.date} onFocus={() => focusEvent(b.occ)} onContextMenu={(event) => contextEvent(event, b.occ)} onKeyDown={(event) => onEventKey(event, b.occ)} style={{ borderLeft: `var(--bw-3) solid ${colourOf(calendars, b.occ.event)}` }} onClick={() => ui.openEvent(b.occ.event.id, b.occ.date)}>
                     {b.occ.event.title} · {dayWord(b.from)} to {dayWord(b.to)}
                   </button>
                 </div>
@@ -215,7 +224,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
               {singles.length > 0 && days.map((d, i) => (
                 <div key={d} className="adc" style={{ gridColumn: i + 2, gridRow: 2 + bars.length }}>
                   {byDay.get(d)!.filter((o) => singles.includes(o)).map((o) => (
-                    <button key={`${o.event.id}-${o.date}`} type="button" className="chipx allday" style={{ borderLeft: `var(--bw-3) solid ${colourOf(calendars, o.event)}` }} onClick={() => ui.openEvent(o.event.id, o.date)}>
+                    <button key={`${o.event.id}-${o.date}`} type="button" className="chipx allday" data-row-id={o.event.id} data-event-date={o.date} onFocus={() => focusEvent(o)} onContextMenu={(event) => contextEvent(event, o)} onKeyDown={(event) => onEventKey(event, o)} style={{ borderLeft: `var(--bw-3) solid ${colourOf(calendars, o.event)}` }} onClick={() => ui.openEvent(o.event.id, o.date)}>
                       {o.event.title}
                     </button>
                   ))}
@@ -258,7 +267,8 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                     data-slot={`${d}T${h}`}
                     tabIndex={stop.day === d && stop.hour === h ? 0 : -1}
                     aria-label={`${slotLabel(d)}, ${h}:00. Enter adds an event.`}
-                    onFocus={() => setStop({ day: d, hour: h })}
+                    onFocus={() => { setStop({ day: d, hour: h }); focusSlot({ day: d, minute: h * 60 }); }}
+                    onContextMenu={(event) => contextSlot(event, { day: d, minute: h * 60 })}
                     onClick={() => ui.openNewEvent(d, `${String(h).padStart(2, "0")}:00`)}
                     onKeyDown={(e) => onSlotKey(e, d, h)}
                   />
@@ -273,6 +283,8 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                       type="button"
                       data-row-id={o.event.id}
                       data-event-key={eventKey(d, o)}
+                      data-event-date={o.date}
+                      data-readonly={o.event.readOnly}
                       className={p.overlaps ? "ev clash" : "ev"}
                       aria-current={ui.eventKey?.id === o.event.id && ui.eventKey.date === o.date ? "true" : undefined}
                       style={{
@@ -283,15 +295,21 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                         borderLeftColor: colourOf(calendars, o.event),
                       }}
                       onClick={() => ui.openEvent(o.event.id, o.date)}
+                      onFocus={() => focusEvent(o)}
+                      onContextMenu={(event) => contextEvent(event, o)}
+                      onKeyDown={(event) => onEventKey(event, o)}
                     >
                       {o.event.title}
                       <small>
                         {label}
                         {p.overlaps && <span className="amber"> · overlaps</span>}
                       </small>
+                      {o.event.profile && <small className="event-profile">{o.event.profile}</small>}
                     </button>
                   );
                 })}
+                {selection.map((block, index) => <BookingPreview key={index} block={block} day={d} />)}
+                {preview && <BookingPreview block={preview} day={d} moving />}
                 {d === today && <div className="now" style={{ top: px(nowMinutes) }} data-testid="now" />}
               </div>
             ))}
@@ -342,6 +360,15 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
           </>
         )}
       </aside>}
+      {overlays}
     </div>
   );
+}
+
+function BookingPreview({ block, day, moving = false }: { block: EventBlock; day: string; moving?: boolean }) {
+  const midnight = wallMinutes(`${day}T00:00`);
+  const from = Math.max(0, wallMinutes(block.start) - midnight);
+  const to = Math.min(1440, wallMinutes(block.end) - midnight);
+  if (to <= from) return null;
+  return <div className={moving ? "booking-preview move" : "booking-preview"} style={{ top: px(from), height: px(to - from) }} aria-hidden="true">{moving ? "Move event · " : ""}{block.start.slice(11, 16)}–{block.end.slice(11, 16)}</div>;
 }

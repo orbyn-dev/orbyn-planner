@@ -16,7 +16,7 @@ async function filledStore() {
   store.addSection(project.id, "Plan");
   store.addTask({ title: "In the project", projectId: project.id });
   store.addTask({ title: "Weekly", due: "2026-11-09", repeat: repeatEvery("weekly") });
-  store.addEvent({ title: "Dentist", start: "2026-11-14T15:00", end: "2026-11-14T16:00", people: [{ email: "a@b.co", response: "accepted" }], repeat: repeatEvery("monthly") });
+  store.addEvent({ title: "Dentist", profile: "Work", colour: "c3", start: "2026-11-14T15:00", end: "2026-11-14T16:00", people: [{ email: "a@b.co", response: "accepted" }], repeat: repeatEvery("monthly") });
   const old = store.addEvent({ title: "Cancelled", start: "2026-11-15T09:00", end: "2026-11-15T10:00" });
   store.deleteEvent(old.id);
   const work = store.addTag("Work", "c1");
@@ -45,6 +45,7 @@ describe("the JSON export", () => {
     expect(back.tasks.find((t) => t.title === "Tagged")!.tags).toHaveLength(2);
     expect(back.trash.tasks.map((t) => t.title)).toEqual(["Deleted one"]);
     expect(back.events.map((e) => e.title)).toEqual(["Dentist"]);
+    expect(back.events[0]).toMatchObject({ profile: "Work", colour: "c3" });
     expect(back.trash.events.map((e) => e.title)).toEqual(["Cancelled"]);
     expect(back.projects[0]!.sections.map((s) => s.name)).toEqual(["Plan"]);
     expect(back.lists.map((l) => l.name)).toEqual(expect.arrayContaining(["Inbox", "Trip"]));
