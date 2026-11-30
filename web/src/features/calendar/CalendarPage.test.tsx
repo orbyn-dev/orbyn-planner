@@ -380,10 +380,14 @@ describe("Event panel", () => {
     expect(store.getState().events.find((e) => e.title === "Stand-up")!.deletedAt).toBeNull();
   });
 
-  it("duplicates an event", async () => {
+  it("confirms a prefilled duplicate before creating a separate event", async () => {
     const store = await open({ seed: seedWeek });
     await userEvent.click(screen.getByRole("button", { name: /Lunch with Maya/ }));
     await userEvent.click(within(screen.getByRole("complementary", { name: "Event" })).getByRole("button", { name: "Duplicate" }));
+    expect(store.getState().events.filter((e) => e.title === "Lunch with Maya")).toHaveLength(1);
+    const draft = screen.getByRole("dialog", { name: "New event" });
+    expect(within(draft).getByLabelText("Title")).toHaveValue("Lunch with Maya");
+    await userEvent.click(within(draft).getByRole("button", { name: "Add event" }));
     expect(store.getState().events.filter((e) => e.title === "Lunch with Maya")).toHaveLength(2);
   });
 });
@@ -531,7 +535,7 @@ describe("Calendars (in Settings)", () => {
     const feed = store.getState().calendars.find((c) => c.kind.type === "subscribed")!;
     expect(["c1", "c2", "c3", "c4"]).toContain(feed.colour);
     expect(within(await screen.findByRole("radiogroup", { name: "Colour of Holidays" })).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Blue", "Green", "Purple", "Orange"]);
-    await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
     await userEvent.click(await screen.findByRole("button", { name: "Bonfire night" }));
     const panel = screen.getByRole("complementary", { name: "Event" });
     expect(within(panel).getByText(/can’t be changed here/)).toBeInTheDocument();
@@ -742,10 +746,10 @@ describe("keyboard", () => {
     expect(within(dialog).getByLabelText("When")).toHaveValue("Thu 5 Nov, 15:00 – 16:00");
   });
 
-  it("Week: clicking a slot also adds an event there", async () => {
+  it("Week: clicking a slot opens its selected half-hour block on release", async () => {
     await open();
     await userEvent.click(document.querySelector('[data-slot="2026-11-04T10"]') as HTMLElement);
-    expect(within(screen.getByRole("dialog", { name: "New event" })).getByLabelText("When")).toHaveValue("Wed 4 Nov, 10:00 – 11:00");
+    expect(within(screen.getByRole("dialog", { name: "New event" })).getByLabelText("When")).toHaveValue("Wed 4 Nov, 10:00 – 10:30");
   });
 });
 

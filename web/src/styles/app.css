@@ -52,6 +52,11 @@ h1, h2, h3, h4, h5, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Native Windows/WebView menus can use a light popup even when the closed control is dark.
+   Give every native option an opaque theme surface and matching ink, including compact .inp selects. */
+select { color-scheme: inherit; }
+select option, select optgroup { background-color: var(--main); color: var(--t1); }
+select option:disabled, select optgroup:disabled { color: var(--t3); }
 button { cursor: pointer; }
 :focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
 
@@ -100,6 +105,18 @@ button { cursor: pointer; }
 .side-rail:focus-visible { outline: none; }
 .app:has(.side[data-pinned="false"]) .tr-drag { width: var(--sp-56); }
 :root[data-titlebar="overlay"] .app:has(.side[data-pinned="false"]) .sheet { padding-top: var(--sp-44); }
+/* Settings in the sidebar (Planner Designs settings-in-sidebar): Back, Find a setting and the categories replace the main menu. */
+.settings-nav .nav { background: transparent; text-align: left; cursor: pointer; }
+.settings-nav .nav:hover { background: var(--raise); }
+.settings-nav .nav.on { background: var(--sel); color: var(--t1); }
+.settings-nav .nav.back { margin-bottom: var(--sp-6); color: var(--t1); font-weight: var(--fw-medium); }
+.settings-nav .nav:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: calc(var(--bw-2) * -1); }
+.side[data-expanded="false"] .settings-nav .search input { opacity: 0; }
+.side .settings-nav .nav { height: var(--sp-29); gap: var(--sp-10); border-radius: var(--r-8); }
+.side .settings-nav .search { height: var(--sp-32); gap: var(--sp-8); border-radius: var(--r-9); }
+.side .settings-nav .nav .ic { width: var(--sp-15); height: var(--sp-15); }
+.side .settings-nav .search .ic { width: var(--sp-13); height: var(--sp-13); }
+.settings-nav .search input { transition: opacity var(--m-fast) var(--m-out); }
 .search {
   display: flex; align-items: center; gap: var(--sp-8); height: var(--sp-32); margin-bottom: var(--sp-4); padding: 0 var(--sp-10);
   border-radius: var(--r-9); background: var(--raise); color: var(--t3);
@@ -256,6 +273,9 @@ button { cursor: pointer; }
 .sheet-main[data-narrow] .srow { flex-wrap: wrap; }
 /* A split page keeps its 22px heading; only the settings category title is smaller (Planner Designs settings). */
 .split .ph h2 { font-size: var(--fs-18); }
+/* Settings categories are owned by the shell sidebar, while narrow list pages retain their columns. */
+.split.one, .sheet-main[data-narrow] .split.one { grid-template-columns: minmax(0, 1fr); }
+.catrow, .catlist .nav { cursor: pointer; }
 
 /* Phone */
 .tabbar { display: none; }
@@ -433,6 +453,11 @@ textarea.field { height: auto; padding: var(--sp-8) var(--sp-12); resize: vertic
 .card-title { font-weight: var(--fw-medium); font-size: var(--fs-16); }
 .form { display: flex; flex-direction: column; gap: var(--sp-10); }
 .form label { font-size: var(--fs-12); color: var(--t2); }
+.new-event-dialog { max-height: calc(100dvh - var(--sp-40)); overflow-y: auto; }
+.new-event-block { display: flex; flex-direction: column; gap: var(--sp-6); padding-block: var(--sp-6); border-bottom: var(--bw) solid var(--line); }
+.event-colour-row { gap: var(--sp-8); flex-wrap: wrap; }
+.event-colour-row .colours { align-items: center; flex-wrap: wrap; }
+.event-colour-row .pill[aria-checked="true"] { background: var(--sel); color: var(--t1); }
 .two { display: flex; gap: var(--sp-6); }
 .dialog-actions { display: flex; gap: var(--sp-6); justify-content: flex-end; margin-top: var(--sp-4); }
 [role="option"] { cursor: pointer; }
@@ -690,6 +715,17 @@ button.pillx { border: 0; }
 /* The card that couldn't check: a ring and the red one. */
 .pv-card.pv-err { background: var(--main); box-shadow: 0 0 0 var(--bw) var(--line), inset 0 0 0 var(--bw) var(--red-bg); }
 .pv-cards { display: flex; flex-direction: column; gap: var(--sp-10); }
+/* Settings privacy cards: source settings-privacy, including the current level's inset selection ring. */
+.pv-cards > .pv-card { gap: var(--sp-4); background: var(--raise); box-shadow: inset 0 0 0 var(--bw) var(--line2); }
+.pv-cards > .pv-card.pv-sel { box-shadow: inset 0 0 0 var(--bw-1-5) var(--t1); }
+.pv-cards > .pv-card.pv-bad, .pv-cards > .pv-card.pv-err { box-shadow: inset 0 0 0 var(--bw) var(--red-bg); }
+.pv-cards .radio { width: var(--sp-14); height: var(--sp-14); border-color: var(--t1); }
+.pv-cards .radio.on::after { inset: var(--sp-2); }
+.pv-cards .pv-body { display: block; padding-left: var(--sp-24); color: var(--t3); font-size: var(--fs-13); }
+.pv-cards .pv-lead { display: block; margin-bottom: var(--sp-2); color: var(--t2); }
+.pv-cards > .pv-card > .pv-line, .pv-cards > .pv-card > .pv-act { padding-left: var(--sp-24); margin-top: var(--sp-6); }
+.pv-cards > .pv-card > .pv-loading, .pv-cards > .pv-card > .skel { margin-left: var(--sp-24); }
+.pv-cards > .pv-card > .skel { background: var(--line); }
 .pv-red { color: var(--red); display: inline-flex; }
 .keys-card { width: var(--sp-440); gap: var(--sp-12); }
 /* The start-over page (Account Designs so-*): a 400 px card, left-aligned, compact buttons side by side. */

@@ -1,6 +1,6 @@
-import { consumeSettingsTarget, peekSettingsTarget } from "../../state/settingsTarget";
+import { filterCategories, usePhoneLayout, useSettingsNav } from "./SettingsNav";
 import { ProtectionSettings } from "../account";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { applyChoice, chooseTheme, readDarkTheme, readStoredChoice, setDarkTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
 import { usePrefs } from "../../state/prefs";
 import { InstallHint } from "../../ui/product/InstallHint";
@@ -11,7 +11,6 @@ import { NotificationsSettings } from "../notifications";
 import { DeleteAccountRow } from "../account";
 import { ExportSettings } from "../export";
 import { TagsSettings } from "../tasks";
-import { useContentFlags } from "../../lib/contentWidth";
 import { OptionMenu, type MenuOption } from "../../ui/primitives/OptionMenu";
 import { PopoverRow } from "../../ui/primitives/PopoverRow";
 import type { WeekStart } from "../../core/planner/dates";
@@ -25,51 +24,36 @@ const THEME_OPTIONS: readonly MenuOption<ThemeChoice>[] = THEME_ROWS.map(([value
 const DARK_OPTIONS: readonly MenuOption<DarkTheme>[] = DARK_ROWS.map(([value, label]) => ({ value, label }));
 /** The Theme row says Dark for either dark theme; the Dark theme row says which one (Planner Designs settings). */
 const themeValue = (choice: ThemeChoice) => (choice === "dark" || choice === "dim" ? "Dark" : choice === "light" ? "Light" : "System");
-const CATEGORIES = ["Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
 /** A settings row is the design's 44px row with a divider under it (Planner Designs settings). */
 const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" } as const;
 
+
 export function SettingsPage() {
-  const [wanted] = useState(peekSettingsTarget);
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(() => CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
-  useEffect(() => consumeSettingsTarget(wanted), [wanted]);
+  const { category, setCategory, inSidebar } = useSettingsNav();
   const [find, setFind] = useState("");
   const [choice, setChoice] = useState<ThemeChoice>(readStoredChoice);
   const [darkTheme, setDark] = useState<DarkTheme>(readDarkTheme);
   const { prefs, setPrefs } = usePrefs();
-  const shown = CATEGORIES.filter((c) => c.toLowerCase().includes(find.trim().toLowerCase()));
-  // Under 560 px the category column becomes one "Category" row above the page, and the row opens the list (Planner Designs v69 p-narrow-settings-480).
-  const { tight } = useContentFlags();
+  const shown = filterCategories(find);
+  const phone = usePhoneLayout();
+  const compact = phone || !inSidebar;
   const [listOpen, setListOpen] = useState(false);
 
-  if (tight && listOpen) {
+  if (compact && listOpen) {
     return (
-      <div className="split">
+      <div className="split one">
         <div className="r">
           <h1 className="sr-only">Settings</h1>
-          <div className="ph">
-            <h2>Settings</h2>
-          </div>
+          <div className="ph"><h2>Settings</h2></div>
           <div className="pad">
             <label className="search">
               <Icon name="search" small />
-              <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(e) => setFind(e.target.value)} />
+              <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(event) => setFind(event.target.value)} />
             </label>
             <div className="catlist">
-              {shown.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={c === category ? "nav on" : "nav"}
-                  aria-current={c === category ? "true" : undefined}
-                  onClick={() => {
-                    setCategory(c);
-                    setFind("");
-                    setListOpen(false);
-                  }}
-                >
-                  <span>{c}</span>
-                  <Icon name="right" small />
+              {shown.map((name) => (
+                <button key={name} type="button" className={name === category ? "nav on" : "nav"} aria-current={name === category ? "true" : undefined} onClick={() => { setCategory(name); setFind(""); setListOpen(false); }}>
+                  <span>{name}</span><Icon name="right" small />
                 </button>
               ))}
             </div>
@@ -80,32 +64,16 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="split">
-      {!tight && <div className="l">
-        <label className="search">
-          <Icon name="search" small />
-          <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(e) => setFind(e.target.value)} />
-        </label>
-        {shown.map((c) => (
-          <button key={c} type="button" className={c === category ? "nav on" : "nav"} aria-current={c === category ? "true" : undefined} onClick={() => setCategory(c)}>
-            {c}
-          </button>
-        ))}
-      </div>}
+    <div className="split one">
       <div className="r">
         <h1 className="sr-only">Settings</h1>
         <div className="ph">
           <h2>{category}</h2>
         </div>
         <div className="pad">
-          {tight && (
-            <button type="button" className="field catrow" aria-haspopup="true" onClick={() => setListOpen(true)}>
-              <span className="t3">Category</span>
-              <span>
-                {category} <Icon name="right" small />
-              </span>
-            </button>
-          )}
+          {compact && <button type="button" className="field catrow" aria-haspopup="true" onClick={() => setListOpen(true)}>
+            <span className="t3">Category</span><span>{category}<Icon name="right" small /></span>
+          </button>}
           {category === "Planning" ? (
             <>
               <div className="bh"><b>Your week</b><span></span></div>

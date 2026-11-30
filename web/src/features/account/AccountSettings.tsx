@@ -342,6 +342,7 @@ function SignedInAccount({ onOpenPrivacy }: { onOpenPrivacy?: () => void }) {
     <>
       <EngineNotice />
       <div className="card" style={{ gap: 0, padding: "0 var(--sp-14)" }}>
+        {session?.name && <div className="kv" style={{ height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" }}><span>Name</span><b>{session.name}</b></div>}
         <div className="kv" style={{ height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" }}><span>Email</span><b>{session?.email}</b></div>
         <div className="kv" style={{ height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" }}><span>Passkeys <Planned /></span><b><NotAvailable /></b></div>
         <div className="kv" style={{ height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" }}>
@@ -381,16 +382,15 @@ function SignedInAccount({ onOpenPrivacy }: { onOpenPrivacy?: () => void }) {
                 </button>
               )}
               {!d.current && (
-                <span className="t3">·</span>
-              )}
-              {!d.current && (
-                <button type="button" className="link-btn" disabled={paused} title={paused ? PAUSED_HINT : undefined} aria-label={`Remove ${d.name}`} onClick={() => setRemoving(d)}>Remove</button>
+                <>
+                  <span className="t3">·</span>
+                  <button type="button" className="link-btn" disabled={paused} title={paused ? PAUSED_HINT : undefined} aria-label={`Remove ${d.name}`} onClick={() => setRemoving(d)}>Remove</button>
+                </>
               )}
             </b>
           </li>
         ))}
       </ul>
-      <SyncSettings />
       <div className="account-actions">
         <button type="button" className="ghost" onClick={() => setSigningOut(true)}>Sign out</button>
         <button type="button" className="ghost" onClick={() => void load()}>Refresh</button>
@@ -399,6 +399,7 @@ function SignedInAccount({ onOpenPrivacy }: { onOpenPrivacy?: () => void }) {
           Add a device
         </button>
       </div>
+      <SyncSettings />
 
       <div className="bh"><b>Sessions</b><span></span></div>
       <div className="card" style={{ gap: 0, padding: "0 var(--sp-14)" }}>

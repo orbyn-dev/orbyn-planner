@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 import html from "../../index.html?raw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PrefsProvider } from "../state/prefs";
-import { SettingsPage } from "../features/settings";
+import { loadSettingsPage } from "../features/settings";
 import { applyChoice, chooseTheme, DARK_KEY, readDarkTheme, readStoredChoice, THEME_KEY, watchSystemTheme } from "../ui/theme";
+
+const { SettingsPage } = await loadSettingsPage();
 
 function stubSystem(dark: boolean) {
   let listener: (() => void) | undefined;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DANGER_FILL, EASING, HOUR_PX, MOTION_MS, PHONE_MAX_PX, SLOW_FACTOR } from "./tokens";
+import { DANGER_FILL, EASING, HOUR_PX, MOTION_MS, PHONE_MAX_PX, SETTINGS_COMPACT_PX, SLOW_FACTOR } from "./tokens";
 
 // The stylesheets as text. The web project has no Node types, so the file system comes in by a dynamic import.
 const nodeFs = "node:fs";
@@ -34,6 +34,7 @@ describe("tokens.ts and tokens.css say the same", () => {
 
   it("the hour height and the phone breakpoint match the stylesheets", () => {
     expect(declared("--hour")).toBe(`${HOUR_PX}px`);
+    expect(declared("--settings-compact-width")).toBe(`${SETTINGS_COMPACT_PX}px`);
     expect(app).toContain(`@media (max-width: ${PHONE_MAX_PX}px)`);
   });
 

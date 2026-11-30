@@ -52,3 +52,6 @@ export const HOUR_PX = 52;
 
 /** The widest a phone window is (the `max-width` of the phone layout's media query; CSS cannot take it from a custom property). */
 export const PHONE_MAX_PX = 767;
+
+/** Settings uses its compact category row below this content width (--settings-compact-width). */
+export const SETTINGS_COMPACT_PX = 560;
