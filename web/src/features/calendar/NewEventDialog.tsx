@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
@@ -31,10 +31,11 @@ export function NewEventDialog() {
 
   const nextHour = ui.newEventTime ? Number(ui.newEventTime.slice(0, 2)) : Math.min(now.getHours() + 1, 22);
   const template = ui.newEventDraft?.template;
+  const draftId = useId();
   const [title, setTitle] = useState(template?.title ?? ui.newEventTitle);
   const firstDay = ui.newEventDate || dateKey(now);
   const initialStart = `${firstDay}T${ui.newEventTime || `${pad(nextHour)}:00`}`;
-  const [blocks, setBlocks] = useState(() => (ui.newEventDraft?.blocks ?? [{ start: initialStart, end: addWall(initialStart, 0, 60) }]).map((block, index, all) => ({ when: whenOf(block), colour: template?.colour ?? (all.length > 1 ? LIST_COLOURS[index % LIST_COLOURS.length]! : null) as ListColour | null })));
+  const [blocks, setBlocks] = useState(() => (ui.newEventDraft?.blocks ?? [{ start: initialStart, end: addWall(initialStart, 0, 60) }]).map((block, index, all) => ({ id: `${draftId}-${index}`, when: whenOf(block), colour: template?.colour ?? (all.length > 1 ? LIST_COLOURS[index % LIST_COLOURS.length]! : null) as ListColour | null })));
   const [notes, setNotes] = useState(template?.notes ?? "");
   const [profile, setProfile] = useState(template?.profile ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +83,7 @@ export function NewEventDialog() {
             <label htmlFor="ne-notes">Description <span className="t3">Optional</span></label>
             <textarea id="ne-notes" className="field" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
             <EventProfileField value={profile} onChange={setProfile} profiles={events.map((event) => event.profile ?? "")} />
-            {blocks.map((block, index) => <div className="new-event-block" key={index}>
+            {blocks.map((block, index) => <div className="new-event-block" key={block.id}>
               <WhenField label={blocks.length > 1 ? `When ${index + 1}` : "When"} kind="event" value={block.when} now={now} weekStart={prefs.weekStart} onChange={(when) => when && setBlocks((all) => all.map((item, i) => i === index ? { ...item, when } : item))} />
               <EventColourPicker label={blocks.length > 1 ? `Event ${index + 1} color` : "Event color"} value={block.colour} onChange={(colour) => setBlocks((all) => all.map((item, i) => i === index ? { ...item, colour } : item))} />
               {blocks.length > 1 && <button type="button" className="ghost sm" aria-label={`Remove block ${index + 1}`} onClick={() => setBlocks((all) => all.filter((_, i) => i !== index))}>Remove block</button>}

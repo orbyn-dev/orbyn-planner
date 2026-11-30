@@ -68,6 +68,30 @@ describe("calendar event drafts", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add event" }));
     expect(store.getState().events).toHaveLength(2);
   });
+  it("keeps a surviving block's time editor after removing an earlier block", async () => {
+    const { store } = await setup();
+    const first = screen.getByLabelText("When 1");
+    await userEvent.clear(first);
+    await userEvent.type(first, "unreadable first block");
+    await userEvent.click(screen.getByRole("button", { name: "Remove block 1" }));
+    expect(screen.getByLabelText("When")).toHaveValue("Wed 18 Nov, 14:00 – 15:00");
+    await userEvent.type(screen.getByLabelText("Title"), "Survivor");
+    await userEvent.click(screen.getByRole("button", { name: "Add event" }));
+    expect(store.getState().events).toEqual([expect.objectContaining({ start: "2026-11-18T14:00", end: "2026-11-18T15:00" })]);
+  });
+  it("keeps the unfinished block's editor state after a partial-failure retry", async () => {
+    const { store } = await setup();
+    const add = store.addEvent.bind(store);
+    let count = 0;
+    vi.spyOn(store, "addEvent").mockImplementation((input) => { if (++count === 2) throw new Error("unavailable"); return add(input); });
+    await userEvent.clear(screen.getByLabelText("When 2"));
+    await userEvent.type(screen.getByLabelText("When 2"), "unfinished time edit");
+    await userEvent.type(screen.getByLabelText("Title"), "Batch");
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Added 1 event");
+    expect(screen.getByLabelText("When")).toHaveValue("unfinished time edit");
+    expect(store.getState().events).toHaveLength(1);
+  });
   it("rejects a draft after its planner store changes", async () => {
     const { store, rerender, view } = await setup();
     const other = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });

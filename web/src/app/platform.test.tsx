@@ -1,8 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsPage } from "../features/settings";
+import { loadSettingsPage } from "../features/settings";
 import { detectPlatform, isDesktop } from "../lib/platform";
 import { PrefsProvider } from "../state/prefs";
+
+const { SettingsPage } = await loadSettingsPage();
 
 const Settings = () => (
   <PrefsProvider>

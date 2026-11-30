@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { addWall, wallMinutes } from "../../core/planner/wall";
+import { parseDue } from "../../core/planner/dates";
+import { instantToWall } from "../../core/planner/zones";
 import { CannotMoveSeries, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
 import type { Occurrence } from "../../core/planner/occurrences";
 import type { NewEvent, PlannerStore } from "../../core/planner/types";
@@ -16,7 +18,7 @@ type Gesture = {
   pointer: number; anchor: BookingSlot; x: number; y: number;
 } & ({ kind: "select"; base: Set<string>; add: boolean } | { kind: "move"; occ: Occurrence; offset: number; moved: boolean; block: EventBlock });
 interface Menu { x: number; y: number; source: NewEvent | null; target: BookingSlot; anchor: HTMLElement; store: PlannerStore }
-interface Move { occ: Occurrence; block: EventBlock; store: PlannerStore }
+interface Move { occ: Occurrence; block: EventBlock; store: PlannerStore; keyboard: boolean }
 
 /** Calendar-only transient state. Clipboard content never reaches the system clipboard or survives a store change/unmount. */
 export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
@@ -35,6 +37,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   const [preview, setPreview] = useState<EventBlock | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [move, setMove] = useState<Move | null>(null);
+  const [keyboardFocus, setKeyboardFocus] = useState<{ store: PlannerStore; daysKey: string; id: string; date: string } | null>(null);
   const owner = useRef(store);
   const daysKey = days.join(",");
   const [lifetime, setLifetime] = useState({ store, daysKey });
@@ -44,6 +47,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     setPreview(null);
     setMenu(null);
     setMove(null);
+    setKeyboardFocus(null);
     if (lifetime.store !== store) setClipboard(null);
   }
   useLayoutEffect(() => {
@@ -59,6 +63,22 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       owner.current = store;
     }
   }, [store, daysKey]);
+
+  useEffect(() => {
+    if (!keyboardFocus || keyboardFocus.store !== store || keyboardFocus.daysKey !== daysKey) return;
+    let focusFrame = 0;
+    // Wait for the destination's occurrence list and dialog cleanup, then reveal virtualized rows before focusing.
+    const revealFrame = requestAnimationFrame(() => {
+      document.dispatchEvent(new CustomEvent("planner:reveal-row", { detail: keyboardFocus.id }));
+      focusFrame = requestAnimationFrame(() => {
+        const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-row-id][data-event-date]") ?? [])
+          .find((element) => element.dataset.rowId === keyboardFocus.id && element.dataset.eventDate === keyboardFocus.date);
+        target?.focus();
+        setKeyboardFocus(null);
+      });
+    });
+    return () => { cancelAnimationFrame(revealFrame); cancelAnimationFrame(focusFrame); };
+  }, [keyboardFocus, store, daysKey]);
 
   const blocked = () => dialogBackgroundLocked() || ui.newEventDate !== null || !!move;
   const cancel = () => {
@@ -99,23 +119,29 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
 
   const saveMove = (pending: Move, scope: Scope) => {
     const current = store.getState().events.find((event) => event.id === pending.occ.event.id);
-    if (pending.store !== store || !current || current.deletedAt !== null || current.readOnly || current.start !== pending.occ.event.start || current.end !== pending.occ.event.end || JSON.stringify(current.repeat) !== JSON.stringify(pending.occ.event.repeat)) {
+    if (pending.store !== store || !current || current.deletedAt !== null || current.readOnly || current.start !== pending.occ.event.start || current.end !== pending.occ.event.end || current.zone !== pending.occ.event.zone || current.allDay !== pending.occ.event.allDay || JSON.stringify(current.repeat) !== JSON.stringify(pending.occ.event.repeat)) {
       setMove(null);
       ui.showToast("This event changed. Open it again before moving it.");
       return;
     }
     try {
-      const { undo } = undoableEvents(store, () => editOccurrence(store, { ...pending.occ, event: current }, scope, { start: pending.block.start, end: pending.block.end }));
+      const ownWall = (wall: string) => current.zone && !current.allDay ? instantToWall(current.zone, parseDue(wall).date) : wall;
+      const start = ownWall(pending.block.start), end = ownWall(pending.block.end);
+      const beforeStart = ownWall(pending.occ.start), beforeEnd = ownWall(pending.occ.end);
+      if (start === null || end === null || beforeStart === null || beforeEnd === null) throw new Error("Event time zone is unavailable");
+      const occurrence = { ...pending.occ, event: current, start: beforeStart, end: beforeEnd, date: beforeStart.slice(0, 10) };
+      const { result, undo } = undoableEvents(store, () => editOccurrence(store, occurrence, scope, { start, end }));
       setMove(null);
+      if (pending.keyboard) setKeyboardFocus({ store, daysKey, id: result?.id ?? current.id, date: pending.block.start.slice(0, 10) });
       ui.showToast("Event moved", undo);
     } catch (error) {
       setMove(null);
       ui.showToast(error instanceof CannotMoveSeries ? error.message : "Couldn’t move that event.");
     }
   };
-  const requestMove = (occ: Occurrence, block: EventBlock) => {
+  const requestMove = (occ: Occurrence, block: EventBlock, keyboard = false) => {
     if (occ.event.readOnly || (occ.start === block.start && occ.end === block.end)) return;
-    const pending = { occ, block, store };
+    const pending = { occ, block, store, keyboard };
     if (occ.event.repeat) setMove(pending); else saveMove(pending, "this");
   };
 
@@ -267,7 +293,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     const delta = { ArrowUp: [0, -30], ArrowDown: [0, 30], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
     if (!delta) return;
     event.preventDefault();
-    requestMove(occ, { start: addWall(occ.start, delta[0]!, occ.allDay ? 0 : delta[1]!), end: addWall(occ.end, delta[0]!, occ.allDay ? 0 : delta[1]!) });
+    requestMove(occ, { start: addWall(occ.start, delta[0]!, occ.allDay ? 0 : delta[1]!), end: addWall(occ.end, delta[0]!, occ.allDay ? 0 : delta[1]!) }, true);
   };
 
   return {

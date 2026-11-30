@@ -7,10 +7,12 @@ import { UiProvider } from "../../ui/product/UiProvider";
 import { StoreProvider } from "../../state/store";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
-import { SettingsPage } from "../settings";
+import { loadSettingsPage } from "../settings";
 import { fileSize } from "../../lib/fileSize";
 import { EXPORT_WARNING } from "./ExportSettings";
 import { readExport } from "./exportJson";
+
+const { SettingsPage } = await loadSettingsPage();
 
 afterEach(() => vi.unstubAllGlobals());
 

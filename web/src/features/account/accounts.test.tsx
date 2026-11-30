@@ -1460,10 +1460,13 @@ describe("signing out", () => {
     await userEvent.type(screen.getByLabelText("Password"), SAM.password);
     await userEvent.click(screen.getByRole("button", { name: "Continue with a password" }));
     await verifyEmail(SAM.email);
+    // An account transition rebuilds the planner UI, including its Settings category.
+    await openAccount();
     await screen.findByRole("list", { name: "Devices" });
     engine.expireAllSessions();
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(auth.tokens.token()).toBeNull());
+    await openAccount();
     expect(await screen.findByText("This device only")).toBeInTheDocument();
   });
 

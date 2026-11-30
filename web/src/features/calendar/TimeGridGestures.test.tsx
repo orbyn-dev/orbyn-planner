@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
@@ -8,6 +8,7 @@ import { expandEvents } from "../../core/planner/occurrences";
 import { HOUR_PX } from "../../styles/tokens";
 import { TimeGrid } from "./TimeGrid";
 import { repeatEvery } from "../../core/planner/repeat";
+import * as zones from "../../core/planner/zones";
 
 const DAYS = ["2026-11-06", "2026-11-07"];
 function Grid() {
@@ -33,11 +34,89 @@ async function setup(seed?: (store: LocalStore) => void) {
   return { store, ...view, slot };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 const draft = () => JSON.parse(screen.getByTestId("draft").textContent!);
 const seedEvent = (store: LocalStore) => store.addEvent({ title: "Planning", start: "2026-11-06T09:00", end: "2026-11-06T11:00", notes: "Agenda", profile: "Work", colour: "c3", people: [{ email: "a@example.test", response: "none" }] });
 
 describe("calendar direct booking", () => {
+  it("stores a dragged zoned event in its own wall clock while preserving the viewer's destination", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    expect(new Date(2026, 10, 6, 6).getTimezoneOffset()).toBe(480);
+    const { store } = await setup((s) => s.addEvent({ title: "New York", start: "2026-11-06T09:00", end: "2026-11-06T11:00", zone: "America/New_York" }));
+    const event = screen.getByRole("button", { name: /New York.*6:00/ });
+    fireEvent.pointerDown(event, { button: 0, pointerId: 1, clientX: 20, clientY: 6 * HOUR_PX });
+    fireEvent.pointerMove(event, { pointerId: 1, clientX: 120, clientY: 7.5 * HOUR_PX });
+    fireEvent.pointerUp(event, { pointerId: 1, clientX: 120, clientY: 7.5 * HOUR_PX });
+    expect(store.getState().events[0]).toMatchObject({ start: "2026-11-07T10:30", end: "2026-11-07T12:30", zone: "America/New_York" });
+    expect(screen.getByRole("button", { name: /New York.*7:30/ })).toBeInTheDocument();
+  });
+
+  it("refuses an unconvertible zoned move without writing any event", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const { store } = await setup((s) => s.addEvent({ title: "New York", start: "2026-11-06T09:00", end: "2026-11-06T11:00", zone: "America/New_York" }));
+    vi.spyOn(zones, "instantToWall").mockReturnValue(null);
+    const update = vi.spyOn(store, "updateEvent");
+    const before = store.getState().events;
+    fireEvent.keyDown(screen.getByRole("button", { name: /New York.*6:00/ }), { key: "ArrowDown" });
+    expect(store.getState().events).toEqual(before);
+    expect(update).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Couldn’t move that event." })).toBeInTheDocument();
+  });
+
+  it.each(["Only this event", "This and following events", "All events in the series"])("preserves the source zone and viewer destination for %s", async (scope) => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const { store } = await setup((s) => s.addEvent({ title: "New York", start: "2026-11-06T09:00", end: "2026-11-06T10:00", zone: "America/New_York", repeat: repeatEvery("daily") }));
+    fireEvent.keyDown(screen.getAllByRole("button", { name: /New York.*6:00/ })[1]!, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${scope}`) }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const visible = expandEvents(store.getState().events, DAYS[1]!, DAYS[1]!);
+    expect(visible).toHaveLength(1);
+    expect(visible[0]).toMatchObject({ start: "2026-11-07T06:30", end: "2026-11-07T07:30" });
+    expect(visible[0]!.event).toMatchObject({ zone: "America/New_York" });
+    expect(visible[0]!.event.start.endsWith("T09:30")).toBe(true);
+  });
+
+  it("keeps local moves independent of time-zone conversion", async () => {
+    const { store } = await setup(seedEvent);
+    const conversion = vi.spyOn(zones, "instantToWall").mockReturnValue(null);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Planning.*9:00/ }), { key: "ArrowDown" });
+    expect(store.getState().events[0]).toMatchObject({ start: "2026-11-06T09:30", end: "2026-11-06T11:30", zone: null });
+    expect(conversion).not.toHaveBeenCalled();
+  });
+
+  it("keeps all-day moves as dates without time-zone conversion", async () => {
+    const { store } = await setup((s) => s.addEvent({ title: "All day", allDay: true, start: "2026-11-06", end: "2026-11-06", zone: "America/New_York" }));
+    const conversion = vi.spyOn(zones, "instantToWall").mockReturnValue(null);
+    fireEvent.keyDown(screen.getByRole("button", { name: "All day" }), { key: "ArrowRight" });
+    expect(store.getState().events[0]).toMatchObject({ start: "2026-11-07", end: "2026-11-07", allDay: true });
+    expect(conversion).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus on the moved occurrence for consecutive keyboard day changes", async () => {
+    const { store } = await setup(seedEvent);
+    act(() => screen.getByRole("button", { name: /Planning.*9:00/ }).focus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Planning.*9:00/ })).toHaveFocus());
+    expect(store.getState().events[0]!.start).toBe("2026-11-07T09:00");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(store.getState().events[0]!.start).toBe("2026-11-06T09:00");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Planning.*9:00/ })).toHaveFocus());
+  });
+
+  it("focuses a newly created recurrence override after a keyboard move", async () => {
+    const { store } = await setup((s) => s.addEvent({ title: "Daily", start: "2026-11-06T09:00", end: "2026-11-06T10:00", repeat: repeatEvery("daily") }));
+    const original = screen.getAllByRole("button", { name: /Daily.*9:00/ })[0]!;
+    act(() => original.focus());
+    fireEvent.keyDown(original, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const override = store.getState().events.find((event) => event.overrideOf)!;
+    expect(screen.getByRole("button", { name: /Daily.*9:30/ })).toHaveAttribute("data-row-id", override.id);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Daily.*9:30/ })).toHaveFocus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(store.getState().events.find((event) => event.id === override.id)!.start).toBe("2026-11-06T10:00");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Daily.*10:00/ })).toHaveFocus());
+  });
+
   it("leaves touch swipes over slots and events to native scrolling without capture or edits", async () => {
     const { store, slot, container } = await setup(seedEvent);
     const root = container.querySelector<HTMLElement>("[data-booking]")!;

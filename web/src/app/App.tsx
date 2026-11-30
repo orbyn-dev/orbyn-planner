@@ -6,7 +6,7 @@ import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
-import { SettingsNavProvider, SettingsSidebar } from "../features/settings/SettingsNav";
+import { loadSettingsPage, SettingsNavProvider, SettingsSidebar } from "../features/settings";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
@@ -23,7 +23,7 @@ import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
-import { PHONE_MAX_PX } from "../styles/tokens";
+import { PHONE_MAX_PX, SETTINGS_COMPACT_PX } from "../styles/tokens";
 import { browserStorage } from "../lib/browserStorage";
 import { initialsOf } from "../lib/initials";
 import { getSidebarSnapshot, registerSidebarControls, subscribeSidebar } from "./sidebarControls";
@@ -48,7 +48,7 @@ const loadLists = () => import("../features/lists/ListsPage").then((m) => ({ def
 const loadProjects = () => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage }));
 const loadProject = () => import("../features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage }));
 const loadNotifications = () => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }));
-const loadSettings = () => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage }));
+const loadSettings = () => loadSettingsPage().then((m) => ({ default: m.SettingsPage }));
 const loadCompleted = () => import("../features/tasks/CompletedPage").then((m) => ({ default: m.CompletedPage }));
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -301,7 +301,7 @@ function Shell() {
   useLayoutEffect(() => {
     const page = main.current;
     if (!page || typeof ResizeObserver === "undefined") return;
-    const apply = (width: number) => { if (width > 0) setSettingsTight(width < 560); };
+    const apply = (width: number) => { if (width > 0) setSettingsTight(width < SETTINGS_COMPACT_PX); };
     apply(page.getBoundingClientRect().width);
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) apply(entry.contentRect.width);
@@ -460,9 +460,11 @@ function ReadyPlannerStores({ fixed, children }: { fixed?: PlannerStore; childre
   const store = useMemo(() => fixed ?? (memoryOnly && accountId ? memoryPlannerFor(accountId) : plannerFor(accountId, initialViewFor(window.location.pathname))), [fixed, accountId, memoryOnly]);
   return (
     <StoreProvider key={fixed ? "fixed" : memoryOnly ? `memory-${accountId}` : (accountId ?? "device")} store={store}>
-      {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
-      {memoryOnly && <MemoryOnlyGuard />}
-      {children}
+      <UiProvider key={accountId ?? "device"}>
+        {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
+        {memoryOnly && <MemoryOnlyGuard />}
+        {children}
+      </UiProvider>
     </StoreProvider>
   );
 }
