@@ -4,14 +4,14 @@ A simple planner for everyone: tasks, lists, projects, calendar and sharing. It 
 
 Status: early. Nothing here is released.
 
-The plan, the feature map and the phases are in the internal Orbyn Platform Plan.
+Product-line setup and architecture live in [orbyn-doc](https://github.com/orbyn-dev/orbyn-doc), and the open-source UI designs live in [orbyn-designs](https://github.com/orbyn-dev/orbyn-designs).
 
 ## Layout
 
-- `web/`: the React app (Vite, TypeScript).
+- `web/`: the React app (Vite, TypeScript). See [web/README.md](web/README.md).
 - `web/src/generated/`: wire types generated from orbyn-engine's contracts. Do not edit by hand.
 - `desktop/`: the Tauri 2 desktop shell, a window around the web build. See [desktop/README.md](desktop/README.md).
-- `docs/architecture.md`: the contract for the UI. Its rules change in the same commit as the code.
+- [docs/architecture.md](docs/architecture.md): the contract for the UI. Its rules change in the same commit as the code.
 
 ## Checks
 
