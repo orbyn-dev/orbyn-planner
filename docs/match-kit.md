@@ -1,6 +1,6 @@
 # Match kit
 
-Renders one planner screen and the design frame it should match, side by side, on a seeded planner at a pinned time. For development only.
+Renders one planner screen and the design frame it should match from [orbyn-designs](https://github.com/orbyn-dev/orbyn-designs), side by side, on a seeded planner at a pinned time. For development only.
 
 ## Run it
 
@@ -54,7 +54,7 @@ Every desktop frame is drawn at 1160 px. `node scripts/match.mjs <frame> --wide`
 
 A pull request that changes `web/` names the frames it built in its description: `Frames built: p-today, p-today-empty @ v47` (match kit frame ids, then the design version; `Frames built: none` when it draws nothing). The workflow `.github/workflows/ui-preview.yml` draws those frames with `node scripts/match.mjs <ids> --ours-only --theme all` (the seeded, dev-only planner: fake data, no account, no design page read) and posts one sticky comment: Light first, Dark and Dim folded, at most 12 frames, with a link to the run, which keeps every image. Screenshots live on the `pr-previews` branch, one folder per pull request, linked with `?raw=true` and removed when the pull request closes (`ui-preview-cleanup.yml`).
 
-- It shows our screens only. The design frames are private and this repository is public, so nothing here reads or publishes them.
+- It shows our screens only (`--ours-only`) and does not fetch or publish frames from [orbyn-designs](https://github.com/orbyn-dev/orbyn-designs).
 - Same-repository pull requests only; a fork's pull request is skipped.
 - It is informational, not a required check. No line gets a comment asking for one; a render that fails says so in the comment.
 - Locally: `node tools/pr-preview/render.mjs --body <file> --out <dir>`.
