@@ -20,8 +20,7 @@ export function NotificationsPage() {
         <PageHeader title="Notifications" sub="All caught up" />
         <div className="pad">
           <div className="empty notif-empty">
-            <h4>You’re all caught up</h4>
-            <p>Reminders and changes to shared lists appear here.</p>
+            <h4>No notifications</h4>
             <div className="empty-actions">
               <button
                 type="button"

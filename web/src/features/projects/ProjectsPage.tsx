@@ -52,7 +52,7 @@ export function ProjectsPage() {
       </div>
 
       {projects.length === 0 ? (
-        <EmptyState title="No projects yet" body="A project groups tasks toward something you want done by a date.">
+        <EmptyState title="No projects">
           <button type="button" className="btn" onClick={() => setCreating(true)}>
             <Icon name="plus" small />
             New project
