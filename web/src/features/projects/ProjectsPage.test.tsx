@@ -74,7 +74,8 @@ describe("stats", () => {
 describe("Projects page", () => {
   it("starts empty with a New project action", async () => {
     await open();
-    expect(screen.getByRole("heading", { name: "No projects yet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No projects" })).toBeInTheDocument();
+    expect(screen.queryByText(/groups tasks/i)).toBeNull();
   });
 
   it("lists projects with their next task, due date and progress, and filters Active and Done", async () => {

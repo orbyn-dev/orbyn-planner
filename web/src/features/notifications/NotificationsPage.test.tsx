@@ -53,7 +53,7 @@ afterEach(() => {
 describe("Notifications", () => {
   it("all caught up is centred near the top of the page, inside the page's padding (Planner Designs p-notif-empty)", async () => {
     ui();
-    const empty = (await screen.findByText("You’re all caught up")).closest(".empty")!;
+    const empty = (await screen.findByText("No notifications")).closest(".empty")!;
     expect(empty).toHaveClass("notif-empty");
     expect(empty.parentElement).toHaveClass("pad");
     const nodeFs = "node:fs";
@@ -64,8 +64,8 @@ describe("Notifications", () => {
 
   it("is calm when there is nothing, with a way to the notification settings", async () => {
     ui();
-    expect(await screen.findByText("You’re all caught up")).toBeInTheDocument();
-    expect(screen.getByText("Reminders and changes to shared lists appear here.")).toBeInTheDocument();
+    expect(await screen.findByText("No notifications")).toBeInTheDocument();
+    expect(screen.queryByText(/appear here/i)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Notification settings" }));
     expect(navigate).toHaveBeenCalledWith("/settings");
     expect(takeSettingsTarget()).toBe("Notifications");
@@ -118,7 +118,7 @@ describe("Notifications", () => {
   it("a reminder that has not come due is not listed", async () => {
     tasks = [task({ due: "2026-11-07T15:00" })];
     ui();
-    expect(await screen.findByText("You’re all caught up")).toBeInTheDocument();
+    expect(await screen.findByText("No notifications")).toBeInTheDocument();
   });
 
   it("shows a protection change under Account (1) above Reminders, links to account.orbyn.dev/protection, and marks it read on click (p-notif-protection-changed)", async () => {

@@ -775,7 +775,7 @@ describe("keys the browser will not store", () => {
 
       // Use the planner: the notifications, then Settings · Privacy, which reads the protection chain.
       await userEvent.click(within(onA.root).getByRole("link", { name: /Notifications/ }));
-      await within(onA.root).findByText("You’re all caught up");
+      await within(onA.root).findByText("No notifications");
       await userEvent.click(within(onA.root).getByRole("link", { name: /Settings/ }));
       await userEvent.click(await within(onA.root).findByRole("button", { name: "Privacy" }));
       await within(onA.root).findByLabelText("Protection");

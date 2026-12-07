@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
 /** A calm empty state with one next action. */
-export function EmptyState({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
+export function EmptyState({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
   return (
     <div className="empty">
       <h2>{title}</h2>
-      <p>{body}</p>
+      {body && <p>{body}</p>}
       {children}
     </div>
   );

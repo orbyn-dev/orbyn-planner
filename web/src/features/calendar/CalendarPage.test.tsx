@@ -264,6 +264,7 @@ describe("Day, Month and Agenda", () => {
     await open();
     await userEvent.click(screen.getByRole("radio", { name: "Agenda" }));
     expect(screen.getByRole("heading", { name: "Nothing coming up" })).toBeInTheDocument();
+    expect(screen.queryByText(/will appear here/i)).toBeNull();
   });
 });
 

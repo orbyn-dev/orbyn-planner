@@ -21,3 +21,10 @@ it("bounds completed and deleted rows and keeps their newest-first ordering", as
   expect(screen.getByText("Deleted 3")).toBeInTheDocument();
   expect(screen.queryByText("Deleted 0")).not.toBeInTheDocument();
 });
+
+it("shows concise empty state when nothing is completed", () => {
+  model.tasks = [];
+  render(<CompletedPage />);
+  expect(screen.getByText("Nothing completed")).toBeInTheDocument();
+  expect(screen.queryByText(/will appear here/i)).toBeNull();
+});

@@ -39,7 +39,7 @@ export function CompletedPage() {
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`} className="tbl-wrap" style={{ paddingTop: "var(--sp-8)" }}>
         {tab === "completed" ? (
           completed.length === 0 ? (
-            <p className="quiet note">Nothing completed yet. Tasks you finish will appear here.</p>
+            <p className="quiet note">Nothing completed</p>
           ) : (
             <VirtualList className="tbl" items={completed} getKey={(t) => t.id}>
               {(t) => <TaskRow task={t} layout="completed" extra={day(t.completedAt)} />}

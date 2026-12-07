@@ -16,7 +16,7 @@ export function AgendaView({ days, occurrences, today }: { days: string[]; occur
     .filter((g) => g.items.length > 0);
 
   if (groups.length === 0) {
-    return <EmptyState title="Nothing coming up" body="Events for the next 7 days will appear here." />;
+    return <EmptyState title="Nothing coming up" />;
   }
   return (
     <div className="pad">
