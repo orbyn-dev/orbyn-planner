@@ -26,3 +26,5 @@ npm run dev        # http://localhost:5173
 ```bash
 docker build --build-arg VITE_ENGINE_URL=https://api-staging.orbyn.dev -t orbyn-planner-web .
 ```
+
+See [docs/deployment.md](../docs/deployment.md) for staging Compose, production Docker, Cloudflare wiring and verification.
