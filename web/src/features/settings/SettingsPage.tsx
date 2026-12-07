@@ -173,7 +173,7 @@ export function SettingsPage() {
               <InstallHint />
             </>
           ) : category === "Account" ? (
-            <AccountSettings onOpenPrivacy={() => setCategory("Privacy")} />
+            <AccountSettings />
           ) : category === "Notifications" ? (
             <NotificationsSettings />
           ) : category === "Calendars" ? (
