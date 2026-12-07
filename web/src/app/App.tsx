@@ -6,6 +6,7 @@ import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
+import { loadSettingsPage, SettingsNavProvider, SettingsSidebar } from "../features/settings";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
@@ -22,7 +23,7 @@ import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
-import { PHONE_MAX_PX } from "../styles/tokens";
+import { PHONE_MAX_PX, SETTINGS_COMPACT_PX } from "../styles/tokens";
 import { browserStorage } from "../lib/browserStorage";
 import { initialsOf } from "../lib/initials";
 import { getSidebarSnapshot, registerSidebarControls, subscribeSidebar } from "./sidebarControls";
@@ -47,7 +48,7 @@ const loadLists = () => import("../features/lists/ListsPage").then((m) => ({ def
 const loadProjects = () => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage }));
 const loadProject = () => import("../features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage }));
 const loadNotifications = () => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }));
-const loadSettings = () => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage }));
+const loadSettings = () => loadSettingsPage().then((m) => ({ default: m.SettingsPage }));
 const loadCompleted = () => import("../features/tasks/CompletedPage").then((m) => ({ default: m.CompletedPage }));
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -71,11 +72,9 @@ function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = fals
   );
 }
 
-/** The sidebar's search-or-add field: opens the dialog, also from Ctrl+K or Cmd+K. */
-function QuickFind() {
-  const ui = useUi();
-  const searchHint = /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl+K";
-  const { searchOpen, openSearch, closeSearch } = ui;
+/** Owned by the shell because Settings replaces the sidebar's QuickFind. */
+function useSearchShortcut() {
+  const { searchOpen, openSearch, closeSearch } = useUi();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -87,6 +86,11 @@ function QuickFind() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [searchOpen, openSearch, closeSearch]);
+}
+
+function QuickFind() {
+  const { openSearch } = useUi();
+  const searchHint = /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl+K";
   return (
     <button type="button" className="search" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" aria-label="Search or add">
       <Icon name="search" small />
@@ -151,7 +155,7 @@ function readSidebarPinned(): boolean {
   catch { return true; }
 }
 
-function Sidebar({ unread, width, onWidthChange }: { unread: number; width: number; onWidthChange: (width: number) => void }) {
+function Sidebar({ unread, width, onWidthChange, settings, onSettingsBack }: { unread: number; settings: boolean; onSettingsBack: () => void; width: number; onWidthChange: (width: number) => void }) {
   const [pinned, setPinned] = useState(readSidebarPinned);
   const pinnedRef = useRef(pinned);
   const registration = useRef<ReturnType<typeof registerSidebarControls> | null>(null);
@@ -246,6 +250,7 @@ function Sidebar({ unread, width, onWidthChange }: { unread: number; width: numb
         <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
         <span className="side-label">{pinned ? "Collapse sidebar" : "Pin sidebar open"}</span>
       </button>}
+      {settings ? <SettingsSidebar onBack={onSettingsBack} /> : <>
       <QuickFind />
       <nav id="primary-navigation" aria-label="Primary" className="primary">
         {NAV.map((item) => (
@@ -253,6 +258,7 @@ function Sidebar({ unread, width, onWidthChange }: { unread: number; width: numb
         ))}
         <NavLink item={SETTINGS} className="nav bottom" />
       </nav>
+      </>}
     </aside>
   );
 }
@@ -280,7 +286,8 @@ function FullPlannerPage({ children }: { children: ReactNode }) {
 }
 
 function Shell() {
-  const { path, canGoBack, canGoForward, back, forward } = useRouter();
+  const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
+  useSearchShortcut();
   const mac = useMemo(() => isMacShell(), []);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
   const [sideWidth, setSideWidth] = useSidebarWidth();
@@ -289,6 +296,29 @@ function Shell() {
   const sheetMain = useRef<HTMLDivElement>(null);
   const widthFlags = useContentWidth(sheetGrid, sheetMain);
   useSheetOverlay(sheetGrid);
+  const [settingsTight, setSettingsTight] = useState(false);
+  // The design's compact threshold is the page width, excluding the sidebar, rather than the window width.
+  useLayoutEffect(() => {
+    const page = main.current;
+    if (!page || typeof ResizeObserver === "undefined") return;
+    const apply = (width: number) => { if (width > 0) setSettingsTight(width < SETTINGS_COMPACT_PX); };
+    apply(page.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) apply(entry.contentRect.width);
+    });
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
+  const inSettings = path === "/settings";
+  const settingsSidebar = inSettings && !settingsTight;
+  const returnTo = useRef("/today");
+  useEffect(() => {
+    if (!inSettings) returnTo.current = path;
+  }, [path, inSettings]);
+  const leaveSettings = useCallback(() => {
+    navigate(returnTo.current);
+    main.current?.focus();
+  }, [navigate]);
   const ui = useUi();
   const destination = path === "/completed" ? "Completed" : ([...NAV, SETTINGS].find((item) => path === item.path || path.startsWith(`${item.path}/`)) ?? NAV[0]!).label;
   const currentNavigation = useRef({ destination, canGoBack, canGoForward, back, forward });
@@ -313,6 +343,7 @@ function Shell() {
   const page = project ? () => <LazyRoute key="loadProject" load={loadProject} pageProps={{ id: decodeURIComponent(project[1]!) }} /> : (PAGES[path === "/" ? "/today" : path] ?? PAGES["/today"]!);
 
   return (
+    <SettingsNavProvider active={inSettings} inSidebar={settingsSidebar}>
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
       {mac && <TitleRow sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} />}
@@ -326,7 +357,7 @@ function Shell() {
       >
         Skip to content
       </a>
-      <Sidebar unread={unread} width={sideWidth} onWidthChange={setSideWidth} />
+      <Sidebar unread={unread} width={sideWidth} onWidthChange={setSideWidth} settings={settingsSidebar} onSettingsBack={leaveSettings} />
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
@@ -355,6 +386,7 @@ function Shell() {
       {ui.searchOpen && <SearchDialog />}
       <Toast />
     </div>
+    </SettingsNavProvider>
   );
 }
 
@@ -428,9 +460,11 @@ function ReadyPlannerStores({ fixed, children }: { fixed?: PlannerStore; childre
   const store = useMemo(() => fixed ?? (memoryOnly && accountId ? memoryPlannerFor(accountId) : plannerFor(accountId, initialViewFor(window.location.pathname))), [fixed, accountId, memoryOnly]);
   return (
     <StoreProvider key={fixed ? "fixed" : memoryOnly ? `memory-${accountId}` : (accountId ?? "device")} store={store}>
-      {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
-      {memoryOnly && <MemoryOnlyGuard />}
-      {children}
+      <UiProvider key={accountId ?? "device"}>
+        {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
+        {memoryOnly && <MemoryOnlyGuard />}
+        {children}
+      </UiProvider>
     </StoreProvider>
   );
 }

@@ -1,8 +1,10 @@
+import { StrictMode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { initialsOf } from "../lib/initials";
+import { setSettingsTarget } from "../state/settingsTarget";
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -36,6 +38,50 @@ describe("navigation", () => {
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications", "Settings",
     ]);
+  });
+
+  it("replaces primary navigation in Settings and returns to the previous planner page", async () => {
+    window.history.replaceState(null, "", "/calendar");
+    render(<App />);
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Settings" }));
+    expect(window.location.pathname).toBe("/settings");
+    expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(sidebar).getAllByRole("button").filter((button) => button.getAttribute("aria-label") !== "Back to the main navigation").map((button) => button.textContent)).toEqual([
+      "Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy",
+    ]);
+    expect(within(sidebar).getByRole("button", { name: "Planning" })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(window.location.pathname).toBe("/calendar");
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("opens a requested Settings category and returns to its originating page", async () => {
+    window.history.replaceState(null, "", "/calendar");
+    render(<App />);
+    setSettingsTarget("Calendars");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Settings" }));
+    expect(await screen.findByRole("heading", { name: "Calendars" })).toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(sidebar).getByRole("button", { name: "Calendars" })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(window.location.pathname).toBe("/calendar");
+  });
+
+  it("retains a requested category when Settings mounts in StrictMode", async () => {
+    window.history.replaceState(null, "", "/settings");
+    setSettingsTarget("Calendars");
+    render(<StrictMode><App /></StrictMode>);
+    expect(await screen.findByRole("heading", { name: "Calendars" })).toBeInTheDocument();
+  });
+
+  it("offers a way back to planner navigation when Settings is opened directly", async () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    expect(screen.getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(window.location.pathname).not.toBe("/settings");
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
   });
 
   it("starts with a skip link that moves focus to the content", async () => {

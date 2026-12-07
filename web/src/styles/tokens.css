@@ -114,6 +114,7 @@
   --sp-n14: -14px; --sp-n4-5: -4.5px; --sp-n4: -4px; --sp-n2: -2px; --sp-n1: -1px;
   /* The height of one hour in the time grid (also HOUR_PX in tokens.ts). */
   --hour: 52px;
+  --settings-compact-width: 560px;
 }
 
 /* ---- Motion (Motion Designs): durations, easings, and --k, the multiplier ----

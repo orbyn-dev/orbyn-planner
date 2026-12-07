@@ -107,7 +107,7 @@ export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scop
 
   if (scope === "this") {
     store.updateEvent(event.id, { repeat: skip(series, occ.date) });
-    return store.addEvent({ ...copyOf(event), ...fields, start, end, repeat: null, series: null, overrideOf: { id: event.id, date: occ.date } });
+    return store.addEvent({ ...copyOf(event), zone: event.zone, ...fields, start, end, repeat: null, series: null, overrideOf: { id: event.id, date: occ.date } });
   }
 
   // "following": end the series before this date and start a new one here, keeping what was skipped later on.
@@ -123,7 +123,7 @@ export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scop
       : rule
         ? { ...newSeries(day, rule), skipped }
         : { start: day, repeat: { ...following.repeat, weekdays: shiftWeekdays(following.repeat.weekdays, by) }, skipped };
-  const created = store.addEvent({ ...copyOf(event), ...fields, start, end, repeat: null, series: next });
+  const created = store.addEvent({ ...copyOf(event), zone: event.zone, ...fields, start, end, repeat: null, series: next });
   // One-off copies of later dates now belong to the new series.
   for (const o of overridesOf(store, event)) {
     if (o.overrideOf!.date >= occ.date) {
@@ -141,6 +141,8 @@ function copyOf(event: CalendarEvent) {
     allDay: event.allDay,
     place: event.place,
     notes: event.notes,
+    profile: event.profile ?? "",
+    colour: event.colour ?? null,
     people: event.people.map((p) => ({ ...p })),
     reminder: event.reminder,
   };
@@ -184,7 +186,7 @@ export function duplicateOccurrence(store: PlannerStore, occ: Occurrence): Calen
 }
 
 /** The fields an undo puts back on an event. */
-const EVENT_FIELDS = ["title", "calendarId", "allDay", "start", "end", "place", "notes", "people", "reminder", "repeat", "overrideOf"] as const;
+const EVENT_FIELDS = ["title", "calendarId", "allDay", "start", "end", "place", "notes", "profile", "colour", "people", "reminder", "repeat", "overrideOf"] as const;
 
 /**
  * Runs a change to events and returns how to undo it: events it changed go back to what they were
@@ -202,7 +204,7 @@ export function undoableEvents<T>(store: PlannerStore, run: () => T): { result: 
       for (const e of made) store.deleteEvent(e.id);
       for (const e of changed) {
         const was = before.get(e.id)!;
-        store.updateEvent(e.id, Object.fromEntries(EVENT_FIELDS.map((f) => [f, was[f]])));
+        store.updateEvent(e.id, Object.fromEntries(EVENT_FIELDS.map((f) => [f, f === "profile" ? (was.profile ?? "") : f === "colour" ? (was.colour ?? null) : was[f]])));
       }
     },
   };

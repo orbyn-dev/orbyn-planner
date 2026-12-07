@@ -75,3 +75,18 @@ it("connects D to the actual sidebar, route history and workspace lifecycle", as
   expect(header.getByRole("button", { name: "Back" })).toBeDisabled();
   expect(header.queryByText("Projects")).toBeNull();
 });
+
+
+it("keeps the Windows sidebar pin state when Settings replaces navigation", async () => {
+  render(<><DesktopTitlebar /><App /></>);
+  const header = within(screen.getByRole("banner", { name: "Window" }));
+  const toggle = header.getByRole("button", { name: "Toggle sidebar" });
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Settings" }));
+  expect(screen.getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+});

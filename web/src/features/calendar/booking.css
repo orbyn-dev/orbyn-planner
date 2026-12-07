@@ -1,0 +1,16 @@
+.calmain[data-booking] .dcol { touch-action: pan-y pinch-zoom; }
+.calmain[data-booking] .slot { cursor: crosshair; }
+.calmain[data-booking] .ev { touch-action: pan-y pinch-zoom; cursor: grab; }
+.calmain[data-booking] .ev[data-readonly="true"] { cursor: pointer; }
+.booking-preview { position: absolute; left: var(--sp-4); right: var(--sp-4); padding: var(--sp-4) var(--sp-6); border-radius: var(--r-5); background: var(--sel); box-shadow: inset 0 0 0 var(--bw) var(--t2); color: var(--t1); font-size: var(--fs-11-5); pointer-events: none; z-index: 3; overflow: hidden; }
+.booking-preview.move { opacity: .85; }
+.booking-status { height: var(--sp-36); flex: none; padding: var(--sp-6) var(--sp-12); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); color: var(--t3); font-size: var(--fs-12); }
+.booking-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booking-status button { flex: none; height: var(--sp-24); border: 0; background: var(--raise); padding: 0 var(--sp-8); border-radius: var(--r-5); }
+.calendar-context { position: fixed; z-index: 120; width: var(--sp-224); max-width: 100vw; padding: var(--sp-6); border-radius: var(--r-9); background: var(--main); box-shadow: var(--sh-pop); border: var(--bw) solid var(--line); }
+.calendar-context-label { display: block; color: var(--t3); font-size: var(--fs-12); padding: var(--sp-6) var(--sp-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-context button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: var(--sp-32); padding: 0 var(--sp-8); border: 0; border-radius: var(--r-5); background: transparent; text-align: left; }
+.calendar-context button:hover:not(:disabled), .calendar-context button:focus-visible { background: var(--sel); }
+.calendar-context button:disabled { color: var(--t3); cursor: default; }
+.calendar-context kbd { font: var(--fs-11-5) var(--mono); color: var(--t3); }
+.ev .event-profile { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

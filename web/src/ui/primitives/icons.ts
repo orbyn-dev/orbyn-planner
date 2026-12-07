@@ -40,6 +40,9 @@ export const ICONS = {
   check2: [{"t":"path","d":"M5.5 12.5l4 4 9-9"}],
   ok: [{"t":"circle","cx":"12","cy":"12","r":"8.5"},{"t":"path","d":"M8.5 12.5l2.5 2.5 4.5-5"}],
   cloudoff: [{"t":"path","d":"M4 4l16 16M8 7.5A5.5 5.5 0 0 1 17.4 10 4 4 0 0 1 19.6 17M15 18H7.5a4 4 0 0 1-1.2-7.8"}],
+  user: [{"t":"circle","cx":"12","cy":"8.5","r":"3.5"},{"t":"path","d":"M5 20c1-3.5 3.8-5.5 7-5.5s6 2 7 5.5"}],
+  link: [{"t":"path","d":"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"}],
+  hash: [{"t":"path","d":"M9.5 4l-2 16M16.5 4l-2 16M4.5 9h15M4 15h15"}],
 } satisfies Record<string, IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

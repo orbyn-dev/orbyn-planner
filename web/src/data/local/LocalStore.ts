@@ -1,3 +1,4 @@
+import { eventMetadataFields, validateEventMetadata } from "../../core/planner/eventMetadata";
 import { repeatFields } from "../../core/planner/eventRecord";
 import { applyFields, sectionFields, storedOf, TAG_PREFIX, viewOf } from "../../core/planner/records";
 import { coalesce, refKey, type AnyRecord, type Patch, type Ref } from "../../core/planner/outbox";
@@ -190,7 +191,9 @@ export class LocalStore implements PlannerStore {
   async applyRemote(changes: RemoteChange[], preparedSnapshot?: PlannerState): Promise<void> {
     this.assertReady();
     const inputs: PatchInput[] = [];
-    for (const c of changes) {
+    for (const incoming of changes) {
+      const c = incoming.type === "event" && incoming.fields !== null
+        ? { ...incoming, fields: eventMetadataFields(incoming.fields) } : incoming;
       const here = this.current(c.type, c.id);
       if (c.fields === null) {
         if (here) inputs.push({ type: c.type, id: c.id, op: "purge", local: true });
@@ -926,6 +929,7 @@ export class LocalStore implements PlannerStore {
   addEvent(input: NewEvent): CalendarEvent {
     this.assertReady();
     const calendar = this.state.calendars.find((c) => c.id === input.calendarId) ?? this.state.calendars.find((c) => c.kind.type === "local");
+    const metadata = validateEventMetadata({ profile: input.profile ?? "", colour: input.colour ?? null });
     const stamp = this.now().toISOString();
     const event: CalendarEvent = {
       id: this.newId(),
@@ -936,6 +940,8 @@ export class LocalStore implements PlannerStore {
       end: input.end,
       place: input.place ?? "",
       notes: input.notes ?? "",
+      profile: metadata.profile as string,
+      colour: metadata.colour as ListColour | null,
       people: input.people ?? [],
       reminder: input.reminder ?? null,
       repeat: input.series ?? (input.repeat ? newSeries(input.start.slice(0, 10), input.repeat) : null),
@@ -954,7 +960,7 @@ export class LocalStore implements PlannerStore {
   updateEvent(id: string, patch: EventPatch): void {
     const current = this.event(id);
     const { repeat, ...rest } = patch;
-    const fields: Record<string, unknown> = { ...rest };
+    const fields = validateEventMetadata({ ...rest });
     let next = repeat;
     // Moving a repeating event moves its series; the rule and the skipped dates stay.
     if (patch.start !== undefined && current.repeat && next === undefined) next = { ...current.repeat, start: patch.start.slice(0, 10) };
