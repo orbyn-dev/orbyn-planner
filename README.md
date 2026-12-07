@@ -12,6 +12,7 @@ Product-line setup and architecture live in [orbyn-doc](https://github.com/orbyn
 - `web/src/generated/`: wire types generated from orbyn-engine's contracts. Do not edit by hand.
 - `desktop/`: the Tauri 2 desktop shell, a window around the web build. See [desktop/README.md](desktop/README.md).
 - [docs/architecture.md](docs/architecture.md): the contract for the UI. Its rules change in the same commit as the code.
+- [docs/deployment.md](docs/deployment.md): staging, production and Cloudflare deployment guide.
 
 ## Checks
 
