@@ -3,6 +3,27 @@ export function siteUrl(): string {
   return (import.meta.env.VITE_ORBYN_SITE_URL ?? "https://orbyn.dev").replace(/\/+$/, "");
 }
 
+const DEFAULT_ACCOUNT_URL = "https://account.orbyn.dev";
+
+/** The Orbyn account portal: where standalone account management pages live. `VITE_ACCOUNT_URL` sets it. */
+export function accountUrl(): string {
+  const configured = import.meta.env.VITE_ACCOUNT_URL?.trim();
+  return (configured || DEFAULT_ACCOUNT_URL).replace(/\/+$/, "");
+}
+
+export type AccountPage =
+  | "/protection"
+  | "/protection/two-factor"
+  | "/devices"
+  | "/delete-account"
+  | "/sign-in"
+  | "/sign-up"
+  | "/cancel-deletion"
+  | "/delete-unused";
+
+/** Builds a canonical URL on the configured Orbyn account portal. */
+export const accountPageUrl = (page: AccountPage): string => `${accountUrl()}${page}`;
+
 /** The page that says what can be downloaded (today it reads "Nothing to download yet"). */
 export const downloadUrl = (): string => `${siteUrl()}/download`;
 
