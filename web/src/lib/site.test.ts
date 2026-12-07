@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { accountPageUrl, accountUrl, type AccountPage } from "./site";
+import { accountHost, accountPageUrl, accountUrl, type AccountPage } from "./site";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -51,5 +51,14 @@ describe("accountPageUrl", () => {
     for (const page of pages) {
       expect(accountPageUrl(page)).toBe(`https://account-staging.orbyn.dev${page}`);
     }
+  });
+});
+
+describe("accountHost", () => {
+  it("returns the default or overridden host", () => {
+    expect(accountHost()).toBe("account.orbyn.dev");
+
+    vi.stubEnv("VITE_ACCOUNT_URL", "https://account-staging.orbyn.dev/");
+    expect(accountHost()).toBe("account-staging.orbyn.dev");
   });
 });

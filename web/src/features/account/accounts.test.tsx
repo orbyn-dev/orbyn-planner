@@ -338,25 +338,49 @@ describe("sign in", () => {
     expect(screen.queryByRole("button", { name: "Use without an account" })).toBeNull();
   });
 
-  it("Settings › Account has a Passkeys row marked Planned, with Not available yet.", async () => {
+  it("Settings › Account shows Name, Email, This device (with Sign out) and hands off Devices, Two-factor, sign-in and sign-up to account.orbyn.dev (#settings-account)", async () => {
     await mount(services(), "/settings");
     await fillSignUp();
     await openAccount();
-    const row = (await screen.findByText("Passkeys", { exact: false, selector: "span" })).closest(".kv")!;
-    expect(row).toHaveTextContent("Passkeys PlannedNot available yet.");
-    expect(row.querySelector(".st.planned")).not.toBeNull();
-    expect(row.querySelector("button")).toBeNull(); // nothing to press
+    expect(await screen.findByText(SAM.name)).toBeInTheDocument();
+    expect(screen.getByText(SAM.email.toLowerCase())).toBeInTheDocument();
+    expect(screen.getByText("This device")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+
+    expect(screen.getByText("Orbyn Account")).toBeInTheDocument();
+    expect(screen.getByText("account.orbyn.dev")).toBeInTheDocument();
+    expect(await screen.findByText("1 trusted device across Orbyn")).toBeInTheDocument();
+    expect(screen.getByText("Authenticator app, passkeys and recovery codes")).toBeInTheDocument();
+
+    const manageLinks = screen.getAllByRole("link", { name: "Manage in Orbyn Account ↗" });
+    expect(manageLinks).toHaveLength(2);
+    expect(manageLinks[0]).toHaveAttribute("href", "https://account.orbyn.dev/devices");
+    expect(manageLinks[1]).toHaveAttribute("href", "https://account.orbyn.dev/protection/two-factor");
+    const signInLink = screen.getByRole("link", { name: "account.orbyn.dev/sign-in ↗" });
+    const signUpLink = screen.getByRole("link", { name: "account.orbyn.dev/sign-up ↗" });
+    expect(signInLink).toHaveAttribute("href", "https://account.orbyn.dev/sign-in");
+    expect(signUpLink).toHaveAttribute("href", "https://account.orbyn.dev/sign-up");
+    for (const link of [...manageLinks, signInLink, signUpLink]) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
   });
 
-  it("Settings › Account has a Data protection row (settings-account) that says the level and whose Change opens Privacy", async () => {
-    await mount(services(), "/settings");
-    await fillSignUp();
-    await openAccount();
-    const row = (await screen.findByText("Data protection", { selector: "span" })).closest(".kv")!;
-    await waitFor(() => expect(row).toHaveTextContent("Data protectionStandard · Change"));
-    expect(screen.queryByText("Password", { selector: ".kv > span" })).toBeNull(); // change password is after the beta
-    await userEvent.click(within(row as HTMLElement).getByRole("button", { name: "Change" }));
-    expect(await screen.findByLabelText("Protection")).toBeInTheDocument(); // the Privacy category
+  it("Settings › Account uses VITE_ACCOUNT_URL for every Orbyn Account handoff link", async () => {
+    vi.stubEnv("VITE_ACCOUNT_URL", "https://account-staging.orbyn.dev/");
+    try {
+      await mount(services(), "/settings");
+      await fillSignUp();
+      await openAccount();
+      expect(await screen.findByText("account-staging.orbyn.dev")).toBeInTheDocument();
+      const manageLinks = screen.getAllByRole("link", { name: "Manage in Orbyn Account ↗" });
+      expect(manageLinks[0]).toHaveAttribute("href", "https://account-staging.orbyn.dev/devices");
+      expect(manageLinks[1]).toHaveAttribute("href", "https://account-staging.orbyn.dev/protection/two-factor");
+      expect(screen.getByRole("link", { name: "account-staging.orbyn.dev/sign-in ↗" })).toHaveAttribute("href", "https://account-staging.orbyn.dev/sign-in");
+      expect(screen.getByRole("link", { name: "account-staging.orbyn.dev/sign-up ↗" })).toHaveAttribute("href", "https://account-staging.orbyn.dev/sign-up");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("an unknown email looks exactly like a wrong password", async () => {
@@ -459,245 +483,6 @@ describe("sign in", () => {
     expect(engine.state.trustedProofs).toBe(0);
     // The planner behind it is not open.
     expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument();
-  });
-});
-
-describe("adding a device", () => {
-  /** A is signed up; B has signed in and waits. */
-  async function twoDevices() {
-    const keysA = createMemoryKeyStore();
-    const keysB = createMemoryKeyStore();
-    const a = services(keysA);
-    const b = services(keysB);
-    const first = await mount(a);
-    await fillSignUp();
-    await todayShown();
-    first.unmount();
-    const second = await mount(b);
-    await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    await fillSignIn();
-    await screen.findByRole("heading", { name: "Approve this device" });
-    second.unmount();
-    return { a, b };
-  }
-
-  /** A shows the dialog for B; both are mounted at once so they can poll each other. */
-  async function bothMounted() {
-    const { a, b } = await twoDevices();
-    const onA = await mount(a, "/settings");
-    await openAccount();
-    const list = await screen.findByRole("list", { name: "Devices" });
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
-    expect(within(list).getByText(/this device/)).toBeInTheDocument();
-    expect(within(list).getByText("Waiting for approval")).toBeInTheDocument();
-    const onB = await mount(b);
-    await userEvent.click(within(list).getByRole("button", { name: `Approve ${deviceName()}` }));
-    const dialog = screen.getByRole("dialog", { name: "New sign-in" });
-    return { a, b, onA, onB, dialog, onDevice: within(onB.root) };
-  }
-
-  /** Both screens show the digits. */
-  async function compared() {
-    const t = await bothMounted();
-    const sasA = (await within(t.dialog).findByTestId("approval-code")).textContent;
-    const sasB = (await t.onDevice.findByTestId("approval-code")).textContent;
-    return { ...t, sasA, sasB };
-  }
-
-  const confirmCalls = () => engine.calls.filter((c) => c.path.endsWith("/confirm")).length;
-  const createCalls = () => engine.calls.filter((c) => c.method === "POST" && c.path === "/v1/devices/approvals").length;
-
-  it("both devices show the same six digits, the key fingerprint is on the trusted one, and nothing is approved until They match", async () => {
-    const { a, b, dialog, sasA, sasB, onDevice } = await compared();
-    expect(sasA).toMatch(/^\d{3} \d{3}$/);
-    expect(sasB).toBe(sasA);
-    expect(within(dialog).getByTestId("fingerprint").textContent).toMatch(/^[0-9A-F]{4}( [0-9A-F]{4}){3}$/);
-    // The server holds only a commitment so far: no confirm, and the new device is still pending.
-    expect(confirmCalls()).toBe(0);
-    expect([...engine.accounts.values()][0]!.devices.find((d) => d.state === "pending")).toBeDefined();
-    const commit = engine.calls.find((c) => c.method === "POST" && c.path === "/v1/devices/approvals")!.body as Record<string, unknown>;
-    expect(Object.keys(commit).sort()).toEqual(["approval_id", "commitment", "created_at", "device_id"]);
-
-    await userEvent.click(within(dialog).getByRole("button", { name: "They match" }));
-    expect(await within(dialog).findByText(/Waiting for .* to confirm/)).toBeInTheDocument();
-    expect(confirmCalls()).toBe(1);
-    // The new device is not trusted until its own person confirms.
-    expect([...engine.accounts.values()][0]!.devices.filter((d) => d.state === "trusted")).toHaveLength(1);
-    await userEvent.click(onDevice.getByRole("button", { name: "They match" }));
-    expect(await within(dialog).findByText(/is trusted/)).toBeInTheDocument();
-    expect(await onDevice.findByText("This device is trusted.")).toBeInTheDocument();
-    await userEvent.click(onDevice.getByRole("button", { name: "Continue" }));
-    expect(await onDevice.findByRole("heading", { name: "Nothing planned today" })).toBeInTheDocument();
-    expect(b.tokens.getSession()?.deviceState).toBe("trusted");
-    expect((await b.keys.loadSession())?.deviceState).toBe("trusted");
-    void a;
-  });
-
-  it("a device approved by another is shown as trusting it after a reload, because its engine state was saved", async () => {
-    const { b, dialog, onDevice, onA, onB } = await compared();
-    await userEvent.click(within(dialog).getByRole("button", { name: "They match" }));
-    await userEvent.click(onDevice.getByRole("button", { name: "They match" }));
-    await userEvent.click(await onDevice.findByRole("button", { name: "Continue" }));
-    await onDevice.findByRole("heading", { name: "Nothing planned today" });
-    const sealed = await b.keys.loadSnapshot();
-    expect(sealed).not.toBeNull();
-    onA.unmount();
-    onB.unmount();
-
-    // A page load later: the saved state says who this device pinned after the digits matched.
-    const reloaded = services(b.keys);
-    const open = async () => {
-      const view = await mount(reloaded, "/settings");
-      await openAccount();
-      const list = await screen.findByRole("list", { name: "Devices" });
-      await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
-      return { view, list };
-    };
-    const first = await open();
-    expect(within(first.list).queryAllByRole("button", { name: /^Approve/ })).toHaveLength(0);
-    expect(within(first.list).queryByText("Needs approving again")).not.toBeInTheDocument();
-    first.view.unmount();
-
-    // Without the saved state the other device would look untrusted.
-    await b.keys.clearSnapshot();
-    const second = await open();
-    await waitFor(() => expect(within(second.list).getAllByRole("button", { name: /^Approve/ })).toHaveLength(1));
-  });
-
-  it("the new device can type the digits instead of tapping", async () => {
-    const { dialog, sasA, onDevice } = await compared();
-    await userEvent.click(within(dialog).getByRole("button", { name: "They match" }));
-    await userEvent.click(onDevice.getByRole("button", { name: "Type the code instead" }));
-    await userEvent.type(onDevice.getByLabelText("6-digit code on the other device"), sasA!);
-    await userEvent.click(onDevice.getByRole("button", { name: "Continue" }));
-    expect(await onDevice.findByText("This device is trusted.")).toBeInTheDocument();
-  });
-
-  it("a mismatch closes the approval for both: typed digits that differ, then Start again needs a new approval", async () => {
-    const { dialog, sasA, onDevice } = await compared();
-    await userEvent.click(within(dialog).getByRole("button", { name: "They match" }));
-    await userEvent.click(onDevice.getByRole("button", { name: "Type the code instead" }));
-    const wrong = sasA!.replace(" ", "") === "000000" ? "111111" : "000000";
-    await userEvent.type(onDevice.getByLabelText("6-digit code on the other device"), wrong);
-    await userEvent.click(onDevice.getByRole("button", { name: "Continue" }));
-    expect(await onDevice.findByRole("alert")).toHaveTextContent("digits didn’t match");
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("was closed");
-    expect([...engine.accounts.values()][0]!.devices.filter((d) => d.state === "trusted")).toHaveLength(1);
-
-    // One attempt per approval: a new one is made, and its digits are new.
-    const created = createCalls();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Start again" }));
-    await userEvent.click(onDevice.getByRole("button", { name: "Start again" }));
-    await waitFor(() => expect(createCalls()).toBe(created + 1));
-    const again = within(screen.getByRole("dialog", { name: "New sign-in" }));
-    expect((await again.findByTestId("approval-code")).textContent).toMatch(/^\d{3} \d{3}$/);
-    expect((await onDevice.findByTestId("approval-code")).textContent).toBe(again.getByTestId("approval-code").textContent);
-  });
-
-  it("Cancel on the trusted device closes it for the new one, which can start again", async () => {
-    const { dialog, onDevice } = await compared();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("cancelled");
-    expect(await onDevice.findByRole("alert")).toHaveTextContent("was closed");
-    expect(confirmCalls()).toBe(0);
-    expect(engine.calls.some((c) => c.path.endsWith("/cancel"))).toBe(true);
-    expect(onDevice.getByRole("button", { name: "Start again" })).toBeInTheDocument();
-  });
-
-  it("Cancel on the new device closes it for the trusted one", async () => {
-    const { dialog, onDevice } = await compared();
-    await userEvent.click(onDevice.getByRole("button", { name: "Cancel" }));
-    expect(await onDevice.findByRole("alert")).toHaveTextContent("cancelled");
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("was closed");
-    expect(within(dialog).getByRole("button", { name: "Start again" })).toBeInTheDocument();
-  });
-
-  it("an approval left for ten minutes runs out: the trusted device is told when it confirms", async () => {
-    const { dialog, onDevice } = await compared();
-    nowMs += 11 * 60_000;
-    await userEvent.click(within(dialog).getByRole("button", { name: "They match" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("ran out of time");
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("If this keeps happening, check that this device’s clock is right.");
-    expect(within(dialog).getByRole("button", { name: "Start again" })).toBeInTheDocument();
-    expect(await onDevice.findByRole("alert")).toHaveTextContent("ran out of time");
-    expect(onDevice.getByRole("alert")).toHaveTextContent("check that this device’s clock is right");
-  });
-
-  it("in Add a device, a network failure says nothing was shared, with Start again as the main button", async () => {
-    const { a } = await twoDevices();
-    await mount(a, "/settings");
-    await openAccount();
-    const list = await screen.findByRole("list", { name: "Devices" });
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
-    engine.refuseNext("/v1/devices/approvals", 500, "internal");
-    await userEvent.click(within(list).getByRole("button", { name: `Approve ${deviceName()}` }));
-    const dialog = screen.getByRole("dialog", { name: "New sign-in" });
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Couldn’t finish approving. Check your connection. Nothing was shared.");
-    expect(within(dialog).getByRole("button", { name: "Start again" })).toHaveClass("btn");
-  });
-
-  it("the trusted device gives up waiting for a new device that never shows up", async () => {
-    const { a } = await twoDevices();
-    const short = services(createMemoryKeyStore(), false, { firstMs: 5, maxMs: 10, totalMs: 60 });
-    // Same keys as A, a short patience; no new device is mounted, so nothing joins.
-    const withKeys = createAuthServices({ fetch: engine.fetch, baseUrl: "http://engine.test", keys: a.keys, crypto: () => crypto, now: () => nowMs, wrapSecret: async () => wrapFor(a.keys).slice(), poll: { firstMs: 5, maxMs: 10, totalMs: 60 } });
-    void short;
-    await mount(withKeys, "/settings");
-    await openAccount();
-    await userEvent.click(await screen.findByRole("button", { name: `Approve ${deviceName()}` }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("ran out of time");
-  });
-
-  it("a refused approval is explained and Start again tries once more", async () => {
-    const { a } = await twoDevices();
-    await mount(a, "/settings");
-    await openAccount();
-    engine.refuseNext("/v1/devices/approvals", 429, "too_many_attempts");
-    await userEvent.click(await screen.findByRole("button", { name: `Approve ${deviceName()}` }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts"); // a coded refusal keeps the engine's words
-    await userEvent.click(screen.getByRole("button", { name: "Start again" }));
-    expect(await screen.findByText(/Waiting for .* to show its code/)).toBeInTheDocument();
-  });
-
-  it("Add a device explains the steps", async () => {
-    await mount(services(), "/settings");
-    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
-    await acceptInvite();
-    await userEvent.type(screen.getByLabelText("Email"), SAM.email);
-    await userEvent.type(screen.getByLabelText("Password"), SAM.password);
-    await userEvent.click(screen.getByRole("button", { name: "Continue with a password" }));
-    await verifyEmail(SAM.email);
-    await openAccount();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a device" }));
-    expect(within(screen.getByRole("dialog", { name: "Add a device" })).getByText(/sign in with your email and password/)).toBeInTheDocument();
-  });
-
-  it("removing a device asks first, and the list updates", async () => {
-    const { a } = await twoDevices();
-    await mount(a, "/settings");
-    await openAccount();
-    const list = await screen.findByRole("list", { name: "Devices" });
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
-    await userEvent.click(within(list).getByRole("button", { name: `Remove ${deviceName()}` }));
-    const dialog = screen.getByRole("dialog", { name: "Remove device" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    await userEvent.click(within(list).getByRole("button", { name: `Remove ${deviceName()}` }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove device" })).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Devices" })).getAllByRole("listitem")).toHaveLength(1));
-    // This device has no Remove: that is Sign out.
-    expect(screen.queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
-  });
-
-  it("the last trusted device is refused with a plain message", async () => {
-    const { a } = await twoDevices();
-    await mount(a, "/settings");
-    await openAccount();
-    await userEvent.click(await screen.findByRole("button", { name: `Remove ${deviceName()}` }));
-    engine.refuseNext("/v1/devices/0", 409, "last_trusted_device", "The last trusted device cannot be removed.");
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove device" })).getByRole("button", { name: "Remove" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("This is your last trusted device. Approve another device first, then remove this one.");
-    expect(screen.getByRole("dialog", { name: "Remove device" })).toBeInTheDocument();
   });
 });
 
@@ -1121,213 +906,6 @@ describe("keys the browser will not store", () => {
   });
 });
 
-describe("sign out everywhere (Planner Designs v73)", () => {
-  /** Signed up on one browser, with Settings · Account open. */
-  async function signedInAccount() {
-    const a = services();
-    const first = await mount(a);
-    await fillSignUp();
-    await todayShown();
-    first.unmount();
-    await mount(a, "/settings");
-    await openAccount();
-    return { a, account: [...engine.accounts.values()][0]! };
-  }
-
-  it("says what stays and what stops, defaults to Cancel, ends every session and lands on the signed-out state with a notice", async () => {
-    const { a } = await signedInAccount();
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
-    const dialog = screen.getByRole("dialog", { name: "Sign out everywhere" });
-    expect(within(dialog).getByText("Sign out everywhere?")).toBeInTheDocument();
-    expect(within(dialog).getByText("Tasks, lists and calendars on each device")).toBeInTheDocument();
-    expect(within(dialog).getByText("Every session of your account, this one too")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Sign out everywhere" }));
-    await waitFor(() => expect(engine.sessions.size).toBe(0));
-    expect(await screen.findByText("Signed out everywhere.")).toBeInTheDocument();
-    expect(a.tokens.getSession()).toBeNull();
-    // This device keeps its keys: it stays in the device list and signing in again is the same trusted device.
-    expect(await a.keys.loadKeys()).not.toBeNull();
-  });
-
-  it("Cancel ends nothing", async () => {
-    const { a } = await signedInAccount();
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out everywhere" })).getByRole("button", { name: "Cancel" }));
-    expect(engine.sessions.size).toBeGreaterThan(0);
-    expect(a.tokens.getSession()).not.toBeNull();
-  });
-
-  it("an old sign-in asks “Confirm it’s you” first (p-reauth-before-signout-everywhere), and nothing ends until the password is right", async () => {
-    const { a } = await signedInAccount();
-    engine.ageSessions();
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out everywhere" })).getByRole("button", { name: "Sign out everywhere" }));
-    const ask = await screen.findByRole("dialog", { name: "Confirm it’s you" });
-    expect(within(ask).getByText("To sign out every device")).toBeInTheDocument();
-    expect(a.tokens.getSession()).not.toBeNull();
-    await userEvent.type(within(ask).getByLabelText("Password"), SAM.password);
-    await userEvent.click(within(ask).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(a.tokens.getSession()).toBeNull());
-    expect(await screen.findByText("Signed out everywhere.")).toBeInTheDocument();
-  });
-
-  it("is refused while a deletion is scheduled: “Deletion is scheduled”, with a way to sign out of this device only", async () => {
-    const { a, account } = await signedInAccount();
-    account.deletion = { at: nowMs + 7 * 86_400_000, token: "cancel-token-x" };
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
-    // Either the page already knew (the blocked dialog comes at once) or the engine's refusal brings it.
-    const confirm = screen.queryByRole("dialog", { name: "Sign out everywhere" });
-    if (confirm) await userEvent.click(within(confirm).getByRole("button", { name: "Sign out everywhere" }));
-    const blocked = await screen.findByRole("dialog", { name: "Deletion is scheduled" });
-    expect(within(blocked).getByText("Orbyn can’t sign out every session right now.")).toBeInTheDocument();
-    expect(within(blocked).getByRole("button", { name: "Sign out of this device only" })).toBeInTheDocument();
-    expect(a.tokens.getSession()).not.toBeNull();
-    await userEvent.click(within(blocked).getByRole("button", { name: "OK" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-});
-
-describe("removing a device and approving one again", () => {
-  /** A is signed up; C is a device the server lists as trusted but A never approved (stranded), with a session of its own. */
-  async function withStranded() {
-    const keysA = createMemoryKeyStore();
-    const a = services(keysA);
-    const first = await mount(a);
-    await fillSignUp();
-    await todayShown();
-    first.unmount();
-    const account = [...engine.accounts.values()][0]!;
-    const keysC = createMemoryKeyStore();
-    const material = crypto.deviceKeys.create();
-    await keysC.saveKeys(material.export(wrapFor(keysC).slice()));
-    const old = {
-      id: "00000000-0000-4000-8000-0000000000c1", name: "Old phone", platform: "ios" as const, state: "trusted" as const, signing_key: material.signingKey(),
-      agreement_key: material.agreementKey(), created_at: new Date(NOW.getTime() - 86_400_000).toISOString(), approved_by: null, approval_signature: null, current: false,
-    };
-    account.devices.push(old);
-    engine.sessions.set("token-c", { accountId: account.id, deviceId: old.id });
-    const c = services(keysC);
-    await c.tokens.set({ token: "token-c", accountId: account.id, deviceId: old.id, deviceState: "trusted", expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString(), email: "sam@example.com", name: "" });
-    return { a, c, old, account };
-  }
-
-  it("removing sends the sequence and signature the engine asks for, one above what was counted", async () => {
-    const { a, account } = await withStranded();
-    const second = { ...account.devices[1]!, id: "00000000-0000-4000-8000-0000000000c2", name: "Tablet" };
-    account.devices.push(second);
-    await mount(a, "/settings");
-    await openAccount();
-    await userEvent.click(await screen.findByRole("button", { name: "Remove Old phone" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove device" })).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(engine.calls.filter((c) => c.method === "DELETE" && c.path.startsWith("/v1/devices/"))).toHaveLength(1));
-    const first = engine.calls.find((c) => c.method === "DELETE" && c.path.startsWith("/v1/devices/"))!.body as { sequence: number; signature: string };
-    expect(first.sequence).toBe(1);
-    expect(first.signature).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(account.removals).toHaveLength(1);
-    await userEvent.click(await screen.findByRole("button", { name: "Remove Tablet" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove device" })).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(account.removals).toHaveLength(2));
-    // The list now carries the first removal, which the device counts before it signs the next.
-    expect(account.removals![1]!.sequence).toBe(2);
-  });
-
-  it("an old sign-in asks “Confirm it’s you” first, and after the right password the same removal is sent again (Planner Designs v73 p-reauth-before-remove-device)", async () => {
-    const { a, account } = await withStranded();
-    await mount(a, "/settings");
-    await openAccount();
-    engine.ageSessions(); // the sign-in is older than ten minutes
-    await userEvent.click(await screen.findByRole("button", { name: "Remove Old phone" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove device" })).getByRole("button", { name: "Remove" }));
-    const ask = await screen.findByRole("dialog", { name: "Confirm it’s you" });
-    expect(within(ask).getByText("To remove Old phone")).toBeInTheDocument();
-    expect(account.devices.map((d) => d.name)).toContain("Old phone"); // nothing is removed yet
-    await userEvent.type(within(ask).getByLabelText("Password"), "wrong one");
-    await userEvent.click(within(ask).getByRole("button", { name: "Confirm" }));
-    expect(await within(ask).findByText("That isn’t your password. Check it and try again.")).toBeInTheDocument();
-    await userEvent.type(within(ask).getByLabelText("Password"), SAM.password);
-    await userEvent.click(within(ask).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(account.devices.map((d) => d.name)).not.toContain("Old phone"));
-    expect(screen.queryByRole("dialog", { name: "Confirm it’s you" })).toBeNull();
-    // Both removal requests carry the same signed sequence: the refusal did not use it up.
-    const removals = engine.calls.filter((c) => c.method === "DELETE" && c.path.startsWith("/v1/devices/")).map((c) => (c.body as { sequence: number }).sequence);
-    expect(removals).toEqual([1, 1]);
-  });
-
-  it("Cancel on “Confirm it’s you” removes nothing", async () => {
-    const { a, account } = await withStranded();
-    await mount(a, "/settings");
-    await openAccount();
-    engine.ageSessions();
-    await userEvent.click(await screen.findByRole("button", { name: "Remove Old phone" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove device" })).getByRole("button", { name: "Remove" }));
-    const ask = await screen.findByRole("dialog", { name: "Confirm it’s you" });
-    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(account.devices.map((d) => d.name)).toContain("Old phone");
-  });
-
-  it("a device this one doesn't verify is offered for approval again, whatever the server calls it", async () => {
-    const { a } = await withStranded();
-    await mount(a, "/settings");
-    await openAccount();
-    const list = await screen.findByRole("list", { name: "Devices" });
-    await waitFor(() => expect(within(list).getByText("Needs approving again")).toBeInTheDocument());
-    expect(within(list).getByRole("button", { name: "Approve Old phone again" })).toBeInTheDocument();
-    // This device itself is never offered.
-    expect(within(list).getAllByRole("button", { name: /^Approve/ })).toHaveLength(1);
-  });
-
-  const nonceCalls = () => engine.calls.filter((c) => c.method === "POST" && c.path.endsWith("/nonce")).length;
-
-  it("a trusted device is only told, and joins nothing until the person taps Approve this device again", async () => {
-    const { a, c, account } = await withStranded();
-    await mount(a, "/settings");
-    await openAccount();
-    const onC = await mount(c);
-    const device = within(onC.root);
-    await userEvent.click(await screen.findByRole("button", { name: "Approve Old phone again" }));
-    const dialog = screen.getByRole("dialog", { name: "New sign-in" });
-    // C sees a passive notice over its planner.
-    const notice = await screen.findByRole("status", { name: "Approval request" });
-    expect(notice).toHaveTextContent("Another device asked to approve this one again");
-    expect(await device.findByRole("heading", { name: "Nothing planned today" }, { timeout: 5000 })).toBeInTheDocument(); // slow under a loaded run
-    expect(device.queryByRole("heading", { name: "Approve this device again" })).not.toBeInTheDocument();
-    // Time passes: still nothing joined, no nonce sent, and the trusted device is still waiting for it.
-    await new Promise((r) => setTimeout(r, 150));
-    expect(nonceCalls()).toBe(0);
-    expect(within(dialog).queryByTestId("approval-code")).not.toBeInTheDocument();
-
-    await userEvent.click(within(notice).getByRole("button", { name: "Approve this device again" }));
-    const sasA = (await within(dialog).findByTestId("approval-code")).textContent;
-    expect(nonceCalls()).toBe(1);
-    expect(await device.findByRole("heading", { name: "Approve this device again" })).toBeInTheDocument();
-    expect((await device.findByTestId("approval-code")).textContent).toBe(sasA);
-    await userEvent.click(within(dialog).getByRole("button", { name: "They match" }));
-    await userEvent.click(device.getByRole("button", { name: "They match" }));
-    expect(await device.findByText("This device is trusted.")).toBeInTheDocument();
-    await userEvent.click(device.getByRole("button", { name: "Continue" }));
-    expect(await device.findByRole("heading", { name: "Nothing planned today" })).toBeInTheDocument();
-    // The server's record of how the device was approved is replaced by this approval.
-    expect(account.devices.find((d) => d.name === "Old phone")).toMatchObject({ state: "trusted", approval_signature: expect.any(String) });
-  });
-
-  it("dismissing the notice hides it for that approval and sends nothing", async () => {
-    const { a, c } = await withStranded();
-    await mount(a, "/settings");
-    await openAccount();
-    const onC = await mount(c);
-    await userEvent.click(await screen.findByRole("button", { name: "Approve Old phone again" }));
-    const notice = await screen.findByRole("status", { name: "Approval request" });
-    await userEvent.click(within(notice).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("status", { name: "Approval request" })).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 150)); // it keeps polling, and stays hidden
-    expect(screen.queryByRole("status", { name: "Approval request" })).not.toBeInTheDocument();
-    expect(nonceCalls()).toBe(0);
-    void onC;
-  });
-});
-
 describe("signing out", () => {
   async function signedIn(path = "/settings") {
     const auth = services();
@@ -1385,9 +963,9 @@ describe("signing out", () => {
   it("a 401 on a signed-in call clears the token and signs the person out", async () => {
     const auth = await signedIn();
     await openAccount();
-    await screen.findByRole("list", { name: "Devices" });
+    await screen.findByText("1 trusted device across Orbyn");
     engine.expireAllSessions();
-    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await auth.api.devices().catch(() => undefined);
     expect(await screen.findByRole("heading", { name: /Your tasks and calendar/ })).toBeInTheDocument();
     expect(auth.tokens.token()).toBeNull();
     expect(await auth.keys.loadSession()).toBeNull();
@@ -1414,7 +992,8 @@ describe("signing out", () => {
     await waitFor(async () => expect(await auth.keys.loadSnapshot()).not.toBeNull());
     const stranger = new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9, 9, 9]);
     await auth.keys.saveSnapshot(stranger);
-    await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+    await userEvent.click(screen.getByRole("button", { name: "Planning" }));
+    await openAccount();
     const notice = await screen.findByText(/saved trust state couldn’t be used/);
     expect(notice).toBeInTheDocument();
     expect(await auth.keys.loadQuarantine()).toEqual([stranger]);
@@ -1460,9 +1039,9 @@ describe("signing out", () => {
     await userEvent.type(screen.getByLabelText("Password"), SAM.password);
     await userEvent.click(screen.getByRole("button", { name: "Continue with a password" }));
     await verifyEmail(SAM.email);
-    await screen.findByRole("list", { name: "Devices" });
+    await screen.findByText("1 trusted device across Orbyn");
     engine.expireAllSessions();
-    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await auth.api.devices().catch(() => undefined);
     await waitFor(() => expect(auth.tokens.token()).toBeNull());
     expect(await screen.findByText("This device only")).toBeInTheDocument();
   });
@@ -1470,7 +1049,7 @@ describe("signing out", () => {
   it("every signed-in call carries the token as a Bearer header and nothing else carries it", async () => {
     await signedIn();
     await openAccount();
-    await screen.findByRole("list", { name: "Devices" });
+    await screen.findByText("1 trusted device across Orbyn");
     const signedInCalls = engine.calls.filter((c) => c.path === "/v1/devices");
     expect(signedInCalls.length).toBeGreaterThan(0);
     expect(signedInCalls.every((c) => /^Bearer token-/.test(c.authorization ?? ""))).toBe(true);
@@ -1632,73 +1211,6 @@ describe("email verification at sign-up", () => {
 });
 
 describe("two-factor", () => {
-  async function signedIn() {
-    const auth = services();
-    await mount(auth, "/settings");
-    await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
-    await openAccount();
-    return auth;
-  }
-
-  it("starting set-up with an old sign-in asks “Confirm it’s you” first, and then starts it", async () => {
-    await signedIn();
-    const row = await screen.findByText("Two-factor");
-    await waitFor(() => expect(within(row.parentElement!).getByText("Off")).toBeInTheDocument());
-    engine.ageSessions();
-    await userEvent.click(within(row.parentElement!).getByRole("button", { name: "Turn on…" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    const ask = await screen.findByRole("dialog", { name: "Confirm it’s you" });
-    expect(within(ask).getByText("To turn on two-factor")).toBeInTheDocument();
-    await userEvent.type(within(ask).getByLabelText("Password"), SAM.password);
-    await userEvent.click(within(ask).getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByRole("img", { name: "QR code for your authenticator app" })).toBeInTheDocument();
-  });
-
-  it("Settings turns it on with a QR code made here, the secret as text and a code, shows ten recovery codes once to copy or download, and turns it off with no code", async () => {
-    await signedIn();
-    const row = await screen.findByText("Two-factor");
-    await waitFor(() => expect(within(row.parentElement!).getByText("Off")).toBeInTheDocument());
-    await userEvent.click(within(row.parentElement!).getByRole("button", { name: "Turn on…" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("img", { name: "QR code for your authenticator app" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Secret key")).toHaveTextContent(/JBSW Y3DP EHPK 3PXP/);
-    expect(engine.calls.filter((c) => c.path === "/v1/accounts/totp")).toHaveLength(1); // the QR came from that one answer: nothing else was asked
-
-    await userEvent.type(screen.getByLabelText("Code from the app"), "000000");
-    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That code didn’t work.");
-    await userEvent.clear(screen.getByLabelText("Code from the app"));
-    await userEvent.type(screen.getByLabelText("Code from the app"), MOCK_TOTP_CODE);
-    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
-
-    const list = await screen.findByRole("list", { name: "Recovery codes" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void written.push(t) } });
-    await userEvent.click(screen.getByRole("button", { name: "Copy" }));
-    expect(written[0]).toContain("RECOV-00001");
-    // One line says what happened, what to do next and why; the clipboard is not touched again.
-    expect(await screen.findByText("Copied. Paste them somewhere safe, then copy something else so they don’t stay on your clipboard.")).toBeInTheDocument();
-    expect(written).toHaveLength(1);
-    URL.createObjectURL = vi.fn(() => "blob:codes");
-    URL.revokeObjectURL = vi.fn();
-    const saved: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      saved.push(this.download);
-    });
-    await userEvent.click(screen.getByRole("button", { name: "Download .txt" }));
-    expect(saved).toEqual(["orbyn-recovery-codes.txt"]);
-    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled(); // not until the person says they saved them
-    await userEvent.click(screen.getByRole("checkbox", { name: "I’ve saved these codes" }));
-    await userEvent.click(screen.getByRole("button", { name: "Done" }));
-
-    await waitFor(() => expect(within(row.parentElement!).getByText("On")).toBeInTheDocument());
-    await userEvent.click(within(row.parentElement!).getByRole("button", { name: "Turn off…" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Turn off two-factor" })).getByRole("button", { name: "Turn off" }));
-    await waitFor(() => expect(within(row.parentElement!).getByText("Off")).toBeInTheDocument());
-  });
-
   it("signing in on a new browser asks for a code, says when it didn’t work, and takes a recovery code instead", async () => {
     // The account has two-factor on, set up from its first browser.
     const first = services();
@@ -1743,7 +1255,7 @@ describe("the protection level", () => {
     expect(card).not.toHaveTextContent("Web access under Advanced"); // that line belongs to the Advanced frame, not this one
     expect(screen.getByText("Export your data")).toBeInTheDocument();
     expect(screen.getByText("Planner as open files")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete account…" })).toHaveClass("red");
+    expect(screen.getByRole("link", { name: "Delete account ↗" })).toHaveStyle({ color: "var(--red)" });
     expect(card).toHaveTextContent("Verified");
     // The two levels are a radio group: Standard checked and the one tab stop, Advanced Planned and disabled.
     expect(card).toHaveAttribute("role", "radiogroup");
@@ -1867,89 +1379,31 @@ describe("deleting the account", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return { auth, keys };
   }
-  const openDialog = async () => {
-    await userEvent.click(await screen.findByRole("button", { name: "Delete account…" }));
-    return screen.getByRole("dialog", { name: "Delete your Orbyn account" });
-  };
 
-  it("the row sits under Export; the dialog has Cancel focused, names the date and what Planner holds, and Delete works with no code when two-factor is off", async () => {
+  it("Settings · Privacy keeps Export in-app and hands off Delete account to account.orbyn.dev/delete-account (#settings-privacy)", async () => {
+    await signedIn();
+    expect(screen.getByRole("button", { name: "Export…" })).toBeInTheDocument();
+    expect(screen.getByText("Deletes your Orbyn account across every app")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Delete account ↗" });
+    expect(link).toHaveAttribute("href", "https://account.orbyn.dev/delete-account");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveStyle({ color: "var(--red)" });
+  });
+
+  it("while a deletion is scheduled, the banner and Privacy row show it and Cancel deletion restores the handoff link", async () => {
     const { auth } = await signedIn();
-    expect(screen.getByText("Deletes your Orbyn account and its data in every Orbyn app, after 7 days.")).toBeInTheDocument();
-    const dialog = await openDialog();
-    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus());
-    expect(dialog).toHaveTextContent("7 days from now. Until then everything keeps working, and you can cancel from Settings or from the email we send.");
-    expect(dialog).toHaveTextContent(/Orbyn Planner0 tasks, \d+ lists?, 0 projects, \d+ calendars?/);
-    expect(dialog).toHaveTextContent("And anything you’ve saved in other Orbyn apps.");
-    expect(dialog).not.toHaveTextContent("Plus plan");
-    expect(dialog).toHaveTextContent("it is gone from Orbyn’s servers and from every device the next time it opens. Orbyn keeps a record that the account was deleted and the day, with no email and no content. This can’t be undone.");
-    expect(within(dialog).queryByLabelText(/Type your email|Your password/)).toBeNull(); // no typed email, no password
-    expect(within(dialog).queryByLabelText("Two-factor code")).toBeNull(); // two-factor is off
-    const confirm = await within(dialog).findByRole("button", { name: "Delete account" });
-    await waitFor(() => expect(confirm).toBeEnabled());
-    await userEvent.click(confirm);
-    // Nothing is deleted: the scheduled card, then the banner and the row say when, and cancel it.
-    const done = await screen.findByRole("dialog", { name: "Deletion scheduled" });
-    expect(done).toHaveTextContent("Everything keeps working until then.");
-    expect(done).toHaveTextContent("We emailed sam@example.com a link to cancel. It works without signing in.");
-    expect(done).toHaveTextContent("Until then you can’t add or remove devices, change protection, change two-factor or sign out everywhere.");
-    expect(engine.accounts.get("sam@example.com")!.deletion).toBeDefined();
-    expect(auth.tokens.getSession()).not.toBeNull();
-    await userEvent.click(within(done).getByRole("button", { name: "Done" }));
-
+    await scheduleDeletion(auth, auth.tokens.getSession()!);
     const banner = await screen.findByRole("status", { name: "Account deletion" });
     expect(banner).toHaveTextContent("Deletion scheduled");
     expect(banner).toHaveTextContent("Your Orbyn account and everything in it will be deleted on");
     expect(screen.getByText(/Deletion scheduled for/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete account…" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Delete account ↗" })).toBeNull();
     await userEvent.click(within(banner).getByRole("button", { name: "Cancel deletion" }));
     await waitFor(() => expect(screen.queryByRole("status", { name: "Account deletion" })).toBeNull());
     expect(engine.accounts.get("sam@example.com")!.deletion).toBeUndefined();
-    expect(await screen.findByText("Deletion cancelled. Your account stays as it is.")).toBeInTheDocument(); // the toast
-    expect(await screen.findByRole("button", { name: "Delete account…" })).toBeInTheDocument();
-  });
-
-  it("with two-factor on the second factor is the confirmation: Delete waits for a full code, a wrong one shows under the field, a recovery code swaps in", async () => {
-    const { auth } = await signedIn();
-    const session = auth.tokens.getSession()!;
-    await enrolTotp(auth, session);
-    const { recovery_codes } = await confirmTotp(auth, session, MOCK_TOTP_CODE);
-    const dialog = await openDialog();
-    const field = await within(dialog).findByLabelText("Two-factor code");
-    expect(dialog).toHaveTextContent("From your authenticator app.");
-    const confirm = within(dialog).getByRole("button", { name: "Delete account" });
-    expect(confirm).toBeDisabled();
-    await userEvent.type(field, "00000");
-    expect(confirm).toBeDisabled(); // not a full code yet
-    await userEvent.type(field, "0");
-    expect(confirm).toBeEnabled();
-    await userEvent.click(confirm);
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("That code isn’t right. Use the current code from your authenticator app.");
-    expect(engine.accounts.get("sam@example.com")!.deletion).toBeUndefined(); // the dialog stays open and nothing was scheduled
-
-    await userEvent.click(within(dialog).getByRole("button", { name: "Use a recovery code" }));
-    expect(dialog).toHaveTextContent("Each recovery code works once.");
-    await userEvent.type(within(dialog).getByLabelText("Recovery code"), recovery_codes[0]!);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete account" }));
-    expect(await screen.findByRole("dialog", { name: "Deletion scheduled" })).toBeInTheDocument();
-    expect(engine.accounts.get("sam@example.com")!.deletion).toBeDefined();
-  });
-
-  it("a sign-in older than ten minutes says so, and Sign in again goes to sign-in and comes back to the dialog", async () => {
-    await signedIn();
-    engine.refuseNext("/v1/accounts/delete", 401, "reauthentication_required", "Sign in again to do this.", 1); // the sign-in is older than ten minutes
-    const dialog = await openDialog();
-    const confirm = await within(dialog).findByRole("button", { name: "Delete account" });
-    await waitFor(() => expect(confirm).toBeEnabled());
-    await userEvent.click(confirm);
-    expect(await screen.findByText("For your safety, deleting an account needs a sign-in from the last 10 minutes. Sign in again and you’ll come straight back here.")).toBeInTheDocument();
-    const stale = screen.getByRole("dialog", { name: "Delete your Orbyn account" });
-    await waitFor(() => expect(within(stale).getByRole("button", { name: "Cancel" })).toHaveFocus());
-    expect(engine.accounts.get("sam@example.com")!.deletion).toBeUndefined();
-    await userEvent.click(within(stale).getByRole("button", { name: "Sign in again" }));
-    expect(await screen.findByLabelText("Email")).toHaveValue(SAM.email.toLowerCase()); // only the password is left to type
-    await userEvent.type(screen.getByLabelText("Password"), SAM.password);
-    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("dialog", { name: "Delete your Orbyn account" })).toBeInTheDocument(); // back, with the dialog open
+    expect(await screen.findByText("Deletion cancelled. Your account stays as it is.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Delete account ↗" })).toBeInTheDocument();
   });
 });
 
@@ -1963,37 +1417,22 @@ describe("while a deletion is scheduled", () => {
     return { auth, view };
   }
 
-  it("devices, protection and two-factor are paused with a hint, and the banner stays above", async () => {
+  it("the banner stays above and local Sign out still works on Settings · Account", async () => {
     await scheduledSignedIn();
     expect(await screen.findByRole("status", { name: "Account deletion" })).toBeInTheDocument();
     await openAccount();
-    expect(await screen.findByText("Adding devices is paused")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add a device" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Add a device" })).toHaveAttribute("title", "Cancel deletion to change this");
-    expect(screen.getByRole("button", { name: "Turn on…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled(); // signing out on this device still works
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
   });
 
-  it("Remove, Approve, Turn off and Choose are each disabled, with the hint, while a deletion is scheduled", async () => {
+  it("protection Choose is disabled with the hint while a deletion is scheduled", async () => {
     engine.refuseNext("/v1/keychain/protection", 500, "internal", "Refused.", 1); // no setting was signed: Choose is on the card
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
     await screen.findByRole("navigation", { name: "Primary" });
-    const session = auth.tokens.getSession()!;
-    await signIn(services(), SAM); // another device, waiting for approval (before two-factor is on)
-    await enrolTotp(auth, session);
-    await confirmTotp(auth, session, MOCK_TOTP_CODE);
-    await scheduleDeletion(auth, session, { code: MOCK_TOTP_CODE });
+    await scheduleDeletion(auth, auth.tokens.getSession()!);
     await screen.findByRole("status", { name: "Account deletion" });
 
-    await openAccount();
-    const list = await screen.findByRole("list", { name: "Devices" });
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
-    for (const button of [within(list).getByRole("button", { name: /^Approve / }), within(list).getByRole("button", { name: /^Remove / }), screen.getByRole("button", { name: "Turn off…" })]) {
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute("title", "Cancel deletion to change this");
-    }
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     const choose = await within(await screen.findByLabelText("Protection")).findByRole("button", { name: "Choose" });
     expect(choose).toBeDisabled();

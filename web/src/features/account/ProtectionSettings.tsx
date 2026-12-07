@@ -10,6 +10,7 @@ import { BusyButton } from "../../ui/primitives/BusyButton";
 import { Icon } from "../../ui/primitives/Icon";
 import { Modal } from "../../ui/primitives/Modal";
 import { MONTHS, formatTime } from "../../core/planner/dates";
+import { accountPageUrl } from "../../lib/site";
 import { motionMs } from "../../styles/tokens";
 import { describeError } from "./messages";
 
@@ -243,7 +244,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
 
   return (
     <>
-      <div className="bh"><b>Data protection</b><span></span></div>
+      <div className="bh"><b>Data protection</b><span>Read-only summary</span></div>
       {changed && report?.head && (
         <div className="banner" role="status" style={{ marginBottom: "var(--sp-8)" }}>
           <Icon name="info" small />
@@ -336,6 +337,17 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
           <small className="planned-text">Advanced is <Planned />. When it ships: switching from Standard deletes Orbyn’s copy of your keys at once; server backups made before the switch may keep a copy until the keys are rotated, which is Planned. An account that starts on Advanced never had one.</small>
         </div>
       </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <a
+          className="ghost"
+          href={accountPageUrl("/protection")}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: "var(--t1)", textDecoration: "none" }}
+        >
+          Manage protection in Orbyn Account ↗
+        </a>
       </div>
       {details && report && kind && <DetailsDialog report={report} kind={kind} confirmed={confirmed} onClose={() => setDetails(false)} onReviewDevices={onReviewDevices} />}
       {askToConfirm && report && (

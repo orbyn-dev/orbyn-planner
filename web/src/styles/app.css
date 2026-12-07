@@ -707,7 +707,8 @@ button.pillx { border: 0; }
 .code-card { align-items: center; padding: var(--sp-12); font-size: var(--fs-24); letter-spacing: .2em; color: var(--t1); }
 .fingerprint { font-size: var(--fs-13); letter-spacing: .06em; color: var(--t1); }
 .notif-row .dot.none { background: transparent; }
-.notif-row { grid-template-columns: var(--sp-16) minmax(0, 1fr) auto var(--sp-8); }
+.notif-row { grid-template-columns: var(--sp-16) minmax(0, 1fr) auto; }
+.notif-row.notif-account { background: var(--sel); border-radius: var(--r-8); padding: 0 var(--sp-8); }
 .pv-said, .pv-timeout { display: flex; align-items: center; gap: var(--sp-6); }
 .pv-ok { color: var(--green); display: inline-flex; }
 .pv-timeout { color: var(--red); font-size: var(--fs-12-5); }

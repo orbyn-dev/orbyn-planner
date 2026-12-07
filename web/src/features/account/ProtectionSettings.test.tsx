@@ -27,7 +27,10 @@ beforeEach(() => {
   read.mockReset();
   confirm.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 const card = () => screen.findByLabelText("Protection");
 /**
@@ -311,5 +314,29 @@ describe("a signer the account doesn't list", () => {
     expect(details).toHaveTextContent("The device has no name because this account doesn’t list it. If you don’t recognise it, review your devices.");
     await userEvent.click(within(details).getByRole("button", { name: "Review devices" })); // the primary
     expect(review).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Orbyn Account protection handoff (#settings-privacy)", () => {
+  it("shows Read-only summary and links Manage protection in Orbyn Account ↗ to account.orbyn.dev/protection", async () => {
+    read.mockResolvedValue(report({}));
+    render(<ProtectionSettings />);
+    await verifiedText();
+    expect(screen.getByText("Read-only summary")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Manage protection in Orbyn Account ↗" });
+    expect(link).toHaveAttribute("href", "https://account.orbyn.dev/protection");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("uses VITE_ACCOUNT_URL when overridden", async () => {
+    vi.stubEnv("VITE_ACCOUNT_URL", "https://account-staging.orbyn.dev/");
+    read.mockResolvedValue(report({}));
+    render(<ProtectionSettings />);
+    await verifiedText();
+    const link = screen.getByRole("link", { name: "Manage protection in Orbyn Account ↗" });
+    expect(link).toHaveAttribute("href", "https://account-staging.orbyn.dev/protection");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 });

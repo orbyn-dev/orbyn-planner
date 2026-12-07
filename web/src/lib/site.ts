@@ -24,6 +24,15 @@ export type AccountPage =
 /** Builds a canonical URL on the configured Orbyn account portal. */
 export const accountPageUrl = (page: AccountPage): string => `${accountUrl()}${page}`;
 
+/** Display host for the configured Orbyn account portal (e.g. "account.orbyn.dev"). */
+export function accountHost(): string {
+  try {
+    return new URL(accountUrl()).host;
+  } catch {
+    return new URL(DEFAULT_ACCOUNT_URL).host;
+  }
+}
+
 /** The page that says what can be downloaded (today it reads "Nothing to download yet"). */
 export const downloadUrl = (): string => `${siteUrl()}/download`;
 

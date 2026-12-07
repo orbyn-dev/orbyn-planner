@@ -2,14 +2,12 @@ import { setSettingsTarget } from "../../state/settingsTarget";
 import { useRouter } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
 import { PageHeader } from "../../ui/primitives/EmptyState";
-import { Icon } from "../../ui/primitives/Icon";
-import { formatTime } from "../../core/planner/dates";
-import { levelName } from "../account";
+import { accountPageUrl } from "../../lib/site";
 import { protectionId, useNotifications } from "../../state/notifications";
 
 /**
- * Notifications: one list. Unread is a small dot; a reminder that is due is the only amber. So far two kinds: reminders that came due,
- * and a protection change another device made.
+ * Notifications: one list. Unread is a small dot; a reminder that is due is the only amber. So far two kinds:
+ * account-protection notices (linking directly to account.orbyn.dev/protection) and reminders that came due.
  */
 export function NotificationsPage() {
   const { reminders, protection, unread, isRead, markRead, markAllRead } = useNotifications();
@@ -41,15 +39,45 @@ export function NotificationsPage() {
       </>
     );
   }
+  const protId = protection ? protectionId(protection.seq) : null;
+  const protRead = protId ? isRead(protId) : true;
   return (
     <>
       <PageHeader title="Notifications" sub={unread > 0 ? `${unread} unread` : "All caught up"}>
         <button type="button" className="ghost" disabled={unread === 0} onClick={markAllRead}>Mark all as read</button>
       </PageHeader>
       <div className="pad">
+        {protection && protId && (
+          <>
+            <div className="bh" style={{ paddingTop: 0 }}><b>Account</b><span>1</span></div>
+            <ul className="notif-list">
+              <li className={protRead ? "row notif-row" : "row notif-row notif-account"}>
+                <span
+                  className={protRead ? "dot none" : "dot"}
+                  style={protRead ? undefined : { background: "var(--t1)" }}
+                  aria-label={protRead ? undefined : "Unread"}
+                />
+                <span className="what">
+                  <b style={{ fontWeight: "var(--fw-medium)" }}>Data protection changed</b>{" "}
+                  <span className="t3">— Your account protection was updated.</span>
+                </span>
+                <a
+                  className="ghost"
+                  href={accountPageUrl("/protection")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "var(--t1)", textDecoration: "none" }}
+                  onClick={() => markRead(protId)}
+                >
+                  Review in Orbyn Account ↗
+                </a>
+              </li>
+            </ul>
+          </>
+        )}
         {reminders.length > 0 && (
           <>
-            <div className="bh" style={{ paddingTop: 0 }}><b>Reminders</b><span>{reminders.length}</span></div>
+            <div className="bh" style={protection ? undefined : { paddingTop: 0 }}><b>Reminders</b><span>{reminders.length}</span></div>
             <ul className="notif-list">
               {reminders.map((r) => (
                 <li className="row notif-row" key={r.id}>
@@ -67,32 +95,6 @@ export function NotificationsPage() {
                   </button>
                 </li>
               ))}
-            </ul>
-          </>
-        )}
-        {protection && (
-          <>
-            <div className="bh" style={reminders.length === 0 ? { paddingTop: 0 } : undefined}><b>Earlier</b><span></span></div>
-            <ul className="notif-list">
-              <li className="row notif-row">
-                <Icon name="shield" small />
-                <button
-                  type="button"
-                  className="what link-btn"
-                  onClick={() => {
-                    markRead(protectionId(protection.seq));
-                    // Until account.orbyn.dev exists, the protection card in Settings is where the change opens.
-                    setSettingsTarget("Privacy");
-                    navigate("/settings");
-                  }}
-                >
-                  Protection was changed to {levelName(protection.level)} on another device
-                  <br />
-                  <span className="t3">Opens Data protection in your account</span>
-                </button>
-                <span className="meta">{formatTime(new Date(protection.at * 1000))}</span>
-                {!isRead(protectionId(protection.seq)) && <span className="unread-dot" aria-label="Unread" />}
-              </li>
             </ul>
           </>
         )}
