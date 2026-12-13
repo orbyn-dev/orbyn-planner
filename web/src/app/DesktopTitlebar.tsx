@@ -92,7 +92,7 @@ export function DesktopTitlebar() {
         <div className="desktop-breadcrumb" aria-label="Location"><span>Workspace</span>{navigation && <><span className="desktop-slash" aria-hidden="true">/</span><strong>{navigation.destination}</strong></>}</div>
       </div>
       <div className="desktop-app-name" aria-hidden="true">
-        <svg viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#f6f4ef" /><circle cx="512" cy="512" r="250" fill="none" stroke="#1a1a1a" strokeWidth="56" /><circle cx="512" cy="262" r="64" fill="#1a1a1a" /></svg>
+        <svg viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="184" fill="#f4f3ee" /><g transform="translate(100 100) scale(1.609375)"><circle cx="256" cy="256" r="124.5" fill="none" stroke="#1a1a1a" strokeWidth="29" /><g fill="#1a1a1a"><rect x="211" y="193" width="20" height="129" rx="10" /><rect x="246" y="200" width="71" height="31" rx="12" /><rect x="246" y="250" width="54" height="31" rx="12" /><rect x="246" y="300" width="71" height="22" rx="11" /></g><circle cx="344.03" cy="167.97" r="31" fill="#3b82f6" /></g></svg>
         <span>Orbyn Planner</span>
       </div>
       <button ref={menuButton} type="button" className="desktop-chrome desktop-menu" aria-label="App menu" aria-haspopup="menu" aria-expanded={menuOpen} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { void showMenu(); }}>
