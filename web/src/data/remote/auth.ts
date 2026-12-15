@@ -50,6 +50,13 @@ import { engineUrl } from "../../lib/engine";
 /** How long the status check after a 401 may take before it counts as unreachable. */
 export const STATUS_TIMEOUT_MS = 10_000;
 
+export interface ApprovalEmailVerified {
+  email: string;
+  trusted_devices: number;
+  state?: "pending" | "trusted";
+  device_state?: "pending" | "trusted";
+}
+
 export interface AuthApiOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
@@ -76,12 +83,21 @@ export function createAuthApi(options: AuthApiOptions) {
     if (body !== undefined) headers["content-type"] = "application/json";
     const token = options.token();
     if (authed && token) headers.authorization = `Bearer ${token}`;
+    const isApprovalEmail = path.startsWith("/v1/devices/approval-email");
     let response: Response;
     try {
       response = await doFetch()(`${base()}${path}`, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body, (_k, v) => (typeof v === "bigint" ? Number(v) : v)),
+        ...(isApprovalEmail
+          ? ({
+              credentials: "omit",
+              redirect: "error",
+              cache: "no-store",
+              referrerPolicy: "strict-origin",
+            } as const)
+          : {}),
         signal,
       });
     } catch {
@@ -99,6 +115,7 @@ export function createAuthApi(options: AuthApiOptions) {
     // A 401 on a signed-in call ends the session, except the answers about the request (see `keepSession`): a wrong code, a missing device
     // signature, and a sign-in that is too old for the request.
     const aboutTheRequest = keepSession && (code === "second_factor_failed" || code === "device_proof_required" || code === "reauthentication_required");
+    if (isApprovalEmail && (signal?.aborted || token !== options.token())) throw new ApiFailure("network", 0, plainMessage("network"));
     if (authed && response.status === 401 && !aboutTheRequest) options.onUnauthorized();
     if (authed && code === "deletion_scheduled") options.onDeletionScheduled?.();
     const retry = Number(response.headers.get("retry-after"));
@@ -164,6 +181,12 @@ export function createAuthApi(options: AuthApiOptions) {
     signOut: () => call<void>("DELETE", "/v1/sessions/current", undefined, true),
     /** Ends every session, this one too; a trusted device only, from a sign-in of the last ten minutes (401 `reauthentication_required` otherwise: about the request, so the session stays), and refused 409 `deletion_scheduled` while a deletion waits. */
     signOutEverywhere: () => call<void>("DELETE", "/v1/sessions", undefined, true, true),
+    /** Sends a device approval email: an 8-digit code (`code`) or a Devices link (`link`). */
+    sendApprovalEmail: (method: "code" | "link", signal?: AbortSignal) =>
+      call<void>("POST", "/v1/devices/approval-email", { method }, true, false, signal),
+    /** Verifies the 8-digit code from a device approval email. */
+    verifyApprovalEmail: (code: string, signal?: AbortSignal) =>
+      call<ApprovalEmailVerified>("POST", "/v1/devices/approval-email/verify", { code }, true, false, signal),
     devices: () => call<DeviceList>("GET", "/v1/devices", undefined, true),
     currentDevice: () => call<CurrentDevice>("GET", "/v1/devices/current", undefined, true),
     createApproval: (body: CreateApproval) => call<ApprovalCreated>("POST", "/v1/devices/approvals", body, true),
