@@ -19,14 +19,31 @@ export function PendingScreen({
 } = {}) {
   const auth = useAuth()!;
   const { services } = auth;
+  return <PendingAttempt key={services.tokens.getGeneration()} repair={repair} onDone={onDone} onRefresh={onRefresh} />;
+}
+
+function PendingAttempt({ repair, onDone, onRefresh }: { repair: boolean; onDone?: () => void; onRefresh?: () => Promise<boolean | void> }) {
+  const auth = useAuth()!;
+  const { services } = auth;
   const controller = useMemo(() => new DeviceController(services, auth.session!, repair), [services, auth.session, repair]);
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
 
   useEffect(() => {
-    void controller.run();
-    return () => controller.dispose();
+    // Strict Mode replays setup and cleanup before this turn ends. Only the
+    // surviving effect starts polling, and a real unmount stops it immediately.
+    let cancelled = false;
+    let started = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      started = true;
+      void controller.run();
+    });
+    return () => {
+      cancelled = true;
+      if (started) controller.dispose();
+    };
   }, [controller]);
 
   const digits = typed.replace(/\D/g, "");
@@ -38,12 +55,12 @@ export function PendingScreen({
   return (
     <main className="public-page" id="content" tabIndex={-1}>
       <div className="authcard" aria-label="Approve this device">
-        <h1 className="auth-title">{repair ? "Approve this device again" : "Approve this device"}</h1>
+        <h1 className="auth-title">{repair ? "Connect encrypted data" : "Approve this device"}</h1>
         {(state.phase === "waiting" || state.phase === "joining" || state.phase === "joined") && (
           <>
             <p className="t3">
               {repair
-                ? `${auth.session?.email} is already open on another device. Open Orbyn Planner there, go to Settings, Account and choose Approve for this device.`
+                ? `${auth.session?.email} is already open on another device. Open Orbyn Account there and choose Connect encrypted data under Devices.`
                 : `Approve this device by emailing an 8-digit code to ${auth.session?.email}, or approve it from another signed-in device in Settings, Account.`}
             </p>
             <p className="t3" role="status">{state.phase === "waiting" ? "Waiting for a trusted device to approve this one." : "Connecting to the trusted device…"}</p>
@@ -87,7 +104,7 @@ export function PendingScreen({
             )}
           </>
         )}
-        {repair && state.phase === "compare" && <p className="t3 small">A trusted device asked to approve this one again, because it no longer trusts it.</p>}
+        {repair && state.phase === "compare" && <p className="t3 small">Compare both devices before sharing encrypted data.</p>}
         <button type="button" className="link-btn quiet-link" onClick={() => void auth.signOut()}>Sign out</button>
       </div>
     </main>

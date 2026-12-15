@@ -90,7 +90,7 @@ export function createAuthApi(options: AuthApiOptions) {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body, (_k, v) => (typeof v === "bigint" ? Number(v) : v)),
-        ...(isApprovalEmail
+        ...(isApprovalEmail || path === "/v1/devices/current"
           ? ({
               credentials: "omit",
               redirect: "error",
@@ -116,6 +116,7 @@ export function createAuthApi(options: AuthApiOptions) {
     // signature, and a sign-in that is too old for the request.
     const aboutTheRequest = keepSession && (code === "second_factor_failed" || code === "device_proof_required" || code === "reauthentication_required");
     if (isApprovalEmail && (signal?.aborted || token !== options.token())) throw new ApiFailure("network", 0, plainMessage("network"));
+    if (authed && token !== options.token()) throw new ApiFailure("network", 0, plainMessage("network"));
     if (authed && response.status === 401 && !aboutTheRequest) options.onUnauthorized();
     if (authed && code === "deletion_scheduled") options.onDeletionScheduled?.();
     const retry = Number(response.headers.get("retry-after"));
