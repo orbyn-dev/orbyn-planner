@@ -43,10 +43,11 @@ export async function pairedBrowsers(email: string, password = "correct horse ba
   const b = await browser();
   const first = await signUpVerified(a.services, { name: "Sam", email, password });
   const second = await signIn(b.services, { email, password });
-  const pending = (await a.services.api.devices()).devices.find((x) => x.id === second.deviceId)!;
-  const approver = new ApproverController(a.services, first, pending);
-  const device = new DeviceController(b.services, second);
+  const peer = (await a.services.api.devices()).devices.find((x) => x.id === second.deviceId)!;
+  const approver = new ApproverController(a.services, first, peer);
+  const device = new DeviceController(b.services, second, true);
   void approver.start();
+  await until("the enrolled peer’s pairing request", () => approver.getState().phase === "waiting");
   void device.run();
   await until("both to show the digits", () => approver.getState().phase === "compare" && device.getState().phase === "compare");
   const onA = approver.getState();
