@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -212,4 +213,43 @@ describe("PendingScreen email approval", () => {
     expect(await screen.findByText(/Still waiting for approval/)).toBeVisible();
     expect(d.services.tokens.getSession()?.deviceState).toBe("pending");
   });
+});
+
+it("reconciles a lost email response after Strict Mode replay", async () => {
+  const { d } = await createRig();
+  vi.spyOn(d.services.api, "sendApprovalEmail").mockResolvedValue();
+  const verify = vi.spyOn(d.services.api, "verifyApprovalEmail").mockImplementation(async () => {
+    d.device.state = "trusted";
+    throw new Error("lost");
+  });
+  render(<StrictMode><UiProvider><AuthProvider services={d.services}>
+    <AuthGate><div>Planner opened</div></AuthGate>
+  </AuthProvider></UiProvider></StrictMode>);
+  await userEvent.click(await screen.findByRole("button", { name: "Email an 8-digit code" }));
+  await userEvent.type(screen.getByLabelText("8-digit email code"), "01234567");
+  await userEvent.click(screen.getByRole("button", { name: "Approve this device" }));
+  expect(await screen.findByText("Planner opened")).toBeVisible();
+  expect(verify).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["denied", new ApiFailure("forbidden", 403, "denied")],
+  ["invalid JSON", new SyntaxError("invalid response")],
+])("blocks a saved grant on %s during startup", async (_, error) => {
+  const { a } = await createRig();
+  vi.spyOn(a.services.api, "currentDevice").mockRejectedValueOnce(error);
+  render(<UiProvider><AuthProvider services={a.services}>
+    <AuthGate><div>Planner opened</div></AuthGate>
+  </AuthProvider></UiProvider>);
+  expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+  expect(screen.queryByText("Planner opened")).toBeNull();
+});
+
+it("retains local Planner access during a transport outage", async () => {
+  const { a } = await createRig();
+  vi.spyOn(a.services.api, "currentDevice").mockRejectedValue(new ApiFailure("network", 0, "offline"));
+  render(<UiProvider><AuthProvider services={a.services}>
+    <AuthGate><div>Planner opened</div></AuthGate>
+  </AuthProvider></UiProvider>);
+  expect(await screen.findByText("Planner opened")).toBeVisible();
 });

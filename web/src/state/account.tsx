@@ -1,3 +1,4 @@
+import { ApiFailure } from "../core/account/errors";
 import { askWhetherDeleted } from "../data/account/deletedAccount";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { StoredSession } from "../data/account/keyStore";
@@ -100,6 +101,26 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
       .then(() => live ? services.tokens.load(services.now()) : undefined)
       .then(async () => {
         if (!live) return;
+        // Reconcile a saved grant before mounting protected screens. Offline access
+        // retains the last local state, while an authenticated 401 clears the session.
+        const saved = services.tokens.getSession();
+        if (saved) {
+          const offline = Symbol();
+          const current = await services.api.currentDevice().catch((error: unknown) => {
+            if (!live || services.tokens.getSession() !== saved) return offline;
+            if (error instanceof ApiFailure && error.code === "network" && error.status === 0) return offline;
+            throw new Error("Couldn’t confirm this device. Check your connection and try again.");
+          });
+          if (!live) return;
+          if (saved === services.tokens.getSession() && typeof current !== "symbol") {
+            const device = current?.device;
+            if (device?.current !== true || device.id !== saved.deviceId || (device.state !== "pending" && device.state !== "trusted")) {
+              throw new Error("Couldn’t confirm this device. Check your connection and try again.");
+            }
+            if (saved.deviceState !== device.state) await services.tokens.update({ deviceState: device.state });
+          }
+        }
+        if (!live) return;
         if (services.tokens.getSession()) {
           stopSession = services.tokens.subscribe(() => {
             if (!services.tokens.getSession()) void finish();
@@ -171,8 +192,8 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
     if (!currentSession) return false;
     const current = await services.api.currentDevice();
     const latest = services.tokens.getSession();
-    if (!latest || latest.token !== currentSession.token || latest.deviceId !== currentSession.deviceId) return false;
-    if (latest.deviceState === "trusted") return true;
+    if (latest !== currentSession || !current.device?.current || current.device.id !== latest.deviceId) return false;
+
     if (current.device.state === "trusted") {
       await services.tokens.update({ deviceState: "trusted" });
       return true;

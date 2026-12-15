@@ -57,7 +57,7 @@ export function AddDeviceSteps() {
   return (
     <ol className="steps">
       <li>On the new device, open Orbyn Planner and sign in with your email and password.</li>
-      <li>It will say it is waiting for approval. Come back here and choose Approve next to it.</li>
+      <li>In Orbyn Account, open Devices. Choose Approve for a pending device or Connect encrypted data for a signed-in device.</li>
       <li>Both devices show the same 6 digits. If they match, choose They match on each.</li>
     </ol>
   );

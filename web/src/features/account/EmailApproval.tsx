@@ -65,18 +65,18 @@ export function EmailApproval({ onRefresh }: { onRefresh?: () => Promise<boolean
     setError("");
     setStatusNote("");
     try {
-      const result = await services.api.verifyApprovalEmail(code, controller.signal);
+      let failure: unknown;
+      try {
+        await services.api.verifyApprovalEmail(code, controller.signal);
+      } catch (error) {
+        failure = error;
+      }
       if (!isCurrent()) return;
       const trusted = await refresh();
-      if (!isCurrent()) return;
+      if (!isCurrent() || trusted) return;
+      if (failure) throw failure;
       setCode("");
-      if (trusted === false) {
-        setStatusNote(
-          typeof result?.email === "string" && Number.isSafeInteger(result.trusted_devices)
-            ? `Account: ${result.email} · Trusted devices: ${result.trusted_devices}. Still waiting for approval.`
-            : "Code verified. Still waiting for this device to become trusted.",
-        );
-      }
+      if (trusted === false) setStatusNote("Still waiting for approval. This server may require confirmation from another signed-in device.");
     } catch (failure) {
       if (!isCurrent()) return;
       if (failure instanceof ApiFailure && failure.status === 429) {
