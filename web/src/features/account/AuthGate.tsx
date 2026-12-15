@@ -112,7 +112,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <>
         <DeletionWatcher />
         <DeletionBanner />
-        <PendingScreen />
+        <PendingScreen onRefresh={auth.refreshSession} />
       </>
     );
   }

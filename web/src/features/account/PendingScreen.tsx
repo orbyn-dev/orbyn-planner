@@ -2,13 +2,21 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } fr
 import { useAuth } from "../../state/account";
 import { DeviceController } from "../../state/services/pairing";
 import { groupCode } from "./AccountSettings";
+import { EmailApproval } from "./EmailApproval";
 
 /**
- * The device signed in but is not trusted yet. A trusted device starts an approval; both screens
- * then show the same six digits and the person confirms on each. Typing the other device's digits
- * is the alternative to tapping "They match".
+ * The device signed in but is not trusted yet. The person can approve it with an 8-digit email code
+ * right here, or approve it from another trusted device using the 6-digit comparison.
  */
-export function PendingScreen({ repair = false, onDone }: { repair?: boolean; onDone?: () => void } = {}) {
+export function PendingScreen({
+  repair = false,
+  onDone,
+  onRefresh,
+}: {
+  repair?: boolean;
+  onDone?: () => void;
+  onRefresh?: () => Promise<boolean | void>;
+} = {}) {
   const auth = useAuth()!;
   const { services } = auth;
   const controller = useMemo(() => new DeviceController(services, auth.session!, repair), [services, auth.session, repair]);
@@ -34,11 +42,14 @@ export function PendingScreen({ repair = false, onDone }: { repair?: boolean; on
         {(state.phase === "waiting" || state.phase === "joining" || state.phase === "joined") && (
           <>
             <p className="t3">
-              {auth.session?.email} is already open on another device. Open Orbyn Planner there, go to Settings, Account and choose Approve for this device.
+              {repair
+                ? `${auth.session?.email} is already open on another device. Open Orbyn Planner there, go to Settings, Account and choose Approve for this device.`
+                : `Approve this device by emailing an 8-digit code to ${auth.session?.email}, or approve it from another signed-in device in Settings, Account.`}
             </p>
             <p className="t3" role="status">{state.phase === "waiting" ? "Waiting for a trusted device to approve this one." : "Connecting to the trusted device…"}</p>
           </>
         )}
+        {!repair && state.phase === "waiting" && <EmailApproval onRefresh={onRefresh} />}
         {state.phase === "compare" && (
           <>
             <p className="t3">The other device should show the same 6 digits. Only if they are identical, choose They match.</p>

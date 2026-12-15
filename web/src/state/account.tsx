@@ -34,6 +34,8 @@ interface AuthApiValue {
   useWithoutAccount: () => void;
   /** `removePlanner`: also delete this account's planner from this browser (otherwise it stays, and opens only when this account signs in again). */
   signOut: (options?: { removePlanner?: boolean; keepDevice?: boolean }) => Promise<void>;
+  /** Re-queries the server for this device's current trust state and updates the session when trusted. */
+  refreshSession: () => Promise<boolean>;
   /** Something that went wrong while signing out, to show. */
   problem: string | null;
   bootstrapProblem: string | null;
@@ -163,6 +165,21 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
     setOverlay(null);
   }, []);
 
+  const refreshSession = useCallback(async () => {
+    if (!services) return false;
+    const currentSession = services.tokens.getSession();
+    if (!currentSession) return false;
+    const current = await services.api.currentDevice();
+    const latest = services.tokens.getSession();
+    if (!latest || latest.token !== currentSession.token || latest.deviceId !== currentSession.deviceId) return false;
+    if (latest.deviceState === "trusted") return true;
+    if (current.device.state === "trusted") {
+      await services.tokens.update({ deviceState: "trusted" });
+      return true;
+    }
+    return false;
+  }, [services]);
+
   const value = useMemo<AuthApiValue | null>(() => {
     if (!services) return null;
     return {
@@ -179,6 +196,7 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
       keysInMemory,
       memoryAccepted: accepted && keysInMemory,
       acceptMemoryOnly: () => setAccepted(true),
+      refreshSession,
       signOut: async (options) => {
         setProblem(null);
         const accountId = session?.accountId;
@@ -196,7 +214,7 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
         setOverlay(null);
       },
     };
-  }, [services, status, session, overlay, problem, bootstrapProblem, retryBootstrap, keysInMemory, accepted, useWithoutAccount]);
+  }, [services, status, session, overlay, problem, bootstrapProblem, retryBootstrap, keysInMemory, accepted, useWithoutAccount, refreshSession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
