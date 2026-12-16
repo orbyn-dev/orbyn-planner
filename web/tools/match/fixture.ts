@@ -38,6 +38,8 @@ export const SCENARIOS = [
   "projects-done",
   "completed",
   "notifications",
+  "settings",
+  "device-offer",
   "today-long",
   "today-week-empty",
   "today-overnight",
@@ -185,6 +187,15 @@ function homeRenovation(store: PlannerStore): string {
 export function seed(store: PlannerStore, scenario: Scenario): void {
   // A first launch has nothing in it: the Inbox and the Personal calendar every planner starts with.
   if (scenario === "first-run" || scenario === "projects-empty") return;
+  if (scenario === "device-offer") {
+    // The device-data offer sample: 3 tasks, 2 events and 1 project made on this device before signing in.
+    store.addCalendar("Personal", "c3");
+    store.addProject({ name: "Kitchen refresh", colour: "c3" });
+    for (const title of ["Measure the shelf", "Order the tiles", "Book the fitter"]) store.addTask({ title });
+    store.addEvent({ title: "Kitchen measuring", start: "2026-11-07T09:00", end: "2026-11-07T10:00" });
+    store.addEvent({ title: "Tile showroom visit", start: "2026-11-08T11:00", end: "2026-11-08T12:00" });
+    return;
+  }
   if (scenario === "week-sync-error") {
     // The week, plus a calendar from outside Orbyn that read once and then failed (p-cal-sync-error).
     seed(store, "week");
@@ -551,6 +562,29 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       for (const title of ["Send the launch brief to Priya", "Fix the sign-up email bug", "Review the Q2 budget"]) {
         store.updateTask(store.getState().tasks.find((t) => t.title === title)!.id, { reminder: 1440 });
       }
+      return;
+    }
+    case "settings": {
+      // Settings samples (nf-settings-*): today's tasks with reminders due, the calendars list, and the tag counts.
+      todayData(store, w);
+      for (const title of ["Send the launch brief to Priya", "Fix the sign-up email bug", "Review the Q2 budget"]) {
+        store.updateTask(store.getState().tasks.find((t) => t.title === title)!.id, { reminder: 1440 });
+      }
+      store.addCalendar("Home", "c4");
+      const school = store.addSubscription("School holidays", "c4", "https://calendar.example.com/school.ics");
+      store.replaceFeedEvents(school.id, []);
+      store.failSubscription(school.id, "The calendar’s server took too long to answer.");
+      const publicHolidays = store.addSubscription("Public holidays", "c2", "https://calendar.example.com/public.ics");
+      store.replaceFeedEvents(publicHolidays.id, []);
+      store.addTag("errands", "c2");
+      const bug = store.addTag("bug", "c4");
+      const email = store.addTag("email", "c1");
+      const fix = store.getState().tasks.find((t) => t.title === "Fix the sign-up email bug")!;
+      store.setTaskTag(fix.id, bug.id, true);
+      store.setTaskTag(fix.id, email.id, true);
+      const travel = store.addTag("travel", "c3");
+      store.deleteTag(travel.id);
+      (store as unknown as { updateTag(id: string, patch: Record<string, unknown>): void }).updateTag(travel.id, { deletedAt: "2026-11-03T10:00:00.000Z" });
       return;
     }
     case "search-data": {

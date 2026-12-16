@@ -125,7 +125,7 @@ export async function createSyncRig(options: { third?: boolean; protectionChange
   if (options.protectionChange) {
     // The Notifications sample's Account row: the mock server holds one device-signed protection link, so a verified read is at sequence 1.
     const account = engine.accounts.get("s@example.com")!;
-    const at = Math.floor(clock.now / 1000);
+    const at = Math.floor(clock.now / 1000) - 2 * 86_400; // signed on 5 Nov, so Privacy reads "Last change 5 Nov."
     const body = await a.services.engine.run(a.session, (e) => e.protection.sign("standard", at));
     const link = { level: body.level, seq: body.seq, prev: body.prev, signed_at: body.signed_at, signer_device_id: a.id, signature: body.device_signature };
     account.protection = [link] as unknown as NonNullable<typeof account.protection>;

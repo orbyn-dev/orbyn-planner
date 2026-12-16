@@ -187,6 +187,8 @@ async function guardNetwork(context, label, strict = true) {
       // A calendar feed the frame subscribes to: answered here (never reaches a real host). `feed: "empty"` is a healthy feed with no events.
       if (frame.feed === "hang") return;
       if (frame.feed === "empty") return route.fulfill({ status: 200, contentType: "text/calendar", body: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Orbyn match//EN\r\nEND:VCALENDAR\r\n" });
+      // `feed: "settings"`: the healthy Public holidays feed is read; the failed School holidays feed stays a 404, so its seeded error stands.
+      if (frame.feed === "settings" && url.pathname.includes("public")) return route.fulfill({ status: 200, contentType: "text/calendar", body: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Orbyn match//EN\r\nEND:VCALENDAR\r\n" });
       return route.fulfill({ status: 404, contentType: "text/plain", body: "not found" });
     }
     if (url.origin !== origin) {
@@ -243,7 +245,7 @@ async function ours(theme, size = sizeOf(), suffix = "") {
   // The sidebar's width (180 to 420 px) is kept on the device; a narrow-content frame sets it.
   if (frame.window?.side) await page.addInitScript((w) => localStorage.setItem("orbyn-planner.sidebar-width", String(w)), frame.window.side);
   if (frame.prefs) await page.addInitScript((prefs) => localStorage.setItem("orbyn-planner.prefs", JSON.stringify(prefs)), frame.prefs);
-  const query = new URLSearchParams({ scenario: frame.scenario, route: frame.route, theme, ...(frame.now ? { now: frame.now } : {}), ...(frame.page ? { page: frame.page } : {}), ...(frame.loading ? { loading: "1" } : {}), ...(frame.task ? { task: frame.task } : {}), ...(frame.persist ? { persist: frame.persist } : {}), ...(frame.protection ? { protection: "1" } : {}), ...(frame.readReminder ? { read: frame.readReminder } : {}), ...(frame.account === false ? { account: "0" } : frame.account === "out" ? { account: "out" } : {}) });
+  const query = new URLSearchParams({ scenario: frame.scenario, route: frame.route, theme, ...(frame.now ? { now: frame.now } : {}), ...(frame.page ? { page: frame.page } : {}), ...(frame.loading ? { loading: "1" } : {}), ...(frame.task ? { task: frame.task } : {}), ...(frame.persist ? { persist: frame.persist } : {}), ...(frame.protection ? { protection: "1" } : {}), ...(frame.readReminder ? { read: frame.readReminder } : {}), ...(frame.permission ? { permission: frame.permission } : {}), ...(frame.deleted ? { deleted: "1" } : {}), ...(frame.deviceData ? { deviceData: frame.deviceData } : {}), ...(frame.pendingProtection === false ? { pending: "0" } : {}), ...(frame.preview ? { preview: frame.preview } : {}), ...(frame.account === false ? { account: "0" } : frame.account === "out" ? { account: "out" } : {}) });
   await page.goto(`${origin}/tools/match/index.html?${query}${frame.hash ? `#${frame.hash}` : ""}`);
   await page.waitForSelector(".app, .authcard, h1", { timeout: 20000 });
   if (frame.offline) await context.setOffline(true);
