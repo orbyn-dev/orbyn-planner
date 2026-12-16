@@ -43,7 +43,7 @@ Known differences, all in frame sample state rather than app structure:
 - **Loading frames.** Before the store is ready sync has not started and no page data exists, so ours draws `On this device`, no `4 due` and no unread count; the frames draw `Synced · 3 devices`, `4 due` and `4` from the settled planner.
 - **Board more button.** `nf-tasks-board` draws the `…` on Launch brief as the hover/focus state; ours shows it on hover, focus or when its menu is open.
 
-Everything else in these frames was compared in Light, Dark and Dim with `node scripts/match.mjs <ids> --theme all`.
+All fifteen were compared in Light; Week, Day, Month, Event panel, Calendars, New event, New event When and the three phone frames were also compared in Dark and Dim with `node scripts/match.mjs <ids> --theme dark|dim`.
 
 ## Native-feel pass 620 Calendar frames
 
