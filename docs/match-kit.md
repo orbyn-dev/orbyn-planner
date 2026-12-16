@@ -14,17 +14,17 @@ node scripts/match.mjs <frame-id> [--theme light|dark|dim|all] [--out <folder>] 
 
 Nothing is downloaded. Output goes to `.match/<pr or branch>/` (ignored by Git, never commit images):
 `<frame>-<theme>-side.png` (ours left, design right), the two halves, and `<frame>-<theme>-text.txt` (copy only one side has).
-`ORBYN_DESIGN_FILE` points at a saved copy of the design page instead.
+`ORBYN_DESIGN_FILE` points at a saved copy of the old Planner Designs page instead. `ORBYN_NATIVE_DESIGN_FILE` points at `artifacts/planner-native-feel.html` for the `nf-*` native-feel frames; without it they are read from `origin/main` in `ORBYN_DESIGNS_DIR`.
 
 The planner is signed in to a pretend account ("Sam Arden", three devices, synced) on an in-page mock engine, because the frames draw one; a frame can set `"account": false` for the planner of this device alone. The account, its engine and its socket live in the page and never touch a real account, an engine or the network (`web/tools/match/account.ts`, `noSocket.ts`).
 
 What is pinned: Sat 7 Nov 2026 08:30, time zone UTC, locale `en-GB`, reduced motion, one pixel per CSS pixel. Ours runs on an in-memory planner (no account), in the dev server only.
-Ours is 1160x700 (desktop) or 390x730 (phone). The design is cropped to the same: the window title bar is hidden and the phone's status bar is left out.
+Ours is 1160x700 (desktop) or 390x730 (phone). The design is cropped to the same: the old gallery's window title row is hidden, while the native-feel top row is part of the design; the phone's status bar is left out in both.
 
 ## Add a frame
 
 1. Add the data the frame is drawn with as a scenario in `web/tools/match/fixture.ts` (and its name to `SCENARIOS`).
-2. Add the frame to `web/tools/match/frames.json`: `design` (section id), `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section.
+2. Add the frame to `web/tools/match/frames.json`: `design` (section id), optional `designPage: "native"` for the focused native-feel gallery, `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section.
 3. Run it for all three themes and look at each image.
 
 ## A frame's own window
