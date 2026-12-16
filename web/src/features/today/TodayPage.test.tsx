@@ -320,7 +320,7 @@ describe("Today while the device is offline", () => {
     try {
       await openToday((s) => s.addTask({ title: "Pick up dry cleaning", due: "2026-11-07" }));
       expect(screen.getByText("Saturday 7 November · offline")).toBeInTheDocument();
-      expect(document.querySelector(".ph .pillx")!.textContent).toMatch(/^Offline/);
+      expect(document.querySelector(".topbar .pillx")!.textContent).toMatch(/^Offline/);
       expect(document.querySelector(".row .meta")!.textContent).toBe("Inbox · not synced yet");
     } finally {
       vi.restoreAllMocks();

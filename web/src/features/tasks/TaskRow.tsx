@@ -38,7 +38,7 @@ export function Check({ task }: { task: Task }) {
 }
 
 const TASKS_COLS = "var(--sp-22) minmax(0,1fr) var(--sp-120) var(--sp-110) var(--sp-70)";
-const LIST_COLS = "var(--sp-22) minmax(0,1fr) var(--sp-110)";
+const LIST_COLS = "var(--sp-16) minmax(0,1fr) auto";
 const priorityLabel = (t: Task) => (t.priority === "none" ? "" : t.priority[0]!.toUpperCase() + t.priority.slice(1));
 
 /** One aligned table row: Tasks (list, due, priority), a list's own tasks, or Completed. */
@@ -86,7 +86,7 @@ export const TaskRow = memo(function TaskRow({ task, layout = "tasks", extra, un
           <span>{priorityLabel(task)}</span>
         </>
       )}
-      {layout === "list" && <span>{unsynced && !task.done ? <span className="due">Not synced yet</span> : due}</span>}
+      {layout === "list" && <span>{unsynced ? <span className="due unsynced">Not synced yet</span> : due}</span>}
       {layout === "completed" && (
         <>
           <span>{tag}</span>

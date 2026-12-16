@@ -46,7 +46,7 @@ describe("Lists page", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "New list name" }), "Home{Enter}");
     const home = store.getState().lists.find((l) => l.name === "Home")!;
     expect(home.isInbox).toBe(false);
-    expect(rows()).toEqual(["Inbox2", "Home0", "New list"]);
+    expect(rows()).toEqual(["Inbox2", "Home", "New list"]);
 
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
@@ -202,7 +202,7 @@ describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-
     act(() => void store.addTask({ title: "a change, so the page reads the planner again" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn’t load this list");
-    expect(alert).toHaveClass("red-ring");
+    expect(alert).toHaveClass("error-card");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(screen.getByRole("alert")).toBeInTheDocument(); // still gone: it says so again
     await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Open another list" }));

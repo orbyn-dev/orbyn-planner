@@ -24,6 +24,7 @@ import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
 import { useSyncController, useSyncState } from "../../state/sync";
+import { usePageAction } from "../../ui/product/PageAction";
 
 /** Morning is 05:00 to 11:59, afternoon 12:00 to 17:59 and evening 18:00 to 04:59, by the local clock. */
 export function greetingAt(now: Date): string {
@@ -235,6 +236,8 @@ export function TodayPage() {
   };
   const empty = g.overdue.length === 0 && itemCount === 0;
   const dateLabel = `${dayName.slice(0, 3)} ${now.getDate()} ${MONTHS[now.getMonth()]!.slice(0, 3)}`;
+  // On desktop the shell's top-row action is the Today page's one ink CTA; the phone keeps its own New task pill in the header.
+  usePageAction(phone ? null : { label: "New task", icon: "plus", onClick: ui.openNewTask, disabled: !ready || !covered });
 
   // Only while the device is offline do rows say their change has not left it (as the designs draw it).
   const unsynced = new Set(status.kind === "offline" ? waiting.map((w) => w.id) : []);
@@ -262,11 +265,11 @@ export function TodayPage() {
   if (!covered) {
     return (
       <>
-        <PageHeader title={title} sub={skeleton ? <span className="skel" style={{ width: "var(--sp-200)" }} /> : undefined}>
+        <PageHeader className="today-head" title={title} sub={skeleton ? <span className="skel" style={{ width: "var(--sp-200)" }} /> : undefined}>
           {skeleton && <span role="status" className="t3"><span className="spin" aria-hidden="true" />Loading today</span>}
-          <button type="button" className="btn" disabled><Icon name="plus" small />New task</button>
+          {phone && <button type="button" className="btn" disabled><Icon name="plus" small />New task</button>}
         </PageHeader>
-        <div className="grid4 today-stats" style={{ padding: "var(--sp-4) var(--sp-28) 0" }}>
+        <div className="grid4 today-stats" style={{ padding: "0 var(--sp-24) var(--sp-18)" }}>
           {["Today", "Overdue", "Coming up", "Done today"].map((l) => (
             <div className="stat" key={l}><small>{l}</small><b>{skeleton ? <span className="skel" /> : "\u00a0"}</b></div>
           ))}
@@ -284,20 +287,22 @@ export function TodayPage() {
 
   return (
     <>
-      <PageHeader title={title} sub={`${tight ? dateLabel : `${dayName} ${now.getDate()} ${MONTHS[now.getMonth()]}`} · ${status.kind === "offline" ? "offline" : summary}`}>
-        {!(phone && status.kind === "synced") && <SyncLine status={status} onRetry={retry} waiting={waiting} />}
+      <PageHeader className="today-head" title={title} sub={`${tight ? dateLabel : `${dayName} ${now.getDate()} ${MONTHS[now.getMonth()]}`} · ${status.kind === "offline" ? "offline" : summary}`}>
+        {phone && status.kind !== "synced" && <SyncLine status={status} onRetry={retry} waiting={waiting} />}
         {phone && (
           <button type="button" className="avatar menu-btn" aria-label="Menu" aria-haspopup="dialog" onClick={ui.openMenu}>
             {initialsOf(auth?.session?.name, auth?.session?.email)}
           </button>
         )}
-        <button type="button" className="btn" disabled={!ready} onClick={() => ui.openNewTask()}>
-          <Icon name="plus" small />
-          New task
-        </button>
+        {phone && (
+          <button type="button" className="btn" disabled={!ready} onClick={() => ui.openNewTask()}>
+            <Icon name="plus" small />
+            New task
+          </button>
+        )}
       </PageHeader>
 
-      <div className="grid4 today-stats" style={{ padding: "var(--sp-4) var(--sp-28) 0" }}>
+      <div className="grid4 today-stats" style={{ padding: "0 var(--sp-24) var(--sp-18)" }}>
         <div className="stat"><small>Today</small><b>{todayOpen + eventsToCome}</b></div>
         <div className="stat"><small>Overdue</small><b style={g.overdue.length > 0 ? { color: "var(--amber-text)" } : undefined}>{g.overdue.length}</b></div>
         <div className="stat"><small>Coming up</small><b>{comingUp}</b></div>
@@ -322,7 +327,7 @@ export function TodayPage() {
                   <button type="button" className="btn lg" onClick={() => ui.openNewTask()}><Icon name="plus" small />Add a task</button>
                 </div>
               ) : (
-                <button type="button" className="btn" onClick={() => ui.openNewTask()}><Icon name="plus" small />Add a task</button>
+                <button type="button" className="ghost" onClick={() => ui.openNewTask()}><Icon name="plus" small />Add a task</button>
               )}
             </div>
           ) : (

@@ -161,9 +161,11 @@ describe("First run", () => {
     await open();
     await start();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("region", { name: "First run, step 1 of 3" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    const second = screen.getByRole("region", { name: "First run, step 2 of 3" });
+    await userEvent.click(within(second).getByRole("button", { name: "Back" }));
+    const first = screen.getByRole("region", { name: "First run, step 1 of 3" });
+    expect(first).toBeInTheDocument();
+    await userEvent.click(within(first).getByRole("button", { name: "Back" }));
     expect(await welcome()).toBeInTheDocument();
   });
 

@@ -35,7 +35,7 @@ function OfflinePill({ status, waiting }: { status: Extract<SyncStatus, { kind: 
   if (status.waiting === 0 || waiting.length === 0) {
     return (
       <p className="pillx offline" role="status">
-        <Icon name="x" small />
+        <Icon name="cloudoff" small />
         {text}
       </p>
     );
@@ -44,7 +44,7 @@ function OfflinePill({ status, waiting }: { status: Extract<SyncStatus, { kind: 
     <div className="sync-wrap">
       <p role="status" style={{ display: "contents" }}>
         <button type="button" className="pillx offline" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name="x" small />
+          <Icon name="cloudoff" small />
           {text}
         </button>
       </p>
@@ -110,7 +110,7 @@ export function SyncLine({ status, onRetry, waiting = [] }: { status: SyncStatus
 function SyncState({ status, onRetry, waiting }: { status: SyncStatus; onRetry?: () => void; waiting: WaitingChange[] }) {
   switch (status.kind) {
     case "synced":
-      return <p className="pillx" role="status">Synced · {status.devices === 1 ? "this device" : `${status.devices} devices`}</p>;
+      return <p className="pillx" role="status"><Icon name="check2" small />Synced · {status.devices === 1 ? "this device" : `${status.devices} devices`}</p>;
     case "local":
       return <p className="pillx" role="status">On this device</p>;
     case "syncing":

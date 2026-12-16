@@ -1,4 +1,97 @@
 {
+  "nf-today": {
+    "design": "nf-today",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/today",
+    "scenario": "today"
+  },
+  "nf-today-empty": {
+    "design": "nf-today-empty",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/today",
+    "scenario": "today-empty"
+  },
+  "nf-lists": {
+    "design": "nf-lists",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-groceries",
+    "steps": [
+      {
+        "click": "button:has-text(\"Groceries\")"
+      }
+    ]
+  },
+  "nf-lists-empty": {
+    "design": "nf-lists-empty",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-empty",
+    "steps": [
+      {
+        "click": "button:has-text(\"Errands\")"
+      }
+    ]
+  },
+  "nf-lists-offline": {
+    "design": "nf-lists-offline",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-groceries",
+    "offline": true,
+    "steps": [
+      {
+        "click": "button:has-text(\"Groceries\")"
+      },
+      {
+        "eval": "(() => { const s = window.__match; const g = s.getState().lists.find((l) => l.name === 'Groceries'); s.addTask({ title: 'Lemons', listId: g.id, due: '2026-11-07' }); })()"
+      },
+      {
+        "wait": 300
+      }
+    ]
+  },
+  "nf-lists-menu": {
+    "design": "nf-lists-menu",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-groceries",
+    "steps": [
+      {
+        "click": "button:has-text(\"Groceries\")"
+      },
+      {
+        "role": "button",
+        "name": "More"
+      }
+    ]
+  },
+  "nf-shell-collapsed": {
+    "design": "nf-shell-collapsed",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/today",
+    "scenario": "today",
+    "steps": [
+      {
+        "role": "button",
+        "name": "Collapse sidebar"
+      }
+    ]
+  },
+  "nf-phone-lists": {
+    "design": "nf-phone-lists",
+    "designPage": "native",
+    "kind": "phone",
+    "route": "/lists",
+    "scenario": "phone-today"
+  },
   "today": {
     "design": "today",
     "kind": "desktop",
@@ -390,7 +483,7 @@
       },
       {
         "fill": ".when input.field",
-        "value": "Fri 14:00\u201315:00"
+        "value": "Fri 14:00–15:00"
       }
     ]
   },
@@ -1092,7 +1185,7 @@
       },
       {
         "role": "button",
-        "name": "Export\u2026"
+        "name": "Export…"
       }
     ]
   },

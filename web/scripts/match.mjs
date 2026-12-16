@@ -109,6 +109,14 @@ function designHtml() {
   return execFileSync("git", ["-C", dir, "show", "origin/main:artifacts/planner-designs.html"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
+/** The focused native-feel gallery. Until it is on origin/main, point ORBYN_NATIVE_DESIGN_FILE at the file. */
+function nativeHtml() {
+  if (process.env.ORBYN_NATIVE_DESIGN_FILE) return readFileSync(process.env.ORBYN_NATIVE_DESIGN_FILE, "utf8");
+  const dir = process.env.ORBYN_DESIGNS_DIR;
+  if (!dir) fail("Set ORBYN_DESIGNS_DIR to your clone of orbyn-designs (or ORBYN_NATIVE_DESIGN_FILE for the native-feel gallery).");
+  return execFileSync("git", ["-C", dir, "show", "origin/main:artifacts/planner-native-feel.html"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
 function branchName() {
   try {
     return execFileSync("git", ["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim().replace(/[^\w.-]+/g, "-");
@@ -135,6 +143,7 @@ mkdirSync(outDir, { recursive: true });
 const wrapHtml = (h) => h.replace("<head>", `<head><meta charset="utf-8"><style>${FONT_CSS}</style>`);
 const html = options.oursOnly ? "" : wrapHtml(designHtml());
 const accountPage = options.oursOnly ? "" : wrapHtml(accountHtml());
+const nativePage = !options.oursOnly && options.frames.some((id) => frames[id].designPage === "native") ? wrapHtml(nativeHtml()) : "";
 const { chromium } = loadPlaywright();
 
 const server = await createServer({
@@ -153,6 +162,10 @@ const server = await createServer({
         s.middlewares.use("/__match/design.html", (_req, res) => {
           res.setHeader("content-type", "text/html; charset=utf-8");
           res.end(html);
+        });
+        s.middlewares.use("/__match/native.html", (_req, res) => {
+          res.setHeader("content-type", "text/html; charset=utf-8");
+          res.end(nativePage);
         });
       },
     },
@@ -260,7 +273,7 @@ async function design(theme) {
   const context = await browser.newContext({ viewport: { width: 1300, height: 1500 }, locale: LOCALE, timezoneId: TIME_ZONE, deviceScaleFactor: 1 });
   await guardNetwork(context, "design", false);
   const page = await context.newPage();
-  await page.goto(`${origin}/__match/${frame.designPage === "account" ? "account" : "design"}.html`);
+  await page.goto(`${origin}/__match/${frame.designPage === "native" ? "native" : frame.designPage === "account" ? "account" : "design"}.html`);
   await page.evaluate(() => document.fonts.ready);
   const handle = await page.evaluateHandle(([id, index]) => document.querySelectorAll(`#${id} .app`)[index], [frame.design, frame.app ?? 0]);
   const app = handle.asElement();
