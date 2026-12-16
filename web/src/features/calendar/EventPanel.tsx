@@ -110,9 +110,9 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   };
 
   const panel = (
-    <aside ref={ref} className="task-panel" role={phone ? "dialog" : "complementary"} aria-modal={phone ? "true" : undefined} aria-label="Event" tabIndex={-1}>
+    <aside ref={ref} className="task-panel event-panel" role={phone ? "dialog" : "complementary"} aria-modal={phone ? "true" : undefined} aria-label="Event" tabIndex={-1}>
       <div className="tp-head">
-        <span className="sw" style={{ background: `var(--${calendar?.colour ?? "c1"})` }} aria-hidden="true" />
+        <span className="sw ev-sw" style={{ background: `var(--${calendar?.colour ?? "c1"})` }} aria-hidden="true" />
         <input className="tp-title" aria-label="Title" value={title} data-autofocus disabled={locked} onChange={(e) => setTitle(e.target.value)} />
         <button type="button" className="icon-btn" aria-label="Close" onClick={ui.closeEvent}>
           <Icon name="x" />
@@ -120,16 +120,18 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
       </div>
       {locked && <p className="t3">From the subscribed calendar “{calendar?.name}”. It can’t be changed here.</p>}
 
-      <PopoverRow label="When" value={formatWhen(when, now, "event")} disabled={locked} wide>
-        {({ close }) => <WhenBody kind="event" value={when} today={dateKey(now)} weekStart={prefs.weekStart} onChange={(w) => w && setWhen(w)} onDone={close} />}
-      </PopoverRow>
-      <CalendarRow calendars={editable} value={calendarId} disabled={locked} onChange={setCalendarId} />
-      <div className="kv">
-        <span>Where</span>
-        <b className="ctl"><input className="inp" aria-label="Where" value={place} disabled={locked} onChange={(e) => setPlace(e.target.value)} /></b>
+      <div className="tp-props">
+        <PopoverRow label="When" value={formatWhen(when, now, "event")} disabled={locked} wide chevron={false}>
+          {({ close }) => <WhenBody kind="event" value={when} today={dateKey(now)} weekStart={prefs.weekStart} onChange={(w) => w && setWhen(w)} onDone={close} />}
+        </PopoverRow>
+        <CalendarRow calendars={editable} value={calendarId} disabled={locked} chevron={false} onChange={setCalendarId} />
+        <div className="kv">
+          <span>Where</span>
+          <b className="ctl"><input className="inp" aria-label="Where" value={place} disabled={locked} onChange={(e) => setPlace(e.target.value)} /></b>
+        </div>
+        <RepeatRow rule={repeatRule} start={startDay} disabled={locked} chevron={false} onChange={(rule) => { setRepeatRule(rule); setRepeatChanged(true); }} />
+        <ReminderRow value={reminder} disabled={locked} chevron={false} onChange={setReminder} />
       </div>
-      <RepeatRow rule={repeatRule} start={startDay} disabled={locked} onChange={(rule) => { setRepeatRule(rule); setRepeatChanged(true); }} />
-      <ReminderRow value={reminder} disabled={locked} onChange={setReminder} />
 
       {!locked || people.length > 0 ? (
         <>
@@ -155,6 +157,7 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
           </ul>
           {!locked && (
             <form
+              className="ep-add"
               onSubmit={(e) => {
                 e.preventDefault();
                 setPeople(parsePeople(email, people));
@@ -173,7 +176,7 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
       {!ready && <p role="status" className="t3">Loading event data</p>}
       {saveError && <p className="err" role="alert">{saveError}</p>}
       <div className="tp-foot">
-        {!locked && <button type="button" className="ghost red" disabled={!ready} onClick={() => (event.repeat ? setAsk("delete") : remove("all"))}>Delete</button>}
+        {!locked && <button type="button" className="ghost red del" disabled={!ready} onClick={() => (event.repeat ? setAsk("delete") : remove("all"))}>Delete</button>}
         <button type="button" className="ghost" disabled={!ready} onClick={duplicate}>Duplicate</button>
         {!locked && (
           <button type="button" className="btn" disabled={invalid || !ready} onClick={() => (event.repeat ? setAsk("save") : save("all"))}>

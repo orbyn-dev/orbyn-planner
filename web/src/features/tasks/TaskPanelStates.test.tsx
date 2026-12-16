@@ -26,6 +26,8 @@ describe("the task panel while its task is not there", () => {
     const panel = screen.getByRole("complementary", { name: "Task" });
     expect(panel).toHaveAttribute("aria-busy", "true");
     expect(within(panel).getByRole("status")).toHaveTextContent("Loading this task");
+    expect(panel.querySelector(".tp-loading")).toHaveTextContent("Loading this task");
+    expect(panel.querySelectorAll(".tp-props > .kv")).toHaveLength(5);
     expect(panel.querySelectorAll(".skel").length).toBeGreaterThanOrEqual(6);
     expect(Array.from(panel.querySelectorAll(".kv > span:first-child")).map((e) => e.textContent)).toEqual(["Due", "List", "Priority", "Repeat", "Reminder"]);
   });
@@ -48,7 +50,8 @@ describe("the task panel while its task is not there", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn’t open this task");
     expect(alert).toHaveTextContent("It may have been deleted on another device, or your connection dropped. Your other tasks are fine.");
-    expect(alert).toHaveClass("red-ring");
+    expect(alert).toHaveClass("error-card");
+    expect(alert.querySelector(".error-icon")).not.toBeNull();
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(screen.getByRole("alert")).toBeInTheDocument(); // still gone: it says so again
     await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));

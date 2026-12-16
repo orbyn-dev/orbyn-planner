@@ -1622,6 +1622,7 @@ describe("invite sign-up", () => {
   it("step 1 of 4 asks for the code first, with Continue off, and keeps Sign in and Use without an account", async () => {
     await goToStep1();
     expect(screen.getByText("Step 1 of 4 · Invite code")).toBeInTheDocument();
+    expect(document.querySelectorAll(".stepbar .bars i")).toHaveLength(4); // shipped four bars, as the frames draw
     expect(field()).toHaveAttribute("placeholder", "XXXX-XXXX-XXXX-XXXX");
     expect(screen.getByText("Paste it with or without dashes.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();

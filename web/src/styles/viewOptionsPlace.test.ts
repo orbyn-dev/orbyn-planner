@@ -10,10 +10,10 @@ const rule = (selector: string) => {
 };
 
 describe("The View options popover place (Planner Designs v49 p-view-options-list, p-view-options-board)", () => {
-  it("hangs from the right edge of the header buttons, 40 px under their top, not from the View options button", () => {
+  it("hangs from the right edge of the header buttons, 42 px under their top (the 32 px pill plus 10 px), not from the View options button", () => {
     expect(css).toContain("\n.ph .acts { position: relative; }");
     expect(rule(".vo-wrap")).toContain("position: static");
-    expect(rule(".vo-wrap .view-options")).toContain("top: calc(var(--sp-30) + var(--sp-10))");
+    expect(rule(".vo-wrap .view-options")).toContain("top: calc(var(--sp-32) + var(--sp-10))");
   });
 
   it("is 5 px of padding around 30 px rows with 9 px of text inset, 1 px apart", () => {

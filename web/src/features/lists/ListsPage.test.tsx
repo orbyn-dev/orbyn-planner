@@ -46,7 +46,7 @@ describe("Lists page", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "New list name" }), "Home{Enter}");
     const home = store.getState().lists.find((l) => l.name === "Home")!;
     expect(home.isInbox).toBe(false);
-    expect(rows()).toEqual(["Inbox2", "Home0", "New list"]);
+    expect(rows()).toEqual(["Inbox2", "Home", "New list"]);
 
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
@@ -89,6 +89,23 @@ describe("Completed and deleted page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Put back binned" }));
     expect(store.getState().tasks.find((t) => t.id === b.id)!.deletedAt).toBeNull();
     await waitFor(() => expect(screen.queryByText("binned")).not.toBeInTheDocument());
+  });
+
+  it("has no page action or active nav item, and uses the 44 px native rows with the deleted count on both tabs", async () => {
+    const store = await open("/completed");
+    act(() => {
+      const done = store.addTask({ title: "Finished task" });
+      store.setDone(done.id, true);
+      const gone = store.addTask({ title: "Gone task" });
+      store.deleteTask(gone.id);
+    });
+    expect(await screen.findByRole("button", { name: "Finished task" })).toBeInTheDocument();
+    expect(document.querySelector(".topbar .btn")).toBeNull(); // no page action: sync pill only
+    expect(document.querySelector(".sidebar [aria-current=page]")).toBeNull(); // Completed and deleted is not in the primary nav
+    expect(document.querySelector(".cp-wrap .tr.completed")).not.toBeNull();
+    expect(screen.getByText("Deleted items: 1 · kept for 30 days, then removed for good.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Deleted" }));
+    expect(document.querySelector(".cp-wrap .cp-row.deleted")).not.toBeNull();
   });
 });
 
@@ -202,7 +219,7 @@ describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-
     act(() => void store.addTask({ title: "a change, so the page reads the planner again" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn’t load this list");
-    expect(alert).toHaveClass("red-ring");
+    expect(alert).toHaveClass("error-card");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(screen.getByRole("alert")).toBeInTheDocument(); // still gone: it says so again
     await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Open another list" }));

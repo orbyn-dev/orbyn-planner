@@ -54,16 +54,15 @@ describe("early titlebar navigation registration", () => {
     cleanup.push(subscribeShellNavigation(changed));
     const back = vi.fn();
     const forward = vi.fn();
-    const initial = { destination: "Projects", canGoBack: true, canGoForward: false, back, forward };
+    const initial = { canGoBack: true, canGoForward: false, back, forward };
     const owner = registerShellNavigation(initial);
     cleanup.push(owner.unregister);
-    expect(getShellNavigation()).toMatchObject({ destination: "Projects" });
     expect(getShellNavigation()).toBe(getShellNavigation());
     runShellNavigation("back");
     runShellNavigation("forward");
     expect(back).toHaveBeenCalledOnce();
     expect(forward).not.toHaveBeenCalled();
-    owner.update({ ...initial, destination: "Calendar", canGoBack: false, canGoForward: true });
+    owner.update({ ...initial, canGoBack: false, canGoForward: true });
     runShellNavigation("back");
     runShellNavigation("forward");
     expect(back).toHaveBeenCalledOnce();
@@ -76,13 +75,13 @@ describe("early titlebar navigation registration", () => {
   });
 
   it("stale updates and teardown cannot resurrect or remove the current owner", () => {
-    const initial = { destination: "Tasks", canGoBack: true, canGoForward: false, back: vi.fn(), forward: vi.fn() };
+    const initial = { canGoBack: true, canGoForward: false, back: vi.fn(), forward: vi.fn() };
     const old = registerShellNavigation(initial);
-    const latest = registerShellNavigation({ ...initial, destination: "Projects" });
+    const latest = registerShellNavigation({ ...initial, canGoBack: false });
     cleanup.push(old.unregister, latest.unregister);
     old.update(initial);
     old.unregister();
-    expect(getShellNavigation()?.destination).toBe("Projects");
+    expect(getShellNavigation()?.canGoBack).toBe(false);
     latest.unregister();
     old.update(initial);
     expect(getShellNavigation()).toBeNull();

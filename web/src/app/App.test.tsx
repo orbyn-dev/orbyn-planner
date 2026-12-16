@@ -30,12 +30,13 @@ describe("navigation", () => {
     expect(await screen.findByRole("navigation", { name: "Your lists" })).toBeInTheDocument();
   });
 
-  it("keeps every primary destination, Settings included, in one navigation", () => {
+  it("keeps every primary destination in one navigation and pins Settings in the sidebar footer", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications", "Settings",
+      "Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications",
     ]);
+    expect(within(screen.getByRole("complementary")).getByRole("link", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("starts with a skip link that moves focus to the content", async () => {

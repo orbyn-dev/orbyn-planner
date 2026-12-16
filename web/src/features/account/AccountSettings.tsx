@@ -38,7 +38,7 @@ function SignOutDialog({ onClose }: { onClose: () => void }) {
     void auth.signOut({ removePlanner, keepDevice: !removePlanner });
   };
   return (
-    <Modal label="Sign out" onClose={onClose}>
+    <Modal label="Sign out" className="sign-out-dialog" onClose={onClose}>
       <b className="card-title">Sign out</b>
       <p>Remove this account’s planner from this browser?</p>
       <p className="t3 small">Remove deletes its lists, tasks and any changes not yet sent from this browser; your other devices keep theirs. Keep leaves them here, and they open again only when this same account signs in. It stays on this browser unencrypted.</p>

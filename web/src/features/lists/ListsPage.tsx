@@ -42,9 +42,25 @@ function ListHeader({ list, sub }: { list: TaskList; sub: string }) {
     if (next && next !== list.name) store.updateList(list.id, { name: next });
     setEditing(false);
   };
+  // Arrow keys and Home/End move through the menu; Tab closes it and returns to the trigger (Escape and outside click are usePopover's).
+  const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      setMenu("closed");
+      anchor.current?.focus();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    if (items.length === 0) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : event.key === "ArrowDown" ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
 
   return (
-    <div className="ph" key={list.id}>
+    <div className="ph list-head" key={list.id}>
       {editing ? (
         <form className="rename" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <input className="field" aria-label="List name" value={name} autoFocus onChange={(e) => setName(e.target.value)} onBlur={save} />
@@ -58,11 +74,11 @@ function ListHeader({ list, sub }: { list: TaskList; sub: string }) {
       <span className="sub">{sub}</span>
       <div className="acts">
         <div className="sync-wrap">
-          <button ref={anchor} type="button" className="ghost" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menu !== "closed"} onClick={() => setMenu(menu === "closed" ? "items" : "closed")}>
+          <button ref={anchor} type="button" className={menu !== "closed" ? "icon-btn soft on" : "icon-btn soft"} aria-label="More" title="List menu" aria-haspopup="menu" aria-expanded={menu !== "closed"} onClick={() => setMenu(menu === "closed" ? "items" : "closed")}>
             <svg viewBox="0 0 16 16" className="ic sm" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
           </button>
           {menu !== "closed" && (
-            <div ref={pop} className="card popover list-menu" role="menu" aria-label="List menu">
+            <div ref={pop} className="card popover list-menu" role="menu" aria-label="List menu" onKeyDown={onMenuKey}>
               {menu === "colour" ? (
                 <div role="radiogroup" aria-label="Colour" className="colours">
                   {LIST_COLOURS.map((c) => (
@@ -97,13 +113,16 @@ function ListHeader({ list, sub }: { list: TaskList; sub: string }) {
 export function ListError({ name, onRetry, onOther }: { name: string; onRetry: () => void; onOther: () => void }) {
   return (
     <div className="lists-error">
-      <div className="card red-ring" role="alert">
-        <span className="line"><span className="pv-red"><Icon name="alert" small /></span><b>Couldn’t load {name}</b></span>
-        <span className="t3">The list is safe on your other devices. Check your connection and try again.</span>
-        <span className="line">
-          <button type="button" className="ghost" onClick={onOther}>Open another list</button>
-          <button type="button" className="btn" onClick={onRetry}>Try again</button>
-        </span>
+      <div className="error-card" role="alert">
+        <span className="error-icon" aria-hidden="true"><Icon name="alert" /></span>
+        <div className="error-copy">
+          <b>Couldn’t load {name}</b>
+          <p>The list is safe on your other devices. Check your connection and try again.</p>
+          <div className="error-actions">
+            <button type="button" className="ghost" onClick={onOther}>Open another list</button>
+            <button type="button" className="btn" onClick={onRetry}>Try again</button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -162,17 +181,22 @@ export function ListsPage() {
     setAdding(false);
   };
 
-  const count = (id: string) => (
-    <span className="n" aria-label={`${openCount(tasks, id)} open`}>{openCount(tasks, id)}</span>
-  );
+  // A zero count is hidden in the lists column (Planner native-feel nf-lists-empty); the detail header still says "0 open".
+  const count = (id: string) => {
+    const n = openCount(tasks, id);
+    return n > 0 ? <span className="n" aria-label={`${n} open`}>{n}</span> : null;
+  };
 
   return (
-    <div className="split">
-      <nav className="l" aria-label="Your lists">
+    <>
+      <h1 className="lists-title">Lists</h1>
+      <div className="split lists-split">
+      <nav className="l lists-col" aria-label="Your lists">
         <label className="search">
           <Icon name="search" small />
           <input placeholder="Find a list" aria-label="Find a list" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
+        <div className="list-nav">
         {inbox && (
           <button type="button" className={selected?.id === inbox.id ? "nav on" : "nav"} aria-current={selected?.id === inbox.id ? "true" : undefined} onClick={() => ui.selectList(inbox.id)}>
             <Icon name="inbox" small />
@@ -190,7 +214,7 @@ export function ListsPage() {
         ))}
         {adding ? (
           <form
-            style={{ marginTop: "var(--sp-8)" }}
+            className="new-list-form"
             onSubmit={(e) => {
               e.preventDefault();
               create();
@@ -199,15 +223,16 @@ export function ListsPage() {
             <input className="field" aria-label="New list name" placeholder="List name" value={newName} autoFocus onChange={(e) => setNewName(e.target.value)} onBlur={create} />
           </form>
         ) : (
-          <button type="button" className="nav" style={{ marginTop: "var(--sp-8)" }} disabled={!ready} onClick={() => setAdding(true)}>
+          <button type="button" className="nav new-list" disabled={!ready} onClick={() => setAdding(true)}>
             <Icon name="plus" small />
             New list
           </button>
         )}
+        </div>
         <StrandedZones only="list" />
       </nav>
 
-      <div className="r" aria-label={selected?.name ?? "List"} role="region">
+      <div className="r list-detail" aria-label={selected?.name ?? "List"} role="region">
         {selected && <ListHeader list={selected} sub={[`${openCount(tasks, selected.id)} open`, offline && "offline"].filter(Boolean).join(" · ")} />}
         {offline && (
           <div className="offline-banner">
@@ -227,7 +252,7 @@ export function ListsPage() {
                 <span role="status" className="t3 lists-loading"><span className="spin" aria-hidden="true" />Loading tasks</span>
                 <ul className="tbl">
                   {[220, 160, 260, 190].map((w) => (
-                    <li className="tr list" key={w} style={{ gridTemplateColumns: "var(--sp-22) minmax(0,1fr) var(--sp-110)" }}>
+                    <li className="tr list" key={w} style={{ gridTemplateColumns: "var(--sp-16) minmax(0,1fr) auto" }}>
                       <span className="check" aria-hidden="true" />
                       <span className="skel" style={{ width: w }} />
                       <span className="skel" style={{ width: "var(--sp-60)" }} />
@@ -238,8 +263,8 @@ export function ListsPage() {
             )}
           </div>
         ) : shown.length === 0 ? (
-          <EmptyState title={`No tasks in ${selected?.name ?? "this list"}`} body="Add the first one, or move a task here from another list.">
-            <button type="button" className="btn" onClick={() => ui.openNewTask()}>Add a task</button>
+          <EmptyState className="empty-list" title={`No tasks in ${selected?.name ?? "this list"}`} body="Add the first one, or move a task here from another list.">
+            <button type="button" className="ghost" onClick={() => ui.openNewTask()}><Icon name="plus" small />Add a task</button>
           </EmptyState>
         ) : (
           <div className="tbl-wrap">
@@ -248,8 +273,9 @@ export function ListsPage() {
             </VirtualList>
           </div>
         )}
-        {selected && <QuickAddField listId={selected.id} example="Post the parcel tomorrow" />}
+        {selected && !missing && <QuickAddField listId={selected.id} example="Post the parcel tomorrow" className="quick-add" withIcon />}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

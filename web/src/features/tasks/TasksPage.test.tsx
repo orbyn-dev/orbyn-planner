@@ -81,7 +81,7 @@ describe("Tasks page", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { field } = await openTasks();
     await add(field, "short lived");
-    expect(screen.getByRole("status")).toHaveTextContent("Added");
+    expect(document.querySelector(".toast-live")).toHaveTextContent("Added");
     await act(async () => {
       vi.advanceTimersByTime(TOAST_MS + 300);
     });

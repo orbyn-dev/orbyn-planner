@@ -16,6 +16,8 @@ export const SCENARIOS = [
   "today-empty",
   "today-all-day",
   "phone-today",
+  "phone-calendar",
+  "phone-calendar-wed",
   "week",
   "day",
   "phone-week",
@@ -31,6 +33,13 @@ export const SCENARIOS = [
   "board",
   "board-moved",
   "project-board",
+  "projects",
+  "projects-empty",
+  "projects-done",
+  "completed",
+  "notifications",
+  "settings",
+  "device-offer",
   "today-long",
   "today-week-empty",
   "today-overnight",
@@ -41,8 +50,14 @@ export const SCENARIOS = [
   "task-panel",
   "task-panel-progress",
   "task-panel-blocked",
+  "task-panel-tasks",
+  "task-panel-tasks-tags",
+  "task-panel-tasks-progress",
   "search-data",
   "week-sync-error",
+  "week-calendars",
+  "calendar-empty",
+  "today-event-panel",
   "lists-groceries",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
@@ -138,10 +153,49 @@ function clearToday(store: PlannerStore): void {
   for (const e of store.getState().events) if (e.start.slice(0, 10) === day(7)) store.deleteEvent(e.id);
 }
 
+/** The Tasks list and board sample (nf-tasks-list, nf-tasks-board): seven open tasks and one finished today. */
+function tasksData(store: PlannerStore, w: World): void {
+  const home = store.addList("Book club", "c3");
+  const reno = store.addList("Home renovation", "c4");
+  store.addTask({ title: "Review the Q2 budget", due: day(6), listId: w.workList, priority: "high" });
+  store.addTask({ title: "Send the launch brief to Priya", due: `${day(7)}T12:00`, listId: w.workList, priority: "high" });
+  store.addTask({ title: "Fix the sign-up email bug", due: `${day(7)}T17:00`, listId: w.workList, priority: "high" });
+  const table = store.addTask({ title: "Book a table for the book club", due: day(7), listId: home.id, priority: "medium" });
+  store.updateTask(table.id, { status: "blocked" });
+  store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands, priority: "medium" });
+  store.addTask({ title: "Choose kitchen tiles", due: day(9), listId: reno.id, priority: "medium" });
+  store.addTask({ title: "Prepare the launch slides", due: day(12), listId: w.workList, priority: "low" });
+  store.setDone(store.addTask({ title: "Reply to the school about the trip", due: day(7), listId: w.workList }).id, true);
+}
+
+/** Home renovation, the project the native Projects and project-page frames draw (Kitchen 1 of 3, Bathroom 0 of 2). */
+function homeRenovation(store: PlannerStore): string {
+  const project = store.addProject({ name: "Home renovation", colour: "c3", goal: "2027-01-30" });
+  const kitchen = store.addSection(project.id, "Kitchen");
+  const bath = store.addSection(project.id, "Bathroom");
+  const workList = store.getState().lists.find((l) => l.name === "Work")!.id;
+  const add = (title: string, due: string, sectionId: string) => store.addTask({ title, due, projectId: project.id, sectionId, listId: workList });
+  add("Choose kitchen tiles", day(9), kitchen.id);
+  add("Send the deposit to the builder", day(11), kitchen.id);
+  add("Get three plumbing quotes", "2026-11-20", bath.id);
+  add("Pick a shower screen", "2026-12-01", bath.id);
+  store.setDone(add("Measure the cabinets", day(3), kitchen.id).id, true);
+  return project.id;
+}
+
 /** Seeds one scenario into an empty store: the data one design frame is drawn with. */
 export function seed(store: PlannerStore, scenario: Scenario): void {
   // A first launch has nothing in it: the Inbox and the Personal calendar every planner starts with.
-  if (scenario === "first-run") return;
+  if (scenario === "first-run" || scenario === "projects-empty") return;
+  if (scenario === "device-offer") {
+    // The device-data offer sample: 3 tasks, 2 events and 1 project made on this device before signing in.
+    store.addCalendar("Personal", "c3");
+    store.addProject({ name: "Kitchen refresh", colour: "c3" });
+    for (const title of ["Measure the shelf", "Order the tiles", "Book the fitter"]) store.addTask({ title });
+    store.addEvent({ title: "Kitchen measuring", start: "2026-11-07T09:00", end: "2026-11-07T10:00" });
+    store.addEvent({ title: "Tile showroom visit", start: "2026-11-08T11:00", end: "2026-11-08T12:00" });
+    return;
+  }
   if (scenario === "week-sync-error") {
     // The week, plus a calendar from outside Orbyn that read once and then failed (p-cal-sync-error).
     seed(store, "week");
@@ -150,9 +204,22 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
     store.failSubscription(holidays.id, "The calendar’s server took too long to answer.");
     return;
   }
-  const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board");
+  if (scenario === "week-calendars") {
+    // The week with a hidden local calendar and a healthy subscribed one (nf-cal-calendars).
+    seed(store, "week");
+    const home = store.addCalendar("Home", "c4");
+    store.updateCalendar(home.id, { visible: false });
+    store.addSubscription("School holidays", "c1", "https://calendar.example.com/school.ics");
+    return;
+  }
+  const taskPanelSample = scenario === "task-panel-tasks" || scenario === "task-panel-tasks-tags" || scenario === "task-panel-tasks-progress";
+  const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board" && scenario !== "completed" && !taskPanelSample);
   switch (scenario) {
     case "today":
+      todayData(store, w);
+      return;
+    case "phone-calendar":
+      // The native phone Calendar frame draws today's full titles (phone-today shortens them for the old phone frames).
       todayData(store, w);
       return;
     case "phone-today":
@@ -222,15 +289,23 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       store.addEvent({ title: "Dentist", calendarId: w.work, start: `${day(4)}T10:00`, end: `${day(4)}T11:00`, place: "Dr Lee" });
       store.addEvent({ title: "Call with Priya", calendarId: w.family, start: `${day(4)}T14:00`, end: `${day(4)}T14:45` });
       return;
+    case "phone-calendar-wed":
+      // The native month-picker frame: Tue 3 keeps a dot, and Wed 4 shows Launch stand-up, Dentist and Call with Priya.
+      store.addEvent({ title: "Launch stand-up", calendarId: w.work, start: `${day(3)}T09:00`, end: `${day(3)}T09:30` });
+      store.addEvent({ title: "Launch stand-up", calendarId: w.work, start: `${day(4)}T09:00`, end: `${day(4)}T09:30` });
+      store.addEvent({ title: "Dentist", calendarId: w.work, start: `${day(4)}T10:00`, end: `${day(4)}T11:00`, place: "Dr Lee" });
+      store.addEvent({ title: "Call with Priya", calendarId: w.family, start: `${day(4)}T14:00`, end: `${day(4)}T14:45` });
+      return;
     case "phone-day-empty-wed":
     case "phone-day-empty-fri":
       return;
-    case "today-event": {
+    case "today-event":
+    case "today-event-panel": {
       // The event panel frames: Book club with a place, a repeat and a reminder, and Monday's agenda items.
       todayData(store, w);
       const club = store.getState().events.find((e) => e.title === "Book club")!;
       store.deleteEvent(club.id);
-      store.addEvent({
+      const book = store.addEvent({
         title: "Book club",
         calendarId: w.personal,
         start: `${day(7)}T15:00`,
@@ -241,6 +316,16 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       });
       store.addEvent({ title: "Launch stand-up", calendarId: w.work, start: `${day(9)}T09:00`, end: `${day(9)}T09:30` });
       store.addEvent({ title: "Swim", calendarId: w.personal, start: `${day(9)}T18:00`, end: `${day(9)}T19:00` });
+      if (scenario === "today-event-panel") {
+        // The native event-panel frame adds two people and a note; Monday's Launch stand-up, Standup and Swim are already in today's sample.
+        store.updateEvent(book.id, {
+          people: [
+            { email: "maya@example.test", response: "accepted" },
+            { email: "jordan@example.test", response: "none" },
+          ],
+          notes: "This month: “The Remains of the Day”.",
+        });
+      }
       return;
     }
     case "lists-groceries": {
@@ -265,7 +350,7 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
     }
     case "today-long": {
       todayData(store, w);
-      const home = store.addList("Home", "c3");
+      const home = store.addList("Home renovation", "c3");
       const club = store.addList("Book club", "c3");
       const ev = (title: string, from: string, to: string, calendarId: string, place: string) =>
         store.addEvent({ title, calendarId, start: `${day(7)}T${from}`, end: `${day(7)}T${to}`, place });
@@ -326,6 +411,12 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       store.addEvent({ title: "Spanish lesson", calendarId: w.family, start: `${day(10)}T19:00`, end: `${day(10)}T20:00`, repeat: { frequency: "weekly", interval: 1, weekdays: [], end: { type: "never" } } });
       return;
     }
+    case "calendar-empty": {
+      // Agenda with nothing in the next seven days; four tasks are due, so the shell keeps its counts.
+      todayData(store, w);
+      for (const e of store.getState().events) store.deleteEvent(e.id);
+      return;
+    }
     case "week-all-day": {
       const event = (title: string, d: number, from: string, to: string, calendarId: string) =>
         store.addEvent({ title, calendarId, start: `${day(d)}T${from}`, end: `${day(d)}T${to}` });
@@ -359,6 +450,32 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
         const bugTag = store.addTag("bug", "c1");
         const email = store.addTag("email", "c2");
         void errands;
+        store.setTaskTag(bug.id, bugTag.id, true);
+        store.setTaskTag(bug.id, email.id, true);
+      }
+      return;
+    }
+    case "task-panel-tasks":
+    case "task-panel-tasks-tags":
+    case "task-panel-tasks-progress": {
+      // The panel frames over the Tasks sample (nf-task-panel*): the one task carries notes, three steps and its state.
+      tasksData(store, w);
+      const bug = store.getState().tasks.find((t) => t.title === "Fix the sign-up email bug")!;
+      store.updateTask(bug.id, {
+        reminder: 60,
+        notes: "The welcome email is sent twice when someone signs up with a passkey.",
+        checklist: [
+          { id: "c1", title: "Reproduce it", done: true, order: "a" },
+          { id: "c2", title: "Ship the fix", done: false, order: "b" },
+          { id: "c3", title: "Tell support", done: false, order: "c" },
+        ],
+        status: scenario === "task-panel-tasks-progress" ? "in_progress" : null,
+      });
+      if (scenario === "task-panel-tasks-tags") {
+        // errands exists but is not on the task, so searching "er" lists it beside Create tag “er”.
+        store.addTag("errands", "c4");
+        const bugTag = store.addTag("bug", "c1");
+        const email = store.addTag("email", "c2");
         store.setTaskTag(bug.id, bugTag.id, true);
         store.setTaskTag(bug.id, email.id, true);
       }
@@ -404,6 +521,72 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       store.setDone(add("Measure the cabinets", day(3), kitchen.id).id, true);
       return;
     }
+    case "projects": {
+      homeRenovation(store);
+      return;
+    }
+    case "projects-done": {
+      const home = homeRenovation(store);
+      store.updateProject(home, { archived: true });
+      return;
+    }
+    case "completed": {
+      // nf-completed: four finished tasks (newest first), two deleted, and the Home renovation project behind them.
+      todayData(store, w);
+      homeRenovation(store);
+      const task = (title: string) => store.getState().tasks.find((t) => t.title === title)!;
+      const finish = (title: string, completedAt: string) => {
+        const t = task(title);
+        if (!t.done) store.setDone(t.id, true);
+        store.updateTask(t.id, { completedAt });
+      };
+      store.updateTask(task("Reply to the school about the trip").id, { listId: w.workList });
+      finish("Reply to the school about the trip", `${day(7)}T09:00:00.000Z`);
+      finish("Measure the cabinets", `${day(5)}T10:00:00.000Z`);
+      finish("Book the venue", `${day(4)}T15:00:00.000Z`);
+      finish("Order the cake", `${day(3)}T11:00:00.000Z`);
+      const bin = (title: string, deletedAt: string) => {
+        const t = task(title);
+        store.deleteTask(t.id);
+        // The dev store accepts the delete stamp through updateTask at runtime; the public patch type only lists editable fields.
+        (store as unknown as { updateTask(id: string, patch: Record<string, unknown>): void }).updateTask(t.id, { deletedAt });
+      };
+      store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands });
+      bin("Prepare the launch slides", `${day(7)}T08:00:00.000Z`);
+      bin("Book the dentist", `${day(6)}T18:00:00.000Z`);
+      return;
+    }
+    case "notifications": {
+      // nf-notifications: today's tasks carry a reminder "1 day before", so they are due at 09:30; the overdue one too.
+      todayData(store, w);
+      for (const title of ["Send the launch brief to Priya", "Fix the sign-up email bug", "Review the Q2 budget"]) {
+        store.updateTask(store.getState().tasks.find((t) => t.title === title)!.id, { reminder: 1440 });
+      }
+      return;
+    }
+    case "settings": {
+      // Settings samples (nf-settings-*): today's tasks with reminders due, the calendars list, and the tag counts.
+      todayData(store, w);
+      for (const title of ["Send the launch brief to Priya", "Fix the sign-up email bug", "Review the Q2 budget"]) {
+        store.updateTask(store.getState().tasks.find((t) => t.title === title)!.id, { reminder: 1440 });
+      }
+      store.addCalendar("Home", "c4");
+      const school = store.addSubscription("School holidays", "c4", "https://calendar.example.com/school.ics");
+      store.replaceFeedEvents(school.id, []);
+      store.failSubscription(school.id, "The calendar’s server took too long to answer.");
+      const publicHolidays = store.addSubscription("Public holidays", "c2", "https://calendar.example.com/public.ics");
+      store.replaceFeedEvents(publicHolidays.id, []);
+      store.addTag("errands", "c2");
+      const bug = store.addTag("bug", "c4");
+      const email = store.addTag("email", "c1");
+      const fix = store.getState().tasks.find((t) => t.title === "Fix the sign-up email bug")!;
+      store.setTaskTag(fix.id, bug.id, true);
+      store.setTaskTag(fix.id, email.id, true);
+      const travel = store.addTag("travel", "c3");
+      store.deleteTag(travel.id);
+      (store as unknown as { updateTag(id: string, patch: Record<string, unknown>): void }).updateTag(travel.id, { deletedAt: "2026-11-03T10:00:00.000Z" });
+      return;
+    }
     case "search-data": {
       todayData(store, w);
       store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands });
@@ -411,17 +594,7 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       return;
     }
     case "tasks": {
-      const home = store.addList("Book club", "c3");
-      const reno = store.addList("Home renovation", "c4");
-      store.addTask({ title: "Review the Q2 budget", due: day(6), listId: w.workList, priority: "high" });
-      store.addTask({ title: "Send the launch brief to Priya", due: `${day(7)}T12:00`, listId: w.workList, priority: "high" });
-      store.addTask({ title: "Fix the sign-up email bug", due: `${day(7)}T17:00`, listId: w.workList, priority: "high" });
-      const table = store.addTask({ title: "Book a table for the book club", due: day(7), listId: home.id, priority: "medium" });
-      store.updateTask(table.id, { status: "blocked" });
-      store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands, priority: "medium" });
-      store.addTask({ title: "Choose kitchen tiles", due: day(9), listId: reno.id, priority: "medium" });
-      store.addTask({ title: "Prepare the launch slides", due: day(12), listId: w.workList, priority: "low" });
-      store.setDone(store.addTask({ title: "Reply to the school about the trip", due: day(7), listId: w.workList }).id, true);
+      tasksData(store, w);
       return;
     }
   }

@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { statusOf } from "../../core/planner/taskStatus";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { Link } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
+import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
+import { usePageAction } from "../../ui/product/PageAction";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { EmptyState } from "../../ui/primitives/EmptyState";
 import { Icon } from "../../ui/primitives/Icon";
@@ -27,10 +29,10 @@ function ProjectRow({ task }: { task: Task }) {
   const now = useNow();
   const act = needsAction(task, now);
   return (
-    <li className={task.done ? "row done" : "row"} data-row-id={task.id} data-done={task.done} style={{ gridTemplateColumns: "var(--sp-16) minmax(0,1fr) auto" }}>
+    <li className={task.done ? "pp-row done" : "pp-row"} data-row-id={task.id} data-done={task.done}>
       <input type="checkbox" className="check" checked={task.done} aria-label={`Complete ${task.title}`} onChange={(e) => toggle(e.target.checked)} />
       <button type="button" className="what link-btn" onClick={open}>{task.title}</button>
-      <span className="meta" style={act ? { color: "var(--amber-text)", fontWeight: "var(--fw-medium)" } : undefined}>{task.done ? "Done" : dueText(task, now)}</span>
+      <span className={act ? "when amber" : "when"}>{task.done ? "Done" : dueText(task, now)}</span>
     </li>
   );
 }
@@ -48,7 +50,7 @@ function SectionHeader({ project, lane, index, count }: { project: Project; lane
   };
 
   return (
-    <div className="bh">
+    <div className="pp-sechead">
       {renaming && section ? (
         <form
           onSubmit={(e) => {
@@ -61,7 +63,7 @@ function SectionHeader({ project, lane, index, count }: { project: Project; lane
       ) : (
         <b>{lane.name}</b>
       )}
-      <span className="group-tools">
+      <span className="pp-tools group-tools">
         {section && (
           <>
             <button type="button" className="icon-btn" aria-label={`Move ${lane.name} up`} disabled={index === 0} onClick={() => store.moveSection(project.id, section, "up")}>
@@ -78,7 +80,7 @@ function SectionHeader({ project, lane, index, count }: { project: Project; lane
             </button>
           </>
         )}
-        <span style={{ marginLeft: "var(--sp-8)" }}>{done} of {lane.tasks.length}</span>
+        <span className="pp-count">{done} of {lane.tasks.length}</span>
       </span>
     </div>
   );
@@ -93,13 +95,11 @@ function TasksTab({ project }: { project: Project }) {
   const realSections = lanes.filter((l) => l.sectionId !== null);
 
   return (
-    <div className="cols">
-      <div className="blk">
+    <div className="pp-cols">
+      <div>
         {lanes.map((lane, i) => (
-          <section key={lane.sectionId ?? "none"} aria-label={lane.name}>
-            <div style={i > 0 ? { paddingTop: 16 } : undefined}>
-              <SectionHeader project={project} lane={lane} index={realSections.indexOf(lane)} count={realSections.length} />
-            </div>
+          <section key={lane.sectionId ?? "none"} aria-label={lane.name} className={i === 0 ? "pp-sec" : "pp-sec"}>
+            <SectionHeader project={project} lane={lane} index={realSections.indexOf(lane)} count={realSections.length} />
             {lane.tasks.length === 0 ? (
               <p className="quiet note" style={{ padding: "var(--sp-6) 0" }}>No tasks in this section.</p>
             ) : (
@@ -110,8 +110,7 @@ function TasksTab({ project }: { project: Project }) {
           </section>
         ))}
         <form
-          className="inline-form"
-          style={{ marginTop: "var(--sp-16)" }}
+          className="pp-addsec inline-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (!newSection.trim()) return;
@@ -120,15 +119,15 @@ function TasksTab({ project }: { project: Project }) {
           }}
         >
           <input className="field" aria-label="New section name" placeholder="Add a section" value={newSection} onChange={(e) => setNewSection(e.target.value)} />
-          <button type="submit" className="ghost" disabled={!newSection.trim()}>Add section</button>
+          <button type="submit" className="btn ghost sm" disabled={!newSection.trim()}>Add section</button>
         </form>
       </div>
-      <div className="blk aside">
-        <div className="bh"><b>Progress</b><span></span></div>
-        <div className="meter" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.percent}><i style={{ width: `${stats.percent}%` }} /></div>
-        <div className="kv" style={{ marginTop: "var(--sp-6)" }}><span>Done</span><b>{stats.done} of {stats.total} tasks</b></div>
-        <div className="kv"><span>Next</span><b>{stats.next?.title ?? "Nothing open"}</b></div>
-      </div>
+      <aside className="pp-aside" aria-label="Progress">
+        <div className="pp-sub">Progress</div>
+        <div className="meter pp-progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.percent}><i style={{ width: `${stats.percent}%` }} /></div>
+        <div className="pp-kv"><span>Done</span><b>{stats.done} of {stats.total} tasks</b></div>
+        <div className="pp-kv"><span>Next</span><b>{stats.next?.title ?? "Nothing open"}</b></div>
+      </aside>
     </div>
   );
 }
@@ -157,7 +156,7 @@ function ProjectCard({ task, lanes, laneKey, index, of }: { task: Task; lanes: {
   };
   return (
     <li
-      className="tcard"
+      className={task.done ? "tcard done" : "tcard"}
       data-row-id={task.id}
       data-done={task.done}
       tabIndex={0}
@@ -170,8 +169,8 @@ function ProjectCard({ task, lanes, laneKey, index, of }: { task: Task; lanes: {
         focusCard(task.id);
       }}
     >
-      <button type="button" className="tt link-btn" onClick={() => open(task.id)}>{task.title}{!task.done && statusOf(task) === "blocked" && <span className="t3"> · Blocked</span>}</button>
-      <span className="m" style={needsAction(task, now) ? { color: "var(--amber-text)" } : undefined}>{task.done ? "Done" : task.due ? formatDue(task.due, now) : ""}</span>
+      <button type="button" className="tt tc-title link-btn" onClick={() => open(task.id)}>{task.title}{!task.done && statusOf(task) === "blocked" && <span className="t3"> · Blocked</span>}</button>
+      <span className={needsAction(task, now) ? "m tc-meta amber" : "m tc-meta"}>{task.done ? "Done" : task.due ? formatDue(task.due, now) : ""}</span>
       <CardMenu title={task.title} lanes={lanes} current={laneKey} done={task.done} onOpen={() => open(task.id)} onMarkDone={() => { move("done"); focusCard(task.id); }} onMove={(k) => { move(k); focusCard(task.id); }} />
     </li>
   );
@@ -189,7 +188,7 @@ function BoardTab({ project }: { project: Project }) {
   const laneChoices = all.map((l) => ({ key: l.key, label: l.name }));
   return (
     <>
-    <div className="board scroll" style={{ gridTemplateColumns: `repeat(${all.length}, minmax(var(--sp-200), 1fr))` }}>
+    <div className="pp-board board" style={{ gridTemplateColumns: `repeat(${all.length}, minmax(0, 1fr))` }}>
       {all.map((lane) => (
         <section key={lane.key} className="lane" aria-label={lane.name}>
           <h2 className="lane-h">{lane.name}<span>{lane.tasks.length}</span></h2>
@@ -199,7 +198,7 @@ function BoardTab({ project }: { project: Project }) {
         </section>
       ))}
     </div>
-    <p className="board-hint">
+    <p className="pp-hint board-hint">
       <kbd>Tab</kbd> reaches a card · <kbd>Enter</kbd> or <kbd>Space</kbd> on … opens the menu · <kbd>Alt+←</kbd> <kbd>Alt+→</kbd> move the card one lane.
     </p>
   </>
@@ -225,37 +224,47 @@ function CalendarTab({ project }: { project: Project }) {
 
   return (
     <>
-      <div className="filters">
-        <button type="button" className="ghost icon" aria-label="Previous month" onClick={() => step(-1)}><Icon name="left" small /></button>
+      <div className="pp-calbar">
+        <button type="button" className="icon-btn" aria-label="Previous month" title="Previous month" onClick={() => step(-1)}><Icon name="left" small /></button>
         <b aria-live="polite">{MONTHS[first.getMonth()]} {first.getFullYear()}</b>
-        <button type="button" className="ghost icon" aria-label="Next month" onClick={() => step(1)}><Icon name="right" small /></button>
+        <button type="button" className="icon-btn" aria-label="Next month" title="Next month" onClick={() => step(1)}><Icon name="right" small /></button>
         {undated > 0 && <span className="t3" style={{ marginLeft: "auto" }}>{undated} {undated === 1 ? "task has" : "tasks have"} no date</span>}
       </div>
-      <div className="month" role="grid" aria-label="Project calendar">
-        {order.map((d) => (
-          <div className="mh" role="columnheader" key={d}>{WEEKDAYS[d]!.slice(0, 3)}</div>
-        ))}
-        {shownDays.map((day) => {
-          const date = dateOf(day);
-          const here = mine.filter((t) => t.due !== null && t.due.slice(0, 10) === day);
-          const cls = ["md", day === today ? "today" : "", date.getMonth() === first.getMonth() ? "" : "out"].filter(Boolean).join(" ");
-          return (
-            <div className={cls} role="gridcell" key={day} data-day={day}>
-              <span className="n">{date.getDate()}</span>
-              {here.length > 0 && <VirtualList as="div" className="virtual-stack" totalCount={mine.length} items={here} getKey={(task) => task.id} estimateSize={20}>
-                {(t) => (
-                <button key={t.id} type="button" className="chipx" data-row-id={t.id} style={t.done ? { textDecoration: "line-through", color: "var(--t3)" } : undefined} onClick={() => open(t.id)}>
-                  <Swatch colour={project.colour} />
-                  {t.title}
-                </button>
-                )}
-              </VirtualList>}
-            </div>
-          );
-        })}
+      <div className="pp-cal" role="grid" aria-label="Project calendar">
+        <div className="cv-mhead" role="row">
+          {order.map((d) => (
+            <span className="cv-mh" role="columnheader" key={d}>{WEEKDAYS[d]!.slice(0, 3)}</span>
+          ))}
+        </div>
+        <div className="cv-mgrid">
+          {shownDays.map((day) => {
+            const date = dateOf(day);
+            const here = mine.filter((t) => t.due !== null && t.due.slice(0, 10) === day);
+            const cls = ["cv-md", day === today ? "today" : "", date.getMonth() === first.getMonth() ? "" : "out"].filter(Boolean).join(" ");
+            return (
+              <div className={cls} role="gridcell" key={day} data-day={day}>
+                <span className="cv-n">{date.getDate()}</span>
+                {here.map((t) => (
+                  <button key={t.id} type="button" className={t.done ? "cv-mchip done" : "cv-mchip"} data-row-id={t.id} onClick={() => open(t.id)}>
+                    <Swatch colour={project.colour} />
+                    <span className="cv-mtitle">{t.title}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </>
   );
+}
+
+/** The shell page action for a project page: Add task, starting in this project. A small component keeps the action's callback tied to the project id. */
+function ProjectAction({ projectId }: { projectId: string }) {
+  const { openNewTask } = useUi();
+  const startAddTask = useCallback(() => openNewTask({ projectId }), [openNewTask, projectId]);
+  usePageAction({ label: "Add task", icon: "plus", onClick: startAddTask });
+  return null;
 }
 
 export function ProjectPage({ id }: { id: string }) {
@@ -263,13 +272,14 @@ export function ProjectPage({ id }: { id: string }) {
   const projects = usePlannerSelector((state) => state.projects);
   const tasks = usePlannerSelector((state) => state.tasks);
   const ready = usePlannerSelector((state) => state.ready);
-  const ui = useUi();
   const now = useNow();
+  const ui = useUi();
+  // The shell top row (which owns the Add task page action) is not drawn on a phone, so the project page keeps its own Add task there.
+  const phone = useMediaQuery(PHONE_QUERY);
   const [tab, setTab] = useState<Tab>("tasks");
   const [editing, setEditing] = useState(false);
   const project = projects.find((p) => p.id === id);
   const stats = useMemo(() => projectStats(tasks, id), [tasks, id]);
-
   if (!project) {
     return ready ? (
       <EmptyState title="Project not found" body="It may have been removed on another device.">
@@ -281,35 +291,38 @@ export function ProjectPage({ id }: { id: string }) {
   const sub = [project.goal && `Due ${formatDue(project.goal, now)}`, `${stats.percent}%`, project.archived && "Done"].filter(Boolean).join(" · ");
 
   return (
-    <>
-      <div className="ph">
+    <div className="pg">
+      <ProjectAction projectId={project.id} />
+      <div className="pp-head">
         <h1>
           <Swatch colour={project.colour} /> {project.name}
         </h1>
-        <span className="sub">{sub}</span>
-        <div className="acts">
-          <Link to="/projects" className="ghost">All projects</Link>
-          <button type="button" className="ghost" onClick={() => setEditing(true)}>Edit</button>
-          <button type="button" className="ghost" onClick={() => store.updateProject(project.id, { archived: !project.archived })}>
+        <span className="page-sub">{sub}</span>
+        <div className="pg-acts">
+          {phone && (
+            <button type="button" className="btn keep" onClick={() => ui.openNewTask({ projectId: project.id })}>
+              <Icon name="plus" small />
+              Add task
+            </button>
+          )}
+          <Link to="/projects" className="btn ghost sm">All projects</Link>
+          <button type="button" className="btn ghost sm" onClick={() => setEditing(true)}>Edit</button>
+          <button type="button" className="btn ghost sm" onClick={() => store.updateProject(project.id, { archived: !project.archived })}>
             {project.archived ? "Reopen" : "Mark done"}
-          </button>
-          <button type="button" className="btn keep" onClick={() => ui.openNewTask({ projectId: project.id })}>
-            <Icon name="plus" small />
-            Add task
           </button>
         </div>
       </div>
-      <div role="tablist" aria-label="Project views" className="tabs2">
+      <div role="tablist" aria-label="Project views" className="pg-tabs">
         {(["tasks", "board", "calendar"] as const).map((t) => (
-          <button key={t} type="button" role="tab" id={`ptab-${t}`} aria-selected={tab === t} aria-controls="ptab-panel" className={tab === t ? "tab2 on" : "tab2"} onClick={() => setTab(t)}>
+          <button key={t} type="button" role="tab" id={`ptab-${t}`} aria-selected={tab === t} aria-controls="ptab-panel" className={tab === t ? "pg-tab on" : "pg-tab"} onClick={() => setTab(t)}>
             {t[0]!.toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="ptab-panel" aria-labelledby={`ptab-${tab}`} className="project-panel">
+      <div role="tabpanel" id="ptab-panel" aria-labelledby={`ptab-${tab}`} className="pp-panel">
         {tab === "tasks" ? <TasksTab project={project} /> : tab === "board" ? <BoardTab project={project} /> : <CalendarTab project={project} />}
       </div>
       {editing && <ProjectDialog project={project} onClose={() => setEditing(false)} />}
-    </>
+    </div>
   );
 }

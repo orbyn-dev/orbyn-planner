@@ -75,7 +75,7 @@ export function ExportSettings({ children }: { children?: ReactNode }) {
         {children}
       </div>
       {open && (
-        <Modal label="Export your data" onClose={busy ? () => undefined : close}>
+        <Modal label="Export your data" className="export-dialog" onClose={busy ? () => undefined : close}>
           <b className="card-title">Export your data</b>
           {step.name === "done" && (
             <span className="t2 line" role="status"><span className="pv-ok"><Icon name="check2" small /></span>Downloaded {step.file} · {fileSize(step.size)}</span>

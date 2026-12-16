@@ -15,6 +15,14 @@ const kit = import.meta.glob<string>("/tools/match/*.{ts,tsx,html,json}", { quer
 const runner = import.meta.glob<string>("/scripts/match.mjs", { query: "?raw", import: "default", eager: true });
 const isTest = (path: string) => /\.test\.tsx?$/.test(path);
 
+// The only engine-side modules the kit may import: the crypto registry, the in-memory key store, the in-process mock engine, the engine's module as the sync tests load it, the tests' stand-in crypto (the mock engine checks signatures with it), the
+// service type, the sync tests' mock-engine rig, the pure deleted-account store and the account state provider the Start over preview needs. Everything else (the real engine address, session, sockets) stays out.
+const ALLOWED = new Set(["../../src/core/account/authCrypto", "../../src/data/account/keyStore", "../../src/testing/MockEngine", "../../src/testing/FakeAuthCrypto", "../../src/testing/realModule", "../../src/testing/syncRig", "../../src/state/services/auth", "../../src/features/account/DeleteUnusedPage", "../../src/data/account/deletedAccount", "../../src/state/account"]);
+/** True when a direct kit import would reach account, sync, engine, testing or generated code without being explicitly allowed. */
+export function forbiddenKitImport(target: string): boolean {
+  return /\/(data\/(?:account|remote)(?:\/|$)|state\/services\/(?!auth)|state\/(?:sync|account)(?:\/|$)|core\/account\/(?!authCrypto)|core\/sync\/|testing\/|generated\/|engine\b)/.test(target) && !ALLOWED.has(target);
+}
+
 describe("the match kit stays out of the app", () => {
   it("no app file imports from tools/", () => {
     const offenders = Object.entries(app)
@@ -27,13 +35,10 @@ describe("the match kit stays out of the app", () => {
   it("the kit imports no real engine code and calls no network API; its pretend account is in-process", () => {
     const files = Object.entries(kit).filter(([path]) => !isTest(path));
     expect(files.map(([p]) => p)).toEqual(expect.arrayContaining(["/tools/match/fixture.ts", "/tools/match/mount.tsx", "/tools/match/main.tsx", "/tools/match/account.ts", "/tools/match/noSocket.ts"]));
-    // The only engine-side modules the kit may import: the crypto registry, the in-memory key store, the in-process mock engine, the engine's module as the sync tests load it, the tests' stand-in crypto (the mock engine checks signatures with it), the
-    // service type, and the sync tests' mock-engine rig. Everything else (the real engine address, session, sockets) stays out.
-    const allowed = new Set(["../../src/core/account/authCrypto", "../../src/data/account/keyStore", "../../src/testing/MockEngine", "../../src/testing/FakeAuthCrypto", "../../src/testing/realModule", "../../src/testing/syncRig", "../../src/state/services/auth", "../../src/features/account/DeleteUnusedPage"]);
     const offenders: string[] = [];
     for (const [path, code] of files) {
       const imports = [...code.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
-      for (const target of imports) if (/\/(data\/(?:account|remote)\/|state\/services\/(?!auth)|state\/(?:sync|account)\/|core\/account\/(?!authCrypto)|core\/sync\/|testing\/|generated\/|engine\b)/.test(target) && !allowed.has(target)) offenders.push(`${path} imports ${target}`);
+      for (const target of imports) if (forbiddenKitImport(target)) offenders.push(`${path} imports ${target}`);
       const code0 = code.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
       for (const word of ["fetch(", "XMLHttpRequest", "EventSource", "sendBeacon", "VITE_ENGINE_URL"]) if (code0.includes(word)) offenders.push(`${path} uses ${word}`);
       // The page's socket is replaced by one that never opens: the word may appear only there, and never with `new`.
@@ -41,6 +46,20 @@ describe("the match kit stays out of the app", () => {
       if (/new\s+WebSocket/.test(code0)) offenders.push(`${path} opens a WebSocket`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("the import rule catches bare state/account and state/sync paths, and allows only the named seam", () => {
+    expect(forbiddenKitImport("../../src/state/account")).toBe(false); // mount's AuthProvider, for the Start over preview
+    expect(forbiddenKitImport("../../src/state/account/session")).toBe(true);
+    expect(forbiddenKitImport("../../src/state/sync")).toBe(true);
+    expect(forbiddenKitImport("../../src/state/sync/syncController")).toBe(true);
+    expect(forbiddenKitImport("../../src/state/services/account")).toBe(true);
+    expect(forbiddenKitImport("../../src/state/services/auth")).toBe(false);
+    expect(forbiddenKitImport("../../src/data/account/deletedAccount")).toBe(false);
+    expect(forbiddenKitImport("../../src/data/account/keys")).toBe(true);
+    expect(forbiddenKitImport("../../src/data/remote/auth")).toBe(true);
+    expect(forbiddenKitImport("../../src/core/sync/outbox")).toBe(true);
+    expect(forbiddenKitImport("../../src/features/account")).toBe(false);
   });
 
   it("the runner only reaches the dev server, and its pinned values are the fixture's", () => {
