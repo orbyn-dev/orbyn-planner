@@ -16,6 +16,8 @@ export const SCENARIOS = [
   "today-empty",
   "today-all-day",
   "phone-today",
+  "phone-calendar",
+  "phone-calendar-wed",
   "week",
   "day",
   "phone-week",
@@ -46,6 +48,9 @@ export const SCENARIOS = [
   "task-panel-tasks-progress",
   "search-data",
   "week-sync-error",
+  "week-calendars",
+  "calendar-empty",
+  "today-event-panel",
   "lists-groceries",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
@@ -168,10 +173,22 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
     store.failSubscription(holidays.id, "The calendar’s server took too long to answer.");
     return;
   }
+  if (scenario === "week-calendars") {
+    // The week with a hidden local calendar and a healthy subscribed one (nf-cal-calendars).
+    seed(store, "week");
+    const home = store.addCalendar("Home", "c4");
+    store.updateCalendar(home.id, { visible: false });
+    store.addSubscription("School holidays", "c1", "https://calendar.example.com/school.ics");
+    return;
+  }
   const taskPanelSample = scenario === "task-panel-tasks" || scenario === "task-panel-tasks-tags" || scenario === "task-panel-tasks-progress";
   const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board" && !taskPanelSample);
   switch (scenario) {
     case "today":
+      todayData(store, w);
+      return;
+    case "phone-calendar":
+      // The native phone Calendar frame draws today's full titles (phone-today shortens them for the old phone frames).
       todayData(store, w);
       return;
     case "phone-today":
@@ -241,15 +258,23 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       store.addEvent({ title: "Dentist", calendarId: w.work, start: `${day(4)}T10:00`, end: `${day(4)}T11:00`, place: "Dr Lee" });
       store.addEvent({ title: "Call with Priya", calendarId: w.family, start: `${day(4)}T14:00`, end: `${day(4)}T14:45` });
       return;
+    case "phone-calendar-wed":
+      // The native month-picker frame: Tue 3 keeps a dot, and Wed 4 shows Launch stand-up, Dentist and Call with Priya.
+      store.addEvent({ title: "Launch stand-up", calendarId: w.work, start: `${day(3)}T09:00`, end: `${day(3)}T09:30` });
+      store.addEvent({ title: "Launch stand-up", calendarId: w.work, start: `${day(4)}T09:00`, end: `${day(4)}T09:30` });
+      store.addEvent({ title: "Dentist", calendarId: w.work, start: `${day(4)}T10:00`, end: `${day(4)}T11:00`, place: "Dr Lee" });
+      store.addEvent({ title: "Call with Priya", calendarId: w.family, start: `${day(4)}T14:00`, end: `${day(4)}T14:45` });
+      return;
     case "phone-day-empty-wed":
     case "phone-day-empty-fri":
       return;
-    case "today-event": {
+    case "today-event":
+    case "today-event-panel": {
       // The event panel frames: Book club with a place, a repeat and a reminder, and Monday's agenda items.
       todayData(store, w);
       const club = store.getState().events.find((e) => e.title === "Book club")!;
       store.deleteEvent(club.id);
-      store.addEvent({
+      const book = store.addEvent({
         title: "Book club",
         calendarId: w.personal,
         start: `${day(7)}T15:00`,
@@ -260,6 +285,16 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       });
       store.addEvent({ title: "Launch stand-up", calendarId: w.work, start: `${day(9)}T09:00`, end: `${day(9)}T09:30` });
       store.addEvent({ title: "Swim", calendarId: w.personal, start: `${day(9)}T18:00`, end: `${day(9)}T19:00` });
+      if (scenario === "today-event-panel") {
+        // The native event-panel frame adds two people and a note; Monday's Launch stand-up, Standup and Swim are already in today's sample.
+        store.updateEvent(book.id, {
+          people: [
+            { email: "maya@example.test", response: "accepted" },
+            { email: "jordan@example.test", response: "none" },
+          ],
+          notes: "This month: “The Remains of the Day”.",
+        });
+      }
       return;
     }
     case "lists-groceries": {
@@ -343,6 +378,12 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       store.addEvent({ title: "Swim", calendarId: store.addCalendar("Home", "c4").id, start: `${day(9)}T18:00`, end: `${day(9)}T19:00` });
       store.addEvent({ title: "Site visit with Jordan", calendarId: w.personal, start: `${day(10)}T10:00`, end: `${day(10)}T11:00`, place: "Home" });
       store.addEvent({ title: "Spanish lesson", calendarId: w.family, start: `${day(10)}T19:00`, end: `${day(10)}T20:00`, repeat: { frequency: "weekly", interval: 1, weekdays: [], end: { type: "never" } } });
+      return;
+    }
+    case "calendar-empty": {
+      // Agenda with nothing in the next seven days; four tasks are due, so the shell keeps its counts.
+      todayData(store, w);
+      for (const e of store.getState().events) store.deleteEvent(e.id);
       return;
     }
     case "week-all-day": {

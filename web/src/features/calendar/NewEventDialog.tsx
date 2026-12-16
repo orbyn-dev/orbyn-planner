@@ -3,6 +3,7 @@ import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
 import { Portal } from "../../ui/primitives/Portal";
+import { Icon } from "../../ui/primitives/Icon";
 import { WhenField } from "../../ui/primitives/WhenField";
 import type { When } from "../../core/planner/whenParser";
 import { useDialog } from "../../ui/primitives/useDialog";
@@ -29,6 +30,7 @@ export function NewEventDialog() {
   const { prefs } = usePrefs();
   const writable = calendars.filter((c) => c.kind.type === "local");
   const [calendarId, setCalendarId] = useState(writable[0]?.id ?? "");
+  const currentCalendar = writable.find((c) => c.id === calendarId);
   const [repeat, setRepeat] = useState<RepeatChoice>("never");
   const [reminder, setReminder] = useState<number | null>(null);
   const [people, setPeople] = useState("");
@@ -56,7 +58,7 @@ export function NewEventDialog() {
   return (
     <Portal>
       <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && ui.closeNewEvent()}>
-        <div ref={ref} className="authcard" style={{ width: "var(--sp-480)" }} role="dialog" aria-modal="true" aria-label="New event" tabIndex={-1}>
+        <div ref={ref} className="authcard nt-dialog ne-dialog" role="dialog" aria-modal="true" aria-label="New event" tabIndex={-1}>
           <b className="card-title">New event</b>
           <form
             className="form"
@@ -69,36 +71,44 @@ export function NewEventDialog() {
             <input id="ne-title" className="field" data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} />
             <WhenField label="When" kind="event" value={when} now={now} weekStart={prefs.weekStart} onChange={(w) => w && setWhen(w)} />
             <label htmlFor="ne-cal">Calendar</label>
-            <select id="ne-cal" className="field" value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
-              {writable.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-            <div className="kv">
-              <label htmlFor="ne-repeat">Repeat</label>
-              <b className="ctl">
-                <select id="ne-repeat" className="inp" value={repeat} onChange={(e) => setRepeat(e.target.value as RepeatChoice)}>
-                  {REPEAT_CHOICES.map((c) => (
-                    <option key={c.value} value={c.value}>{c.label}</option>
-                  ))}
-                </select>
-              </b>
+            <div className="nt-select">
+              <span className="nt-dot" style={{ background: `var(--${currentCalendar?.colour ?? "c1"})` }} aria-hidden="true" />
+              <select id="ne-cal" className="field" value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
+                {writable.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <Icon name="down" small />
             </div>
-            <div className="kv">
-              <label htmlFor="ne-reminder">Reminder</label>
-              <b className="ctl">
-                <select id="ne-reminder" className="inp" value={reminder ?? ""} onChange={(e) => setReminder(e.target.value === "" ? null : Number(e.target.value))}>
-                  {REMINDERS.map((r) => (
-                    <option key={r.label} value={r.value ?? ""}>{r.label}</option>
-                  ))}
-                </select>
-              </b>
-            </div>
-            <div className="kv">
-              <label htmlFor="ne-people">Invite people</label>
-              <b className="ctl">
-                <input id="ne-people" className="inp" placeholder="Add by email" value={people} onChange={(e) => setPeople(e.target.value)} />
-              </b>
+            <div className="nt-rows">
+              <div className="kv">
+                <label htmlFor="ne-repeat">Repeat</label>
+                <b className="ctl">
+                  <select id="ne-repeat" className="inp" value={repeat} onChange={(e) => setRepeat(e.target.value as RepeatChoice)}>
+                    {REPEAT_CHOICES.map((c) => (
+                      <option key={c.value} value={c.value}>{c.label}</option>
+                    ))}
+                  </select>
+                  <Icon name="down" small />
+                </b>
+              </div>
+              <div className="kv">
+                <label htmlFor="ne-reminder">Reminder</label>
+                <b className="ctl">
+                  <select id="ne-reminder" className="inp" value={reminder ?? ""} onChange={(e) => setReminder(e.target.value === "" ? null : Number(e.target.value))}>
+                    {REMINDERS.map((r) => (
+                      <option key={r.label} value={r.value ?? ""}>{r.label}</option>
+                    ))}
+                  </select>
+                  <Icon name="down" small />
+                </b>
+              </div>
+              <div className="kv">
+                <label htmlFor="ne-people">Invite people</label>
+                <b className="ctl">
+                  <input id="ne-people" className="inp" placeholder="Add by email" value={people} onChange={(e) => setPeople(e.target.value)} />
+                </b>
+              </div>
             </div>
             <div className="dialog-actions">
               <button type="button" className="ghost" onClick={ui.closeNewEvent}>Cancel</button>

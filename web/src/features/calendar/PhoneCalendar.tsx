@@ -24,7 +24,7 @@ function TaskLine({ task }: { task: Task }) {
   const { open } = useTaskActions(task);
   const parsed = task.due ? parseDue(task.due) : null;
   return (
-    <li className={task.done ? "row done" : "row"} data-row-id={task.id}>
+    <li className={task.done ? "p-cal-row done" : "p-cal-row"} data-row-id={task.id}>
       <span className="time">{parsed?.hasTime ? formatTime(parsed.date) : "Any"}</span>
       <Check task={task} />
       <button type="button" className="what link-btn" onClick={open}>{task.title}</button>
@@ -148,50 +148,46 @@ export function PhoneCalendar({ today }: { today: string }) {
   if (!ready) return <div className="empty" role="status">Loading events</div>;
 
   return (
-    <>
-      <div className="ph pm-head">
-        <h1>
-          <button type="button" className="month-title" aria-haspopup="dialog" onClick={() => setPicker(true)}>{month}<Icon name="down" small /></button>
-        </h1>
-        {day !== today && <button type="button" className="link-btn quiet-link pm-today" onClick={() => go(today)}>Today</button>}
-        <span className="sub">{sub}</span>
-        {/* On a phone the pill is only for a planner that lives here ("On this device"), or when something is wrong or offline: a synced account has none. */}
-        <div className="acts">{status.kind !== "synced" && <SyncLine status={status} onRetry={retry} />}</div>
+    <div className="p-cal">
+      <div className="p-cal-top">
+        <button type="button" className="p-cal-month" aria-haspopup="dialog" onClick={() => setPicker(true)}>{month}<Icon name="down" small /></button>
+        {day !== today && <button type="button" className="p-cal-today" onClick={() => go(today)}>Today</button>}
       </div>
-      <div className="pad">
-        <div className="pm-day" role="group" aria-label="Days" onKeyDown={keys} {...touch(5)}>
-          {strip.map((d) => (
-            <button key={d} type="button" className={[d === day && "on", d === today && "today"].filter(Boolean).join(" ") || undefined} aria-pressed={d === day} aria-current={d === today ? "date" : undefined} aria-label={dayName(d)} onClick={() => go(d)}>
-              {WEEKDAYS[dateOf(d).getDay()]!.slice(0, 3)}
-              <b>{dateOf(d).getDate()}</b>
-              <i style={{ visibility: withEvents.has(d) ? "visible" : "hidden" }} />
-            </button>
-          ))}
-        </div>
-        <div className="pm-list" data-direction={direction ?? undefined} {...touch(1)}>
-          <div className="bh"><b>{dayName(day)}</b><span>{count}</span></div>
-          {items.length === 0 ? (
-            <p className="t3 pm-empty">Nothing planned</p>
-          ) : (
-            <VirtualList items={items} getKey={(item) => item.kind === "event" ? `event:${item.o.event.id}:${item.o.date}` : `task:${item.t.id}`} getRowId={(item) => item.kind === "event" ? item.o.event.id : item.t.id}>
-              {(item) => item.kind === "event" ? (
-                  <li className="row" data-row-id={item.o.event.id}>
-                    <span className="time">{item.o.allDay ? "All day" : formatTime(parseDue(item.o.start).date)}</span>
-                    <span className="sw" style={{ background: colourOf(calendars, item.o.event) }} aria-hidden="true" />
-                    <button type="button" className="what link-btn" onClick={() => ui.openEvent(item.o.event.id, item.o.date)}>{item.o.event.title}</button>
-                    <span className="meta">{phoneEventMeta(item.o)}</span>
-                  </li>
-                ) : (
-                  <TaskLine task={item.t} />
-                )}
-            </VirtualList>
-          )}
-          {lastSynced && (
-            <div className="bh"><b>Last synced</b><span>{formatTime(new Date(lastSynced))}</span></div>
-          )}
-        </div>
+      <div className="p-cal-sub">{sub}</div>
+      {/* On a phone a synced account has no pill; one appears for a planner that lives here, or when offline or in error. */}
+      {status.kind !== "synced" && <div className="p-cal-sync"><SyncLine status={status} onRetry={retry} /></div>}
+      <div className="p-strip" role="group" aria-label="Days" onKeyDown={keys} {...touch(5)}>
+        {strip.map((d) => (
+          <button key={d} type="button" className={["p-day", d === day && "on", d === today && "today"].filter(Boolean).join(" ")} aria-pressed={d === day} aria-current={d === today ? "date" : undefined} aria-label={dayName(d)} onClick={() => go(d)}>
+            <span>{WEEKDAYS[dateOf(d).getDay()]!.slice(0, 3)}</span>
+            <b>{dateOf(d).getDate()}</b>
+            <i className={withEvents.has(d) ? "pd on" : "pd"} style={{ visibility: withEvents.has(d) ? "visible" : "hidden" }} />
+          </button>
+        ))}
+      </div>
+      <div className="p-cal-h"><b>{dayName(day)}</b><span>{count}</span></div>
+      <div className="pm-list p-cal-list" data-direction={direction ?? undefined} {...touch(1)}>
+        {items.length === 0 ? (
+          <p className="p-cal-empty t3">Nothing planned</p>
+        ) : (
+          <VirtualList className="p-cal-rows" items={items} getKey={(item) => item.kind === "event" ? `event:${item.o.event.id}:${item.o.date}` : `task:${item.t.id}`} getRowId={(item) => item.kind === "event" ? item.o.event.id : item.t.id}>
+            {(item) => item.kind === "event" ? (
+                <li className="p-cal-row" data-row-id={item.o.event.id}>
+                  <span className="time">{item.o.allDay ? "All day" : formatTime(parseDue(item.o.start).date)}</span>
+                  <span className="sw" style={{ background: colourOf(calendars, item.o.event) }} aria-hidden="true" />
+                  <button type="button" className="what link-btn" onClick={() => ui.openEvent(item.o.event.id, item.o.date)}>{item.o.event.title}</button>
+                  <span className="meta">{phoneEventMeta(item.o)}</span>
+                </li>
+              ) : (
+                <TaskLine task={item.t} />
+              )}
+          </VirtualList>
+        )}
+        {lastSynced && (
+          <div className="p-cal-last"><b>Last synced</b><span>{formatTime(new Date(lastSynced))}</span></div>
+        )}
       </div>
       {picker && <MonthPicker selected={day} today={today} onPick={go} onClose={() => setPicker(false)} />}
-    </>
+    </div>
   );
 }

@@ -184,8 +184,9 @@ async function guardNetwork(context, label, strict = true) {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin !== origin && frame.feedHost && url.hostname === frame.feedHost) {
-      // A calendar feed the frame subscribes to: answered here (never reaches a real host).
+      // A calendar feed the frame subscribes to: answered here (never reaches a real host). `feed: "empty"` is a healthy feed with no events.
       if (frame.feed === "hang") return;
+      if (frame.feed === "empty") return route.fulfill({ status: 200, contentType: "text/calendar", body: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Orbyn match//EN\r\nEND:VCALENDAR\r\n" });
       return route.fulfill({ status: 404, contentType: "text/plain", body: "not found" });
     }
     if (url.origin !== origin) {

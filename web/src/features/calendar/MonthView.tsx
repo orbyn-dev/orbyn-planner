@@ -51,60 +51,62 @@ export function MonthView({ days, anchor, occurrences, today, weekStart, onDay }
   const weeks = Array.from({ length: shownDays.length / 7 }, (_, i) => shownDays.slice(i * 7, i * 7 + 7));
 
   return (
-    <div className="month" role="grid" aria-label="Month">
-      <div role="row" className="month-row">
+    <div className="cv-month" role="grid" aria-label="Month">
+      <div className="cv-mhead" role="row">
         {order.map((d) => (
-          <div className="mh" role="columnheader" key={d}>{WEEKDAYS[d]!.slice(0, 3)}</div>
+          <span role="columnheader" className="cv-mh" key={d}>{WEEKDAYS[d]!.slice(0, 3)}</span>
         ))}
       </div>
-      {weeks.map((week) => (
-        <div role="row" className="month-row" key={week[0]}>
-          {week.map((day) => {
-            const date = dateOf(day);
-            const inMonth = date.getMonth() === month;
-            if (day > lastOfMonth) return <div className="md after" role="gridcell" aria-hidden="true" key={day} />;
-            const here = occurrences.filter((o) => touchesDay(o, day));
-            const classes = ["md", day === today ? "today" : "", inMonth ? "" : "out", dots && ui.dayKey === day ? "sel" : ""].filter(Boolean).join(" ");
-            return (
-              <div
-                className={classes}
-                role="gridcell"
-                key={day}
-                data-day={day}
-                tabIndex={day === stop ? 0 : -1}
-                aria-label={`${WEEKDAYS[date.getDay()]} ${date.getDate()}. Enter adds an event.`}
-                onFocus={(e) => e.target === e.currentTarget && setFocusDay(day)}
-                onKeyDown={(e) => onKey(e, day)}
-                onClick={dots ? () => ui.openDay(day) : undefined}
-              >
-                <button type="button" className="n" aria-label={`${date.getDate()} ${WEEKDAYS[date.getDay()]}`} onClick={() => onDay(day)}>{date.getDate()}</button>
-                {dots ? (
-                  here.length > 0 && (
-                    <span className="dots" aria-hidden="true">
-                      {here.slice(0, MAX_CHIPS).map((o) => (
-                        <i key={`${o.event.id}-${o.date}-${day}`} style={{ background: colourOf(calendars, o.event) }} />
-                      ))}
-                      {here.length > MAX_CHIPS && <em>+{here.length - MAX_CHIPS}</em>}
-                    </span>
-                  )
-                ) : (
-                  <>
-                  {here.slice(0, MAX_CHIPS).map((o) => (
-                    <button key={`${o.event.id}-${o.date}-${day}`} type="button" data-row-id={o.event.id} className="chipx" onClick={() => ui.openEvent(o.event.id, o.date)}>
-                      <span className="sw" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
-                      {o.event.title}
-                    </button>
-                  ))}
-                  {here.length > MAX_CHIPS && (
-                    <button type="button" className="more-link" onClick={() => onDay(day)}>+{here.length - MAX_CHIPS} more</button>
+      <div className="cv-mgrid">
+        {weeks.map((week) => (
+          <div role="row" className="month-row" key={week[0]}>
+            {week.map((day) => {
+              const date = dateOf(day);
+              const inMonth = date.getMonth() === month;
+              if (day > lastOfMonth) return <div className="cv-md md after" role="gridcell" aria-hidden="true" key={day} />;
+              const here = occurrences.filter((o) => touchesDay(o, day));
+              const classes = ["cv-md", "md", day === today ? "today" : "", inMonth ? "" : "out", dots && ui.dayKey === day ? "sel" : ""].filter(Boolean).join(" ");
+              return (
+                <div
+                  className={classes}
+                  role="gridcell"
+                  key={day}
+                  data-day={day}
+                  tabIndex={day === stop ? 0 : -1}
+                  aria-label={`${WEEKDAYS[date.getDay()]} ${date.getDate()}. Enter adds an event.`}
+                  onFocus={(e) => e.target === e.currentTarget && setFocusDay(day)}
+                  onKeyDown={(e) => onKey(e, day)}
+                  onClick={dots ? () => ui.openDay(day) : undefined}
+                >
+                  <button type="button" className="cv-n n" aria-label={`${date.getDate()} ${WEEKDAYS[date.getDay()]}`} onClick={() => onDay(day)}>{date.getDate()}</button>
+                  {dots ? (
+                    here.length > 0 && (
+                      <span className="dots" aria-hidden="true">
+                        {here.slice(0, MAX_CHIPS).map((o) => (
+                          <i key={`${o.event.id}-${o.date}-${day}`} style={{ background: colourOf(calendars, o.event) }} />
+                        ))}
+                        {here.length > MAX_CHIPS && <em>+{here.length - MAX_CHIPS}</em>}
+                      </span>
+                    )
+                  ) : (
+                    <>
+                    {here.slice(0, MAX_CHIPS).map((o) => (
+                      <button key={`${o.event.id}-${o.date}-${day}`} type="button" data-row-id={o.event.id} className="cv-mchip" onClick={() => ui.openEvent(o.event.id, o.date)}>
+                        <span className="sw" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
+                        <span className="cv-mtitle">{o.event.title}</span>
+                      </button>
+                    ))}
+                    {here.length > MAX_CHIPS && (
+                      <button type="button" className="cv-mmore" onClick={() => onDay(day)}>+{here.length - MAX_CHIPS} more</button>
+                    )}
+                    </>
                   )}
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ))}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
