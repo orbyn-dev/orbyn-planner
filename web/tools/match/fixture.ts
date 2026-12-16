@@ -390,6 +390,7 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       tasksData(store, w);
       const bug = store.getState().tasks.find((t) => t.title === "Fix the sign-up email bug")!;
       store.updateTask(bug.id, {
+        reminder: 60,
         notes: "The welcome email is sent twice when someone signs up with a passkey.",
         checklist: [
           { id: "c1", title: "Reproduce it", done: true, order: "a" },
@@ -399,6 +400,8 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
         status: scenario === "task-panel-tasks-progress" ? "in_progress" : null,
       });
       if (scenario === "task-panel-tasks-tags") {
+        // errands exists but is not on the task, so searching "er" lists it beside Create tag “er”.
+        store.addTag("errands", "c4");
         const bugTag = store.addTag("bug", "c1");
         const email = store.addTag("email", "c2");
         store.setTaskTag(bug.id, bugTag.id, true);

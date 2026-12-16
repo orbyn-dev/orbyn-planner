@@ -1367,6 +1367,8 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .tbl .tr.done > :not(:first-child) { opacity: .55; }
 .tr.compact { min-height: var(--sp-46); align-items: center; }
 .tr.compact .tcell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; overflow: hidden; }
+/* The compact row leaves the tag chips to the open panel; the full row keeps them beside the title. */
+.tr.compact .tagchips { display: none; }
 .tr.compact .ttwrap { width: 100%; min-width: 0; }
 .tr.compact .tt { max-width: 100%; }
 .listline { display: flex; align-items: center; gap: var(--sp-5); max-width: 100%; font-size: var(--fs-11-5); line-height: 15px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1523,7 +1525,7 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .row-pop .field { height: var(--sp-32); padding: 0 var(--sp-10); border-radius: var(--r-9); border-color: var(--line-btn); background: var(--raise); font-size: var(--fs-12-5); }
 .row-pop-note { margin: var(--sp-2) var(--sp-4) var(--sp-1); font-size: var(--fs-11-5); line-height: 16px; color: var(--t3); }
 .row-pop .rp-time { gap: var(--sp-6); }
-.row-pop .rp-time .inp { height: var(--sp-34); flex: 1; font-size: var(--fs-13); }
+.row-pop .rp-time .inp { height: var(--sp-34); flex: 1; padding: 0 var(--sp-10); border: var(--bw) solid var(--line-btn); border-radius: var(--r-9); background: var(--main); font-size: var(--fs-13); }
 .row-pop .rp-time .ghost { height: var(--sp-30); padding: 0 var(--sp-8); border-color: transparent; background: transparent; color: var(--t2); font-size: var(--fs-12-5); }
 .row-pop .rp-time .ghost:hover:not(:disabled) { background: var(--raise); border-color: transparent; }
 .row-pop .rp-quick { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
@@ -1539,6 +1541,11 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .row-pop .month-grid .ms-grid button.today:not(.on) { box-shadow: inset 0 0 0 var(--bw) var(--line2); }
 .row-pop .month-grid .ms-grid button.today::after { display: none; }
 .tags-pop { width: var(--sp-292); padding: var(--sp-10); gap: var(--sp-7); }
+.tag-search { display: flex; align-items: center; gap: var(--sp-7); height: var(--sp-32); padding: 0 var(--sp-10); border: var(--bw) solid var(--line-btn); border-radius: var(--r-9); background: var(--main); color: var(--t1); font-size: var(--fs-12-5); }
+.tag-search:focus-within { border-color: var(--t1); box-shadow: 0 0 0 var(--sp-2) color-mix(in srgb, var(--t1) 16%, transparent); }
+.tag-search > .ic { flex: none; color: var(--t3); }
+.tag-search .field { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: var(--fs-12-5); }
+.tag-search .field:focus-visible { outline: none; }
 .tags-pop .field { height: var(--sp-32); border-color: var(--t1); box-shadow: 0 0 0 var(--sp-2) color-mix(in srgb, var(--t1) 16%, transparent); background: var(--main); }
 .tags-pop .field:focus-visible { outline: none; }
 .tags-pop .opt-menu { gap: var(--sp-0); }
