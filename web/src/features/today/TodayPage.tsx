@@ -46,10 +46,13 @@ export function goalLabel(goal: string, now: Date): string {
 /** Shown in place of the lists only when the planner on this device can't be read, which the store does not report yet, so Today does not render it. */
 export function TodayError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="card red-ring" role="alert">
-      <span className="line"><span className="pv-red"><Icon name="alert" small /></span><b>Couldn’t open your planner on this device.</b></span>
-      <span className="t3">Nothing was changed. Your other devices still have everything.</span>
-      <span><button type="button" className="btn" onClick={onRetry}>Try again</button></span>
+    <div className="error-card today-error" role="alert">
+      <span className="error-icon" aria-hidden="true"><Icon name="alert" /></span>
+      <div className="error-copy">
+        <b>Couldn’t open your planner on this device.</b>
+        <p>Nothing was changed. Your other devices still have everything.</p>
+        <div className="error-actions"><button type="button" className="btn" onClick={onRetry}>Try again</button></div>
+      </div>
     </div>
   );
 }
@@ -236,6 +239,10 @@ export function TodayPage() {
   };
   const empty = g.overdue.length === 0 && itemCount === 0;
   const dateLabel = `${dayName.slice(0, 3)} ${now.getDate()} ${MONTHS[now.getMonth()]!.slice(0, 3)}`;
+  // "All day" and "Until 06:00" do not fit the 44 px base column: widen it to 76 px for the whole day when either is drawn.
+  const wideTime = allDay.length > 0 || todayEvents.some((o) => !o.allDay && o.start.slice(0, 10) < key);
+  // The day column scrolls inside the page once it is taller than the frame; only then does it fade at the bottom.
+  const scrolly = !phone && allDay.length + entries.length + g.overdue.length > 8;
   // On desktop the shell's top-row action is the Today page's one ink CTA; the phone keeps its own New task pill in the header.
   usePageAction(phone ? null : { label: "New task", icon: "plus", onClick: ui.openNewTask, disabled: !ready || !covered });
 
@@ -252,20 +259,24 @@ export function TodayPage() {
     </ul>
   );
 
-  const loadingRows = (n: number) => Array.from({ length: n }, (_, i) => (
-    <li className="row" key={i}>
-      <span className="time"><span className="skel" /></span>
-      <span className="sw" aria-hidden="true" />
-      <span className="what"><span className="skel" /></span>
-      <span className="meta"><span className="skel" /></span>
-    </li>
-  ));
+  const loadingRows = (n: number) => {
+    const widths = ["calc(var(--sp-220) + var(--sp-20))", "var(--sp-180)", "var(--sp-220)", "var(--sp-160)", "var(--sp-200)", "var(--sp-180)"];
+    const metas = ["var(--sp-56)", "calc(var(--sp-32) + var(--sp-8))", "var(--sp-60)", "var(--sp-48)", "calc(var(--sp-36) + var(--sp-2))", "var(--sp-60)"];
+    return Array.from({ length: n }, (_, i) => (
+      <li className="row sk-row" key={i}>
+        <span className="time"><span className="skel" style={{ width: "calc(var(--sp-24) + var(--sp-2))", height: "var(--sp-8)" }} /></span>
+        <span className="skel dot" aria-hidden="true" />
+        <span className="what"><span className="skel" style={{ width: widths[i % widths.length] }} /></span>
+        <span className="meta"><span className="skel" style={{ width: metas[i % metas.length], height: "var(--sp-8)" }} /></span>
+      </li>
+    ));
+  };
 
   if (!covered && persistence.status === "failed") return <TodayError onRetry={() => window.location.reload()} />;
   if (!covered) {
     return (
       <>
-        <PageHeader className="today-head" title={title} sub={skeleton ? <span className="skel" style={{ width: "var(--sp-200)" }} /> : undefined}>
+        <PageHeader className="today-head" title={title} sub={skeleton ? <span className="skel" style={{ width: "calc(var(--sp-200) - var(--sp-10))" }} /> : undefined}>
           {skeleton && <span role="status" className="t3"><span className="spin" aria-hidden="true" />Loading today</span>}
           {phone && <button type="button" className="btn" disabled><Icon name="plus" small />New task</button>}
         </PageHeader>
@@ -278,7 +289,12 @@ export function TodayPage() {
           <div className="blk" aria-busy="true"><div className="bh"><b>Today</b><span></span></div>{skeleton && <ul>{loadingRows(6)}</ul>}</div>
           <div className="blk aside">
             <div className="bh"><b>Next 7 days</b><span></span></div>
-            {skeleton && Array.from({ length: 5 }, (_, i) => <div className="kv" key={i}><span><span className="skel" style={{ width: "var(--sp-44)" }} /></span><span className="skel" style={{ width: "var(--sp-120)" }} /></div>)}
+          {skeleton && Array.from({ length: 5 }, (_, i) => (
+            <div className="kv wk" key={i}>
+              <span><span className="skel" style={{ width: "calc(var(--sp-24) + var(--sp-2))", height: "var(--sp-8)" }} /></span>
+              <b style={{ display: "flex", justifyContent: "flex-end" }}><span className="skel" style={{ width: "var(--sp-110)", height: "var(--sp-8)" }} /></b>
+            </div>
+          ))}
           </div>
         </div>
       </>
@@ -309,7 +325,7 @@ export function TodayPage() {
         <div className="stat"><small>Done today</small><b>{g.doneToday}</b></div>
       </div>
 
-      <div className="cols today-cols">
+      <div className={`cols today-cols${wideTime ? " wide-time" : ""}${scrolly ? " scrolly" : ""}`}>
         <div className="blk">
           {!phone && (
             <div className="bh">

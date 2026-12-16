@@ -20,13 +20,20 @@ export interface MatchOptions {
   account?: boolean | "out";
   /** Draw the planner while it is still opening (a store that is not ready), for the loading frames. */
   loading?: boolean;
+  /** Open this task's panel at first paint: a task title in the scenario, or "missing" for the task-panel error state. */
+  task?: string;
+  /** Make storage fail to open, for the Today persistence-error state. */
+  persist?: string;
 }
 
 /** An in-memory planner with one scenario seeded and every change acknowledged, so the screen shows a settled planner. Nothing is stored or sent. */
-export async function seededStore(scenario: Scenario, pinned: string = PINNED_NOW): Promise<LocalStore> {
+export async function seededStore(scenario: Scenario, pinned: string = PINNED_NOW, persistFail = false): Promise<LocalStore> {
   let n = 0;
+  const memory = new MemoryPersistence();
   const store = new LocalStore({
-    persistence: new MemoryPersistence(),
+    persistence: persistFail
+      ? { durable: true, setHandlers: () => undefined, load: () => Promise.reject(new Error("The planner could not be opened on this device.")), read: (r) => memory.read(r), acknowledge: (s) => memory.acknowledge(s), apply: (b) => memory.apply(b) }
+      : memory,
     broadcast: false,
     now: () => new Date(pinned),
     // UUID-shaped, because tags are only kept for ids of that form.
@@ -34,14 +41,16 @@ export async function seededStore(scenario: Scenario, pinned: string = PINNED_NO
     onReload: () => undefined,
   });
   await store.ready;
+  if (persistFail) return store;
   seed(store, scenario);
   await store.acknowledge(store.getState().outbox.map((e) => ({ type: e.type, id: e.id, idempotencyKey: e.idempotencyKey })));
   return store;
 }
 
 /** Renders the planner (no accounts, no engine) on a seeded store at the pinned time. */
-export async function mountMatch(root: Root, { scenario, route, theme, now = PINNED_NOW, account = true, loading = false }: MatchOptions): Promise<void> {
-  const seeded = await seededStore(scenario, now);
+export async function mountMatch(root: Root, { scenario, route, theme, now = PINNED_NOW, account = true, loading = false, task, persist }: MatchOptions): Promise<void> {
+  const seeded = await seededStore(scenario, now, persist === "fail");
+  const openTaskId = task === undefined ? null : task === "missing" ? "missing-task" : (seeded.getState().tasks.find((t) => t.title === task)?.id ?? "missing-task");
   // A loading frame shows the planner before its data is here: the same store, reporting that it is not ready (one object, so React sees a stable snapshot).
   const notReady = { ...seeded.getState(), ready: false, events: [], tasks: [] };
   const store = loading ? Object.assign(Object.create(seeded) as LocalStore, { getState: () => notReady }) : seeded;
@@ -59,7 +68,7 @@ export async function mountMatch(root: Root, { scenario, route, theme, now = PIN
   root.render(
     <StrictMode>
       <ClockProvider value={() => new Date(now)}>
-        <App store={store} auth={auth} />
+        <App store={store} auth={auth} initialTaskId={openTaskId} />
       </ClockProvider>
     </StrictMode>,
   );

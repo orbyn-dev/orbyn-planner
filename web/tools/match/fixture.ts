@@ -41,6 +41,9 @@ export const SCENARIOS = [
   "task-panel",
   "task-panel-progress",
   "task-panel-blocked",
+  "task-panel-tasks",
+  "task-panel-tasks-tags",
+  "task-panel-tasks-progress",
   "search-data",
   "week-sync-error",
   "lists-groceries",
@@ -138,6 +141,21 @@ function clearToday(store: PlannerStore): void {
   for (const e of store.getState().events) if (e.start.slice(0, 10) === day(7)) store.deleteEvent(e.id);
 }
 
+/** The Tasks list and board sample (nf-tasks-list, nf-tasks-board): seven open tasks and one finished today. */
+function tasksData(store: PlannerStore, w: World): void {
+  const home = store.addList("Book club", "c3");
+  const reno = store.addList("Home renovation", "c4");
+  store.addTask({ title: "Review the Q2 budget", due: day(6), listId: w.workList, priority: "high" });
+  store.addTask({ title: "Send the launch brief to Priya", due: `${day(7)}T12:00`, listId: w.workList, priority: "high" });
+  store.addTask({ title: "Fix the sign-up email bug", due: `${day(7)}T17:00`, listId: w.workList, priority: "high" });
+  const table = store.addTask({ title: "Book a table for the book club", due: day(7), listId: home.id, priority: "medium" });
+  store.updateTask(table.id, { status: "blocked" });
+  store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands, priority: "medium" });
+  store.addTask({ title: "Choose kitchen tiles", due: day(9), listId: reno.id, priority: "medium" });
+  store.addTask({ title: "Prepare the launch slides", due: day(12), listId: w.workList, priority: "low" });
+  store.setDone(store.addTask({ title: "Reply to the school about the trip", due: day(7), listId: w.workList }).id, true);
+}
+
 /** Seeds one scenario into an empty store: the data one design frame is drawn with. */
 export function seed(store: PlannerStore, scenario: Scenario): void {
   // A first launch has nothing in it: the Inbox and the Personal calendar every planner starts with.
@@ -150,7 +168,8 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
     store.failSubscription(holidays.id, "The calendar’s server took too long to answer.");
     return;
   }
-  const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board");
+  const taskPanelSample = scenario === "task-panel-tasks" || scenario === "task-panel-tasks-tags" || scenario === "task-panel-tasks-progress";
+  const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board" && !taskPanelSample);
   switch (scenario) {
     case "today":
       todayData(store, w);
@@ -265,7 +284,7 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
     }
     case "today-long": {
       todayData(store, w);
-      const home = store.addList("Home", "c3");
+      const home = store.addList("Home renovation", "c3");
       const club = store.addList("Book club", "c3");
       const ev = (title: string, from: string, to: string, calendarId: string, place: string) =>
         store.addEvent({ title, calendarId, start: `${day(7)}T${from}`, end: `${day(7)}T${to}`, place });
@@ -364,6 +383,29 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       }
       return;
     }
+    case "task-panel-tasks":
+    case "task-panel-tasks-tags":
+    case "task-panel-tasks-progress": {
+      // The panel frames over the Tasks sample (nf-task-panel*): the one task carries notes, three steps and its state.
+      tasksData(store, w);
+      const bug = store.getState().tasks.find((t) => t.title === "Fix the sign-up email bug")!;
+      store.updateTask(bug.id, {
+        notes: "The welcome email is sent twice when someone signs up with a passkey.",
+        checklist: [
+          { id: "c1", title: "Reproduce it", done: true, order: "a" },
+          { id: "c2", title: "Ship the fix", done: false, order: "b" },
+          { id: "c3", title: "Tell support", done: false, order: "c" },
+        ],
+        status: scenario === "task-panel-tasks-progress" ? "in_progress" : null,
+      });
+      if (scenario === "task-panel-tasks-tags") {
+        const bugTag = store.addTag("bug", "c1");
+        const email = store.addTag("email", "c2");
+        store.setTaskTag(bug.id, bugTag.id, true);
+        store.setTaskTag(bug.id, email.id, true);
+      }
+      return;
+    }
     case "board":
     case "board-moved": {
       // The Tasks board frames (p-board-card-*): four lanes, the card in focus In progress.
@@ -411,17 +453,7 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       return;
     }
     case "tasks": {
-      const home = store.addList("Book club", "c3");
-      const reno = store.addList("Home renovation", "c4");
-      store.addTask({ title: "Review the Q2 budget", due: day(6), listId: w.workList, priority: "high" });
-      store.addTask({ title: "Send the launch brief to Priya", due: `${day(7)}T12:00`, listId: w.workList, priority: "high" });
-      store.addTask({ title: "Fix the sign-up email bug", due: `${day(7)}T17:00`, listId: w.workList, priority: "high" });
-      const table = store.addTask({ title: "Book a table for the book club", due: day(7), listId: home.id, priority: "medium" });
-      store.updateTask(table.id, { status: "blocked" });
-      store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands, priority: "medium" });
-      store.addTask({ title: "Choose kitchen tiles", due: day(9), listId: reno.id, priority: "medium" });
-      store.addTask({ title: "Prepare the launch slides", due: day(12), listId: w.workList, priority: "low" });
-      store.setDone(store.addTask({ title: "Reply to the school about the trip", due: day(7), listId: w.workList }).id, true);
+      tasksData(store, w);
       return;
     }
   }

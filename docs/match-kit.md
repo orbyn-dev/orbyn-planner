@@ -24,12 +24,26 @@ Ours is 1160x700 (desktop) or 390x730 (phone). The design is cropped to the same
 ## Add a frame
 
 1. Add the data the frame is drawn with as a scenario in `web/tools/match/fixture.ts` (and its name to `SCENARIOS`).
-2. Add the frame to `web/tools/match/frames.json`: `design` (section id), optional `designPage: "native"` for the focused native-feel gallery, `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section.
+2. Add the frame to `web/tools/match/frames.json`: `design` (section id), optional `designPage: "native"` for the focused native-feel gallery, `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section. A frame can also set `loading: true` (the store reports not ready), `task: "<task title>"` or `"missing"` (open the task panel at first paint; a title the scenario does not seed gives the panel error), `persist: "fail"` (storage cannot be opened, for the Today persistence error), `offline: true`, `health` and `account`. Steps understand `role`/`name`, `click`, `fill`, `select`, `eval`, `press`, `focus`, `time`, `type` and `wait`; `eval` is how a frame types a value no selector can reach (for example picking a list by its visible name).
 3. Run it for all three themes and look at each image.
 
 ## A frame's own window
 
 A frame can set `"window": { "width": 902, "height": 800, "side": 420 }`: ours is drawn in a window of that size with the sidebar at `side` px (180 to 420), and the design is cropped to the same size. The narrow-content frames use it (a 900 px window with the sidebar at 300 or 420 px leaves 600 or 480 px of page).
+
+## Native-feel pass 619 frames
+
+`nf-tasks-list`, `nf-tasks-board`, `nf-tasks-view-options`, the nine `nf-task-panel*` frames, `nf-new-task`, `nf-new-task-due` and the eight `nf-today-*` state frames map to `designPage: "native"`. The task-panel frames use the Tasks sample through `task-panel-tasks` (and its `-tags` and `-progress` variants), which opens the panel at first paint with `task`; `nf-task-panel-loading` and `nf-task-panel-error` use the `tasks` scenario with `loading` or `task: "missing"`. `nf-today-error` uses `persist: "fail"`; `nf-today-offline` edits a task while offline and opens the waiting popover; `nf-today-sync-failed` refuses the zone list through the pretend engine and triggers a sync. `nf-new-task` fills Title, Due and List and opens the due calendar for the `-due` frame.
+
+Known differences, all in frame sample state rather than app structure:
+
+- **Unread count.** The frames draw `4` beside Notifications; the fixture has no reminder due at the pinned 08:30, so ours shows none.
+- **Offline times.** `nf-today-offline` draws `Edited 09:41` and `Last synced 09:38`; the pinned fixture edits at 08:30 and its pretend account last synced at the pinned time, so ours reads `08:30` / `10:00`.
+- **Overnight week row.** `nf-today-overnight` draws Sun 8 as one all-day tiling and counts the night shift's second day; the fixture's `today-overnight` keeps Birthday candles on Sun 8 plus the second night, so ours says `1 task · 1 event`.
+- **Loading frames.** Before the store is ready sync has not started and no page data exists, so ours draws `On this device`, no `4 due` and no unread count; the frames draw `Synced · 3 devices`, `4 due` and `4` from the settled planner.
+- **Board more button.** `nf-tasks-board` draws the `…` on Launch brief as the hover/focus state; ours shows it on hover, focus or when its menu is open.
+
+Everything else in these frames was compared in Light, Dark and Dim with `node scripts/match.mjs <ids> --theme all`.
 
 ## Matched
 

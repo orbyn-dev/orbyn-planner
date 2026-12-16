@@ -4,6 +4,7 @@ import "@fontsource/jetbrains-mono/400.css";
 import { createRoot } from "react-dom/client";
 import "../../src/styles/tokens.css";
 import "../../src/styles/app.css";
+import "../../src/ui/native/native.css";
 import { THEMES, type Theme } from "../../src/ui/theme";
 import { isScenario } from "./fixture";
 import { installNoSocket } from "./noSocket";
@@ -26,5 +27,5 @@ if (query.get("page") === "delete-unused") {
   );
 } else {
   if (!isScenario(scenario)) throw new Error(`Unknown scenario "${scenario}"`);
-  void mountMatch(createRoot(document.getElementById("root")!), { scenario, route: query.get("route") ?? "/today", theme, now: query.get("now") ?? undefined, account: query.get("account") === "out" ? "out" : query.get("account") !== "0", loading: query.get("loading") === "1" });
+  void mountMatch(createRoot(document.getElementById("root")!), { scenario, route: query.get("route") ?? "/today", theme, now: query.get("now") ?? undefined, account: query.get("account") === "out" ? "out" : query.get("account") !== "0", loading: query.get("loading") === "1", task: query.get("task") ?? undefined, persist: query.get("persist") ?? undefined });
 }

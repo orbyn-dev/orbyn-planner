@@ -49,21 +49,21 @@ function OfflinePill({ status, waiting }: { status: Extract<SyncStatus, { kind: 
         </button>
       </p>
       {open && (
-        <div className="card popover" role="region" aria-label="Waiting to sync">
+        <div className="card popover wait-pop" role="region" aria-label="Waiting to sync">
           <b>Waiting to sync</b>
-          <span className="t3">
+          <p>
             {status.waiting === 1
               ? "This device is offline. Your change is saved here and reaches your other devices as soon as you’re back online."
               : "This device is offline. Your changes are saved here and reach your other devices as soon as you’re back online."}
-          </span>
+          </p>
           {waiting.slice(0, 5).map((w) => (
-            <div className="kv" key={w.id} style={{ borderTop: "var(--bw) solid var(--line)", height: "var(--sp-38)" }}>
-              <span style={{ color: "var(--t1)" }}>{w.label}</span>
+            <div className="wait-row" key={w.id}>
+              <span>{w.label}</span>
               <b>Edited {formatTime(new Date(w.at))}</b>
             </div>
           ))}
           {status.lastSynced && (
-            <div className="kv" style={{ borderTop: "var(--bw) solid var(--line)", height: "var(--sp-38)" }}>
+            <div className="wait-row">
               <span>Last synced</span>
               <b>{formatTime(new Date(status.lastSynced))}</b>
             </div>
@@ -125,6 +125,7 @@ function SyncState({ status, onRetry, waiting }: { status: SyncStatus; onRetry?:
     case "unsaved":
       return (
         <p className="pillx red" role="status" title={status.reason}>
+          <Icon name="alert" small />
           Couldn’t save on this device
           <span className="sr-only"> {status.reason}</span>
         </p>
@@ -135,10 +136,10 @@ function SyncState({ status, onRetry, waiting }: { status: SyncStatus; onRetry?:
       return (
         <>
           <span className="st err" role="status">
-            <span className="sd" />
+            <Icon name="alert" small />
             Couldn’t sync
           </span>
-          <button type="button" className="ghost" onClick={onRetry}>
+          <button type="button" className="ghost sm" onClick={onRetry}>
             Retry
           </button>
         </>

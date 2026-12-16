@@ -39,10 +39,11 @@ export function Check({ task }: { task: Task }) {
 
 const TASKS_COLS = "var(--sp-22) minmax(0,1fr) var(--sp-120) var(--sp-110) var(--sp-70)";
 const LIST_COLS = "var(--sp-16) minmax(0,1fr) auto";
+const COMPACT_COLS = "var(--sp-22) minmax(0,1fr) var(--sp-84)";
 const priorityLabel = (t: Task) => (t.priority === "none" ? "" : t.priority[0]!.toUpperCase() + t.priority.slice(1));
 
 /** One aligned table row: Tasks (list, due, priority), a list's own tasks, or Completed. */
-export const TaskRow = memo(function TaskRow({ task, layout = "tasks", extra, unsynced = false, query = "" }: { task: Task; /** The words typed in the narrow search: picked out in the title. */ query?: string; layout?: "tasks" | "list" | "completed"; extra?: string; /** The change to it has not left this device yet (offline). */ unsynced?: boolean }) {
+export const TaskRow = memo(function TaskRow({ task, layout = "tasks", extra, unsynced = false, query = "", active = false }: { task: Task; /** The words typed in the narrow search: picked out in the title. */ query?: string; layout?: "tasks" | "list" | "completed" | "compact"; extra?: string; /** The change to it has not left this device yet (offline). */ unsynced?: boolean; /** The task panel is open on this task (compact Tasks layout). */ active?: boolean }) {
   const lists = usePlannerSelector((state) => state.lists);
   const tags = usePlannerSelector((state) => state.tags);
   const { table } = useContentFlags();
@@ -60,10 +61,10 @@ export const TaskRow = memo(function TaskRow({ task, layout = "tasks", extra, un
       {list.name}
     </span>
   );
-  const columns = layout === "tasks" ? TASKS_COLS : layout === "list" ? LIST_COLS : "var(--sp-22) minmax(0,1fr) var(--sp-140) var(--sp-120)";
+  const columns = layout === "tasks" ? TASKS_COLS : layout === "list" ? LIST_COLS : layout === "compact" ? COMPACT_COLS : "var(--sp-22) minmax(0,1fr) var(--sp-140) var(--sp-120)";
 
   return (
-    <li className={`tr ${layout}${task.done ? " done" : ""}`} data-row-id={task.id} style={{ gridTemplateColumns: columns }} data-done={task.done}>
+    <li className={`tr ${layout}${task.done ? " done" : ""}${active ? " active" : ""}`} data-row-id={task.id} style={{ gridTemplateColumns: columns }} data-done={task.done}>
       <span><Check task={task} /></span>
       <span className="tcell">
         <span className="ttwrap">
@@ -78,15 +79,23 @@ export const TaskRow = memo(function TaskRow({ task, layout = "tasks", extra, un
             {!task.done && statusOf(task) === "blocked" && " · Blocked"}
           </span>
         )}
+        {layout === "compact" && list && (
+          <span className="listline">
+            <Swatch colour={list.colour} />
+            {list.name}
+            {!task.done && statusOf(task) === "blocked" && " · Blocked"}
+          </span>
+        )}
       </span>
       {layout === "tasks" && (
         <>
           <span>{tag}</span>
           <span>{due}</span>
-          <span>{priorityLabel(task)}</span>
+          <span className="pri">{priorityLabel(task)}</span>
         </>
       )}
       {layout === "list" && <span>{unsynced ? <span className="due unsynced">Not synced yet</span> : due}</span>}
+      {layout === "compact" && <span>{due}</span>}
       {layout === "completed" && (
         <>
           <span>{tag}</span>
@@ -117,7 +126,7 @@ export const TodayRow = memo(function TodayRow({ task, late, compact = false, qu
   if (unsynced && !task.done) meta = meta ? `${meta} · not synced yet` : "not synced yet";
 
   return (
-    <li className={task.done ? "row done" : "row"} data-row-id={task.id} data-done={task.done} {...(at ? { "aria-posinset": at.index + 1, "aria-setsize": at.of } : {})} style={compact ? { gridTemplateColumns: "var(--sp-16) minmax(0,1fr) auto" } : undefined}>
+    <li className={`row${task.done ? " done" : ""}${late !== undefined && !task.done ? " overdue" : ""}`} data-row-id={task.id} data-done={task.done} {...(at ? { "aria-posinset": at.index + 1, "aria-setsize": at.of } : {})} style={compact ? { gridTemplateColumns: "var(--sp-16) minmax(0,1fr) auto" } : undefined}>
       {!compact && <span className={soon ? "time amber" : "time"}>{time}</span>}
       <Check task={task} />
       <button type="button" className="what link-btn" onClick={open}>{task.title}{!task.done && statusOf(task) === "blocked" && <span className="t3"> · Blocked</span>}</button>

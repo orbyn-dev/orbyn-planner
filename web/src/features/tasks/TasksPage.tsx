@@ -23,6 +23,8 @@ import { tagLabels } from "./TagChips";
 import { TaskRow, useTaskActions } from "./TaskRow";
 import { Swatch } from "../../ui/product/Swatch";
 import type { Priority, Task } from "../../core/planner/types";
+import { usePageAction } from "../../ui/product/PageAction";
+import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 
 type View = "list" | "board";
 
@@ -40,7 +42,7 @@ function BoardCard({ task, index, of, onDragging }: { task: Task; index: number;
   const steps = { done: stepsDone, percent: task.checklist.length === 0 ? 0 : Math.round((stepsDone / task.checklist.length) * 100) };
   return (
     <li
-      className="tcard"
+      className={task.done ? "tcard done" : "tcard"}
       data-row-id={task.id}
       data-done={task.done}
       tabIndex={0}
@@ -60,14 +62,14 @@ function BoardCard({ task, index, of, onDragging }: { task: Task; index: number;
       }}
       onDragEnd={() => onDragging(null)}
     >
-      <button type="button" className="tt link-btn" onClick={open}>{task.title}</button>
-      <span className="m">
+      <button type="button" className="tt tc-title link-btn" onClick={open}>{task.title}</button>
+      <span className="m tc-meta">
         {list && <Swatch colour={list.colour} />}
         {[list?.name, task.due && formatDue(task.due, now)].filter(Boolean).join(" · ")}
       </span>
       {task.checklist.length > 0 && (
-        // The card's bar: the steps done out of all steps (work-board, under "Launch brief").
-        <div className="meter" role="progressbar" aria-label={`${task.title}: ${steps.done} of ${task.checklist.length} steps`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={steps.percent}>
+        // The card’s bar: the steps done out of all steps (work-board, under "Launch brief").
+        <div className="meter tc-meter" role="progressbar" aria-label={`${task.title}: ${steps.done} of ${task.checklist.length} steps`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={steps.percent}>
           <i style={{ width: `${steps.percent}%` }} />
         </div>
       )}
@@ -82,6 +84,7 @@ export function TasksPage() {
   const tags = usePlannerSelector((state) => state.tags);
   const ui = useUi();
   const now = useNow();
+  const phone = useMediaQuery(PHONE_QUERY);
   const [view, setView] = useState<View>("list");
   const [options, setOptions] = useState<ViewOptions>(loadViewOptions);
   const change = (next: ViewOptions) => {
@@ -99,7 +102,10 @@ export function TasksPage() {
   const setPriority = (v: Priority | "any") => setFilters((f) => ({ ...f, priorities: v === "any" ? [] : [v] }));
   const setListId = (v: string) => setFilters((f) => ({ ...f, lists: v === "" ? [] : [v] }));
   const setTagId = (v: string) => setFilters((f) => ({ ...f, tags: v === "" ? [] : [v] }));
-  const { table } = useContentFlags();
+  const { table: narrowTable } = useContentFlags();
+  // With the task panel open on a desktop, the page keeps its 480 px column: the compact table (list above due) and the Filters chip, as drawn in nf-task-panel.
+  const compact = ui.taskId !== null && !phone;
+  const table = narrowTable || compact;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -107,6 +113,11 @@ export function TasksPage() {
   const count = filterCount(filters);
   const liveTags = tags.filter((t) => t.deletedAt === null);
   const labels = tagLabels(tags);
+  const openCount = tasks.filter(isOpen).length;
+  const anyTask = tasks.some((t) => t.deletedAt === null);
+  const ready = usePlannerSelector((state) => state.ready || !options.showCompleted && state.coverage?.phase === "partial" && state.coverage.openTasks === true);
+  // The page’s one ink CTA lives in the shell top-row action; the phone keeps its own layout (Tasks on phone is not drawn in Pass 619).
+  usePageAction(phone ? null : { label: "Add a task", icon: "plus", onClick: ui.openNewTask, disabled: !ready });
 
   // Off (the default): open tasks, and tasks finished today staying where they were. On: every completed task too.
   const shown = useMemo(() => {
@@ -120,98 +131,112 @@ export function TasksPage() {
   const move = useMoveTask();
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<Lane | null>(null);
-  const openCount = tasks.filter(isOpen).length;
-  const anyTask = tasks.some((t) => t.deletedAt === null);
-  const ready = usePlannerSelector((state) => state.ready || !options.showCompleted && state.coverage?.phase === "partial" && state.coverage.openTasks === true);
 
-  if (!ready) return <><PageHeader title="Tasks" /><div className="empty" role="status">Loading tasks</div></>;
+  if (!ready) {
+    return compact ? (
+      <div className="tasks-compact">
+        <div className="compact-head"><h1>Tasks</h1></div>
+        <div className="compact-loading" role="status">Loading tasks</div>
+      </div>
+    ) : (
+      <>
+        <div className="tasks-content"><PageHeader className="tasks-head" title="Tasks" /><div className="empty" role="status">Loading tasks</div></div>
+      </>
+    );
+  }
 
-  return (
+  const sub = view === "board" ? "Board" : count > 0 ? `${shown.length} of ${openCount} open` : `${openCount} open`;
+  const searchingMode = table && searching;
+  const head = searchingMode ? (
     <>
-      {table && searching ? (
-        <>
-          <div className="srow-bar">
-            <button type="button" className="ghost icon" aria-label="Back" onClick={() => { setSearching(false); setQuery(""); }}>
-              <Icon name="left" small />
+      <div className="srow-bar">
+        <button type="button" className="ghost icon" aria-label="Back" onClick={() => { setSearching(false); setQuery(""); }}>
+          <Icon name="left" small />
+        </button>
+        <label className="field srch">
+          <Icon name="search" small />
+          <input aria-label="Search tasks" placeholder="Search tasks" value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
+          {query !== "" && (
+            <button type="button" className="chip-x" aria-label="Clear" onClick={() => setQuery("")}>
+              <Icon name="x" small />
             </button>
-            <label className="field srch">
-              <Icon name="search" small />
-              <input aria-label="Search tasks" placeholder="Search tasks" value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
-              {query !== "" && (
-                <button type="button" className="chip-x" aria-label="Clear" onClick={() => setQuery("")}>
-                  <Icon name="x" small />
-                </button>
-              )}
-            </label>
-            <button type="button" className="ghost" onClick={() => { setSearching(false); setQuery(""); }}>Cancel</button>
-          </div>
-          {typed !== "" && shown.length > 0 && <div className="nwhint" role="status">{shown.length} {shown.length === 1 ? "task matches" : "tasks match"} “{typed}”</div>}
+          )}
+        </label>
+        <button type="button" className="ghost" onClick={() => { setSearching(false); setQuery(""); }}>Cancel</button>
+      </div>
+      {typed !== "" && shown.length > 0 && <div className="nwhint" role="status">{shown.length} {shown.length === 1 ? "task matches" : "tasks match"} “{typed}”</div>}
+    </>
+  ) : compact ? (
+    <div className="compact-head">
+      <h1>Tasks</h1>
+      {sub && <span className="sub">{sub}</span>}
+      <span className="grow" />
+      <ViewOptionsButton view={view} options={options} onChange={change} />
+    </div>
+  ) : (
+    <PageHeader className="tasks-head" title="Tasks" sub={sub}>
+      <ViewOptionsButton view={view} options={options} onChange={change} />
+    </PageHeader>
+  );
+
+  const toolbar = searchingMode ? null : (
+    <div className="filters toolbar">
+      <div role="radiogroup" aria-label="View" className="pills view-pills">
+        {(["list", "board"] as const).map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={view === v} className="pill vpill" onClick={() => setView(v)}>
+            {v === "list" ? "List" : "Board"}
+          </button>
+        ))}
+      </div>
+      {table ? (
+        <>
+          <span className="grow" />
+          <button type="button" className={count > 0 ? "pill filter-chip on" : "pill filter-chip"} aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
+            {count > 0 ? `Filters · ${count}` : "Filters"}
+          </button>
+          <button type="button" className="pill search-tasks icon-only" aria-label="Search tasks" onClick={() => setSearching(true)}>
+            <Icon name="search" small />
+          </button>
         </>
       ) : (
-        <PageHeader title="Tasks" sub={view === "board" ? "Board" : count > 0 ? `${shown.length} of ${openCount} open` : `${openCount} open`}>
-          <ViewOptionsButton view={view} options={options} onChange={change} />
-          <button type="button" className="btn" onClick={() => ui.openNewTask()}>
-            <Icon name="plus" small />
-            Add a task
-          </button>
-        </PageHeader>
-      )}
-
-      {!(table && searching) && (
         <>
-      <div className="filters">
-        <div role="radiogroup" aria-label="View" className="pills">
-          {(["list", "board"] as const).map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={view === v} className="pill" onClick={() => setView(v)}>
-              {v === "list" ? "List" : "Board"}
-            </button>
-          ))}
-        </div>
-        {table ? (
-          <>
-            <span style={{ flex: 1 }} />
-            <button type="button" className={count > 0 ? "pill on" : "pill"} aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
-              {count > 0 ? `Filters · ${count}` : "Filters"}
-            </button>
-            <button type="button" className="pill" aria-label="Search tasks" onClick={() => setSearching(true)}>
-              <Icon name="search" small />
-            </button>
-          </>
-        ) : (
-          <>
-        <span style={{ width: "var(--sp-12)" }} />
-        <FilterChip label="Due date" value={due} options={DUE_FILTERS.map((f) => ({ value: f.id, label: f.label }))} onChange={setDue} />
-        <FilterChip
-          label="Priority"
-          value={priority}
-          options={[
-            { value: "any", label: "Any priority" },
-            { value: "high", label: "High" },
-            { value: "medium", label: "Medium" },
-            { value: "low", label: "Low" },
-            { value: "none", label: "None" },
-          ]}
-          onChange={setPriority}
-        />
-        <FilterChip label="List" value={listId} options={[{ value: "", label: "Any list" }, ...lists.map((l) => ({ value: l.id, label: l.name }))]} onChange={setListId} />
-        {liveTags.length > 0 && (
+          <FilterChip label="Due date" value={due} options={DUE_FILTERS.map((f) => ({ value: f.id, label: f.label }))} onChange={setDue} />
           <FilterChip
-            label="Tag"
-            value={liveTags.some((t) => t.id === tagId) ? tagId : ""}
-            options={[{ value: "", label: "Any tag" }, ...liveTags.map((t) => ({ value: t.id, label: labels.get(t.id) ?? t.name }))]}
-            onChange={setTagId}
+            label="Priority"
+            value={priority}
+            options={[
+              { value: "any", label: "Any priority" },
+              { value: "high", label: "High" },
+              { value: "medium", label: "Medium" },
+              { value: "low", label: "Low" },
+              { value: "none", label: "None" },
+            ]}
+            onChange={setPriority}
           />
-        )}
-        <button type="button" className="pill" style={{ marginLeft: "auto" }} onClick={ui.openSearch}>
-          <Icon name="search" small />
-          Search tasks
-        </button>
-          </>
-        )}
-      </div>
-      {table && <ActiveFilters filters={filters} onChange={setFilters} lists={lists} tags={tags} />}
+          <FilterChip label="List" value={listId} options={[{ value: "", label: "Any list" }, ...lists.map((l) => ({ value: l.id, label: l.name }))]} onChange={setListId} />
+          {liveTags.length > 0 && (
+            <FilterChip
+              label="Tag"
+              value={liveTags.some((t) => t.id === tagId) ? tagId : ""}
+              options={[{ value: "", label: "Any tag" }, ...liveTags.map((t) => ({ value: t.id, label: labels.get(t.id) ?? t.name }))]}
+              onChange={setTagId}
+            />
+          )}
+          <span className="grow" />
+          <button type="button" className="pill search-tasks" onClick={ui.openSearch}>
+            <Icon name="search" small />
+            Search tasks
+          </button>
         </>
       )}
+    </div>
+  );
+
+  const content = (
+    <>
+      {head}
+      {toolbar}
+      {!searchingMode && table && <ActiveFilters filters={filters} onChange={setFilters} lists={lists} tags={tags} />}
       {sheetOpen && <FiltersSheet filters={filters} onChange={setFilters} lists={lists} tags={tags} onClose={() => setSheetOpen(false)} />}
 
       {shown.length === 0 ? (
@@ -223,43 +248,44 @@ export function TasksPage() {
           </div>
         ) : (
           <EmptyState
+            className="tasks-empty"
             title={anyTask ? "No tasks match" : "No tasks yet"}
             body={anyTask ? "Try another filter." : "Add one below, or use Add a task."}
           />
         )
       ) : view === "list" ? (
-        <div className="tbl-wrap">
+        <div className={compact ? "tbl-wrap compact-wrap" : "tbl-wrap"}>
           <ul className="tbl">
-            <li className="tr h tasks" aria-hidden="true" style={{ gridTemplateColumns: "var(--sp-22) minmax(0,1fr) var(--sp-120) var(--sp-110) var(--sp-70)" }}>
-              <span /><span>Task</span><span>List</span><span>Due</span><span>Priority</span>
+            <li className={compact ? "tr h tasks compact" : "tr h tasks"} aria-hidden="true" style={{ gridTemplateColumns: compact ? "var(--sp-22) minmax(0,1fr) var(--sp-84)" : "var(--sp-22) minmax(0,1fr) var(--sp-120) var(--sp-110) var(--sp-70)" }}>
+              {compact ? <><span /><span>Task</span><span>Due</span></> : <><span /><span>Task</span><span>List</span><span>Due</span><span>Priority</span></>}
             </li>
           </ul>
           {groups.map((g) => (
-            <section key={g.key} aria-label={g.label}>
+            <section key={g.key} className="t-group" aria-label={g.label}>
               {g.label && (
-                <div className="bh" style={{ padding: "var(--sp-8) var(--sp-4) var(--sp-4)" }}>
+                <div className={g.amber ? "bh g-head warn" : "bh g-head"}>
                   <b className={g.amber ? "amber" : undefined}>{g.label}</b>
-                  <span>{g.tasks.filter((t) => !t.done).length}</span>
+                  <span className="meta">{g.tasks.filter((t) => !t.done).length}</span>
                 </div>
               )}
-              <VirtualList className="tbl" totalCount={shown.length} items={g.tasks} getKey={(t) => t.id}>
-                {(t) => <TaskRow task={t} query={typed} />}
+              <VirtualList className="tbl g-rows" totalCount={shown.length} items={g.tasks} getKey={(t) => t.id}>
+                {(t) => <TaskRow task={t} query={typed} layout={compact ? "compact" : "tasks"} active={ui.taskId === t.id} />}
               </VirtualList>
             </section>
           ))}
           {completed.length > 0 && (
-            <section aria-label="Completed">
-              <div className="bh" style={{ padding: "var(--sp-8) var(--sp-4) var(--sp-4)" }}>
+            <section className="t-group" aria-label="Completed">
+              <div className="bh g-head">
                 <b>Completed</b>
-                <span>{completed.reduce((n, g) => n + g.tasks.length, 0)}</span>
+                <span className="meta">{completed.reduce((n, g) => n + g.tasks.length, 0)}</span>
               </div>
               {completed.map((g) => (
                 <div key={g.key} role="group" aria-label={g.label}>
-                  <div className="bh sub" style={{ padding: "var(--sp-4) var(--sp-4) var(--sp-2)" }}>
+                  <div className="bh sub">
                     <span>{g.label}</span>
                   </div>
-                  <VirtualList className="tbl" totalCount={shown.length} items={g.tasks} getKey={(t) => t.id}>
-                    {(t) => <TaskRow task={t} query={typed} />}
+                  <VirtualList className="tbl g-rows" totalCount={shown.length} items={g.tasks} getKey={(t) => t.id}>
+                    {(t) => <TaskRow task={t} query={typed} layout={compact ? "compact" : "tasks"} active={ui.taskId === t.id} />}
                   </VirtualList>
                 </div>
               ))}
@@ -287,7 +313,7 @@ export function TasksPage() {
                 if (task) move(task, lane);
               }}
             >
-              <h2 className="lane-h">{label}<span>{cards.length}</span></h2>
+              <h2 className="lane-h"><span>{label}</span><span>{cards.length}</span></h2>
               <VirtualList totalCount={shown.length} className="cards" items={cards} getKey={(t) => t.id} pinnedKeys={dragging ? [dragging] : []}>
                 {(t, i) => <BoardCard task={t} index={i} of={cards.length} onDragging={setDragging} />}
               </VirtualList>
@@ -296,13 +322,16 @@ export function TasksPage() {
           ))}
         </div>
       )}
-      {view === "board" && (
+      {view === "board" && !searchingMode && (
         <p className="board-hint">
-        <kbd>Tab</kbd> reaches a card · <kbd>Enter</kbd> or <kbd>Space</kbd> on … opens the menu · <kbd>Alt+←</kbd> <kbd>Alt+→</kbd> move the card one lane.
-      </p>
+          <kbd>Tab</kbd> reaches a card · <kbd>Enter</kbd> or <kbd>Space</kbd> on … opens the menu · <kbd>Alt+←</kbd> <kbd>Alt+→</kbd> move the card one lane.
+        </p>
       )}
 
-      <QuickAddField />
+      {compact ? <QuickAddField className="quick-add" withIcon /> : <QuickAddField className={view === "board" ? "quick-add board-add" : "quick-add tasks-add"} withIcon />}
     </>
   );
+
+  return compact ? <div className="tasks-compact">{content}</div> : <div className="tasks-content">{content}</div>;
 }
+

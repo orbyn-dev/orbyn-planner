@@ -435,7 +435,7 @@ describe("goal labels and the error card", () => {
     expect(screen.getByText("Nothing was changed. Your other devices still have everything.")).toBeInTheDocument();
     screen.getByRole("button", { name: "Try again" }).click();
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".card.red-ring .pv-red")).not.toBeNull(); // red icon and ring, as drawn
+    expect(document.querySelector(".error-card .error-icon")).not.toBeNull(); // red icon and ring, as drawn
   });
 });
 

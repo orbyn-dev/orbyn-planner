@@ -380,10 +380,10 @@ function BootSplash() {
 }
 
 /** `auth` turns accounts on: signed out, the public pages show first. Without it the planner runs on this device alone. */
-export function App({ store, auth }: { store?: PlannerStore; auth?: AuthServices }) {
+export function App({ store, auth, initialTaskId = null }: { store?: PlannerStore; auth?: AuthServices; /** Open this task with the panel at first paint (the match kit's panel states). */ initialTaskId?: string | null }) {
   useExternalLinks();
   return (
-    <UiProvider>
+    <UiProvider initialTaskId={initialTaskId}>
       <PrefsProvider>
         <AuthProvider services={auth ?? null}>
           <BootSplash />

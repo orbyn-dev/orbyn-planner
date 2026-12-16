@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePopover } from "./usePopover";
+import { Icon } from "./Icon";
 
 /**
  * A row of the task and event panels whose value opens a popover anchored to the row (Planner Designs p-row-due and the frames that follow
@@ -25,6 +26,7 @@ export function PopoverRow({ label, value, disabled, style, rowStyle, wide, note
       <b className="ctl sync-wrap" style={style}>
         <button ref={anchor} type="button" className="inp rowval" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}, ${value}`} onClick={() => setOpen(!open)}>
           {value}
+          {!disabled && <Icon name="down" small />}
         </button>
         {open && (
           <div ref={pop} className={wide ? "card popover row-pop wide" : "card popover row-pop"} role="dialog" aria-label={label}>

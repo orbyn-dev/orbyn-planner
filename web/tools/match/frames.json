@@ -2554,5 +2554,26 @@
         "wait": 1500
       }
     ]
-  }
+  },
+  "nf-tasks-list": {"design":"nf-tasks-list","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks"},
+  "nf-tasks-board": {"design":"nf-tasks-board","designPage":"native","kind":"desktop","route":"/tasks","scenario":"board","steps":[{"role":"radio","name":"Board"}]},
+  "nf-tasks-view-options": {"design":"nf-tasks-view-options","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"View options"}]},
+  "nf-task-panel": {"design":"nf-task-panel","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"}]},
+  "nf-task-panel-due": {"design":"nf-task-panel-due","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Due,\"]"}]},
+  "nf-task-panel-repeat": {"design":"nf-task-panel-repeat","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Repeat,\"]"}]},
+  "nf-task-panel-reminder": {"design":"nf-task-panel-reminder","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Reminder,\"]"}]},
+  "nf-task-panel-status": {"design":"nf-task-panel-status","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks-progress","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Status,\"]"}]},
+  "nf-task-panel-tags": {"design":"nf-task-panel-tags","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks-tags","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Tags,\"]"},{"fill":"input[aria-label=\"Search tags\"]","value":"er"}]},
+  "nf-task-panel-loading": {"design":"nf-task-panel-loading","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","loading":true,"task":"Fix the sign-up email bug"},
+  "nf-task-panel-error": {"design":"nf-task-panel-error","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","task":"missing"},
+  "nf-new-task": {"design":"nf-new-task","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"Add a task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"Fri 13 Nov"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"wait":150}]},
+  "nf-new-task-due": {"design":"nf-new-task-due","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"Add a task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"today 17:00"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"click":"button[aria-label=\"Open the due calendar\"]"},{"wait":150}]},
+  "nf-today-all-day": {"design":"nf-today-all-day","designPage":"native","kind":"desktop","route":"/today","scenario":"today-all-day"},
+  "nf-today-overnight": {"design":"nf-today-overnight","designPage":"native","kind":"desktop","route":"/today","scenario":"today-overnight"},
+  "nf-today-long": {"design":"nf-today-long","designPage":"native","kind":"desktop","route":"/today","scenario":"today-long"},
+  "nf-today-week-empty": {"design":"nf-today-week-empty","designPage":"native","kind":"desktop","route":"/today","scenario":"today-week-empty"},
+  "nf-today-loading": {"design":"nf-today-loading","designPage":"native","kind":"desktop","route":"/today","scenario":"today","loading":true},
+  "nf-today-error": {"design":"nf-today-error","designPage":"native","kind":"desktop","route":"/today","scenario":"today","persist":"fail"},
+  "nf-today-offline": {"design":"nf-today-offline","designPage":"native","kind":"desktop","route":"/today","scenario":"today","offline":true,"steps":[{"eval":"(() => { const s = window.__match; const t = s.getState().tasks.find((x) => x.title === 'Pick up dry cleaning'); s.updateTask(t.id, { notes: 'Offline change' }); })()"},{"wait":1400},{"click":"button.pillx.offline"},{"wait":200}]},
+  "nf-today-sync-failed": {"design":"nf-today-sync-failed","designPage":"native","kind":"desktop","route":"/today","scenario":"today","steps":[{"wait":2500},{"eval":"window.__matchEngine.engine.refuseNext('/v1/zones', 400, 'invalid_request', 'Refused.', 20)"},{"eval":"window.dispatchEvent(new Event('online'))"},{"wait":1800}]}
 }
