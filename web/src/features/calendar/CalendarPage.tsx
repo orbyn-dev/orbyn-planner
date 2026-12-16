@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { consumeCalendarDay, peekCalendarDay, subscribeCalendarDay } from "../../state/calendarTarget";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
@@ -114,8 +115,19 @@ function CalendarGrid() {
   const now = useNow();
   const ui = useUi();
   const { prefs } = usePrefs();
+  // A day picked in the sidebar's month opens as that day, on arrival or while the page is already open.
+  const asked = useSyncExternalStore(subscribeCalendarDay, peekCalendarDay);
   const [view, setView] = useState<View>("week");
   const [anchor, setAnchor] = useState(() => dateKey(now));
+  const [answered, setAnswered] = useState<typeof asked>(null);
+  if (asked && asked !== answered) {
+    setAnswered(asked);
+    setAnchor(asked.day);
+    setView("day");
+  }
+  useEffect(() => {
+    if (asked) consumeCalendarDay(asked);
+  }, [asked]);
   const { week3, dots } = useContentFlags();
   // With the shared side panel open the page keeps 480 px and Calendar switches to its compact header (nf-cal-event-panel).
   const compact = week3 || ui.eventKey !== null;

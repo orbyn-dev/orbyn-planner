@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect } from "react";
 import { Icon } from "../primitives/Icon";
 import type { IconName } from "../primitives/icons";
 
-/** The one primary action a page can put in the top row (Today: New task). */
+/** The one action a page can put in the top row (Calendar: New event). New task is always in the sidebar, so Today and Tasks add none. */
 export interface PageAction {
   label: string;
   icon?: IconName;
@@ -35,7 +35,7 @@ export function usePageAction(action: PageAction | null): void {
 
 export function PageActionButton({ action, disabled = false }: { action: PageAction; disabled?: boolean }) {
   return (
-    <button type="button" className="btn" disabled={disabled || action.disabled} onClick={action.onClick}>
+    <button type="button" className="ghost" disabled={disabled || action.disabled} onClick={action.onClick}>
       {action.icon && <Icon name={action.icon} small />}
       {action.label}
     </button>

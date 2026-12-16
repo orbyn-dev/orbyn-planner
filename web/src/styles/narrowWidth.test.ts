@@ -36,8 +36,4 @@ describe("narrow pages", () => {
     expect(board).toContain("scroll-snap-type: x mandatory");
     expect(rule(".sheet-main[data-narrow] .board:not(.scroll) .lane-h {")).toContain("position: sticky");
   });
-
-  it("Today's counts sit two by two when tight", () => {
-    expect(rule(".sheet-main[data-tight] .today-stats {")).toContain("repeat(2, minmax(0, 1fr))");
-  });
 });

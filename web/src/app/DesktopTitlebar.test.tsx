@@ -4,7 +4,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 import { registerShellNavigation, runShellNavigation } from "./desktopShell";
-import { registerShellChrome } from "./shellChrome";
+import { registerShellChrome, type ShellChromeSnapshot } from "./shellChrome";
+import type { SyncStatus } from "../features/sync";
 import { registerSidebarControls } from "./sidebarControls";
 import { Modal } from "../ui/primitives/Modal";
 
@@ -34,12 +35,24 @@ function registerApp() {
   return { back, forward, toggle, initial, navigation, sidebar };
 }
 
-describe("Windows navigation-first D titlebar", () => {
-  it("leaves the title row free of the old centred name or wordmark", async () => {
+/** What a running shell publishes; a test changes the parts it is about. */
+function publish(over: Partial<ShellChromeSnapshot> = {}) {
+  const snapshot: ShellChromeSnapshot = {
+    sync: { status: { kind: "local" }, retry: vi.fn(), waiting: [] }, action: null, path: "/today", navigate: vi.fn(), due: 0, unread: 0,
+    openSearch: vi.fn(), account: null, signIn: vi.fn(), ...over,
+  };
+  const entry = registerShellChrome(snapshot);
+  cleanups.push(entry.unregister);
+  return { ...snapshot, update: entry.update };
+}
+
+describe("Windows title row with tabs", () => {
+  it("shows the mark and name, and no tabs or profile before the planner is open", async () => {
     render(<DesktopTitlebar />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "ready" }));
-    expect(screen.queryByText("Orbyn Planner")).toBeNull();
-    expect(document.querySelector(".desktop-app-name")).toBeNull();
+    expect(screen.getByText("Orbyn Planner")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Profile/ })).toBeNull();
   });
 
   it("keeps captions usable through auth while app navigation is unavailable", async () => {
@@ -48,7 +61,6 @@ describe("Windows navigation-first D titlebar", () => {
     const header = screen.getByRole("banner", { name: "Window" });
     expect(within(header).queryByRole("button", { name: "Search or add" })).toBeNull();
     for (const name of ["Collapse sidebar", "Back", "Forward"]) expect(within(header).getByRole("button", { name })).toBeDisabled();
-    expect(within(header).getByRole("button", { name: "App menu" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Minimize window" }));
     expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "minimize" });
     await userEvent.click(screen.getByRole("button", { name: "Maximize window" }));
@@ -78,20 +90,78 @@ describe("Windows navigation-first D titlebar", () => {
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeDisabled();
   });
 
-  it("anchors the native menu below the right trigger and restores focus after dismissal", async () => {
-    let finishMenu: (value: boolean) => void = () => undefined;
-    invoke.mockImplementation((_command: string, args: { action: string }) => args.action === "menu"
-      ? new Promise<boolean>((resolve) => { finishMenu = resolve; }) : Promise.resolve(false));
+  it("draws the tabs, and opens pages, search and notifications through the shell", async () => {
+    registerApp();
+    const app = publish({ path: "/projects/garden", due: 5, unread: 2 });
     render(<DesktopTitlebar />);
-    const menu = screen.getByRole("button", { name: "App menu" });
-    vi.spyOn(menu, "getBoundingClientRect").mockReturnValue({ left: 640, bottom: 35 } as DOMRect);
-    vi.spyOn(screen.getByRole("banner", { name: "Window" }), "getBoundingClientRect").mockReturnValue({ bottom: 44 } as DOMRect);
-    await userEvent.click(menu);
-    expect(menu).toHaveAttribute("aria-expanded", "true");
-    expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "menu", x: 640, y: 44 });
-    await act(async () => finishMenu(false));
-    expect(menu).toHaveAttribute("aria-expanded", "false");
-    expect(menu).toHaveFocus();
+    const tabs = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(tabs.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Tasks, 5 due", "Calendar", "Projects"]);
+    expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(tabs.getByRole("link", { name: "Calendar" }));
+    expect(app.navigate).toHaveBeenLastCalledWith("/calendar");
+    await userEvent.click(screen.getByRole("link", { name: "Notifications, 2 unread" }));
+    expect(app.navigate).toHaveBeenLastCalledWith("/notifications");
+    await userEvent.click(screen.getByRole("button", { name: "Search or add" }));
+    expect(app.openSearch).toHaveBeenCalledOnce();
+    act(() => app.update({ ...app, due: 0, unread: 0 }));
+    expect(tabs.getByRole("link", { name: "Tasks" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Notifications" })).toBeInTheDocument();
+  });
+
+  it("keeps healthy sync out of the row and shows only what needs attention", () => {
+    registerApp();
+    const app = publish();
+    render(<DesktopTitlebar />);
+    const header = screen.getByRole("banner", { name: "Window" });
+    const show = (status: SyncStatus) => act(() => app.update({ ...app, sync: { ...app.sync, status } }));
+    for (const quiet of [{ kind: "local" }, { kind: "synced", devices: 3 }, { kind: "syncing" }] satisfies SyncStatus[]) {
+      show(quiet);
+      expect(within(header).queryByRole("status")).toBeNull();
+    }
+    for (const [loud, words] of [[{ kind: "offline", waiting: 0 }, "Offline"], [{ kind: "unsaved", reason: "The disk is full" }, "save on this device"], [{ kind: "error" }, "sync"], [{ kind: "memory" }, "Not saved on this device"]] satisfies [SyncStatus, string][]) {
+      show({ kind: "local" }); // a shown state is held for a second, so each starts from a quiet row
+      show(loud);
+      expect(within(header).getByRole("status")).toHaveTextContent(words);
+    }
+  });
+
+  it("opens the profile menu: who, sync, sign in, theme, Settings and Quit", async () => {
+    registerApp();
+    const app = publish();
+    render(<DesktopTitlebar />);
+    const button = screen.getByRole("button", { name: "Profile, Local workspace" });
+    await userEvent.click(button);
+    const menu = within(screen.getByRole("dialog", { name: "Profile" }));
+    expect(menu.getByText("On this device only")).toBeInTheDocument();
+    await userEvent.click(menu.getByRole("radio", { name: "Dim" }));
+    expect(document.documentElement.dataset.theme).toBe("dim");
+    expect(localStorage.getItem("orbyn-planner.dark-theme")).toBe("dim");
+    expect(menu.getByRole("radio", { name: "Dim" })).toBeChecked();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(menu.getByRole("radio", { name: "System" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(app.signIn).toHaveBeenCalledOnce();
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+    expect(app.navigate).toHaveBeenLastCalledWith("/settings");
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: "Quit Planner" }));
+    expect(invoke).toHaveBeenLastCalledWith("desktop_shell", { action: "close" });
+  });
+
+  it("names the signed-in person and offers Account instead of Sign in", async () => {
+    registerApp();
+    const app = publish({ account: { name: "Sam Arden", email: "sam@example.test" }, sync: { status: { kind: "synced", devices: 3 }, retry: vi.fn(), waiting: [] } });
+    render(<DesktopTitlebar />);
+    await userEvent.click(screen.getByRole("button", { name: "Profile, Sam Arden" }));
+    expect(screen.getByText("Synced · 3 devices")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(app.navigate).toHaveBeenLastCalledWith("/settings");
   });
 
   it("blocks app navigation and sidebar actions behind a modal but preserves native controls", async () => {
@@ -107,15 +177,12 @@ describe("Windows navigation-first D titlebar", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeDisabled());
     expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Minimize window" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "App menu" })).toBeEnabled();
     runShellNavigation("back");
     expect(app.back).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(app.toggle).not.toHaveBeenCalled();
     const editor = screen.getByRole("textbox", { name: "Task title" });
     await userEvent.click(editor);
-    await userEvent.click(screen.getByRole("button", { name: "App menu" }));
-    await waitFor(() => expect(editor).toHaveFocus());
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -126,11 +193,10 @@ describe("Windows navigation-first D titlebar", () => {
     registerApp();
     const retry = vi.fn();
     const action = vi.fn();
-    const chrome = registerShellChrome({
+    const app = publish({
       sync: { status: { kind: "error" }, retry, waiting: [] },
       action: { label: "Add task", icon: "plus", onClick: action },
     });
-    cleanups.push(chrome.unregister);
     function Example() {
       const [open, setOpen] = useState(true);
       return <><DesktopTitlebar />
@@ -141,10 +207,12 @@ describe("Windows navigation-first D titlebar", () => {
     expect(screen.getByRole("button", { name: "Add task" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await userEvent.click(screen.getByText("Calendar"));
+    expect(app.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Profile/ })).toBeDisabled();
     expect(retry).not.toHaveBeenCalled();
     expect(action).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Minimize window" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "App menu" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -157,7 +225,7 @@ describe("Windows navigation-first D titlebar", () => {
     render(<DesktopTitlebar />);
     const header = screen.getByRole("banner", { name: "Window" });
     invoke.mockClear();
-    fireEvent.mouseDown(screen.getByRole("button", { name: "App menu" }), { button: 0, detail: 1 });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Minimize window" }), { button: 0, detail: 1 });
     fireEvent.mouseDown(header, { button: 2, detail: 1 });
     expect(invoke).not.toHaveBeenCalled();
     fireEvent.mouseDown(header, { button: 0, detail: 1 });

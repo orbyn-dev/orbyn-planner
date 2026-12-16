@@ -73,16 +73,16 @@ try {
         events.add(handler);
       });
       await Promise.all([loaded, send("Page.navigate", { url: `${origin}/today` }, sessionId)]);
-      await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('.app .side .search')||document.getElementById('boot')){if(Date.now()>deadline)throw Error('Workspace did not become visible: '+document.body.innerText);await new Promise(requestAnimationFrame);}})()`);
+      await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('.app .side .side-new')||document.getElementById('boot')){if(Date.now()>deadline)throw Error('Workspace did not become visible: '+document.body.innerText);await new Promise(requestAnimationFrame);}})()`);
       const themeScripts = { light: "document.documentElement.dataset.theme = 'light'", dark: "document.documentElement.dataset.theme = 'dark'", dim: "document.documentElement.dataset.theme = 'dim'" };
       await evaluate(sessionId, themeScripts[theme]);
-      const metrics = await evaluate(sessionId, `(async()=>{await new Promise(requestAnimationFrame);const rect=s=>{const r=document.querySelector(s)?.getBoundingClientRect();return r?{top:r.top,bottom:r.bottom,height:r.height}:null;};return{header:rect('.desktop-titlebar'),app:rect('.app'),sidebar:rect('.side'),search:rect('.side .search'),sheet:rect('.sheet'),heading:rect('.sheet .ph h1'),viewport:innerHeight,scrollHeight:document.documentElement.scrollHeight};})()`);
+      const metrics = await evaluate(sessionId, `(async()=>{await new Promise(requestAnimationFrame);const rect=s=>{const r=document.querySelector(s)?.getBoundingClientRect();return r?{top:r.top,bottom:r.bottom,height:r.height}:null;};return{header:rect('.desktop-titlebar'),app:rect('.app'),sidebar:rect('.side'),newTask:rect('.side .side-new'),sheet:rect('.sheet'),heading:rect('.sheet .ph h1'),viewport:innerHeight,scrollHeight:document.documentElement.scrollHeight};})()`);
       results.push({ mode, width, pinned, theme, ...metrics });
       const top = mode === "windows" ? metrics.header.bottom : 0;
       assert.ok(metrics.app.top >= top && metrics.sidebar.top >= top && metrics.sheet.top >= top, `Workspace overlapped titlebar: ${JSON.stringify(results.at(-1))}`);
       assert.ok(metrics.app.bottom <= metrics.viewport + 1, `Workspace exceeds viewport: ${JSON.stringify(results.at(-1))}`);
       assert.ok(metrics.scrollHeight <= metrics.viewport + 1, `Window chrome introduced document scrolling: ${JSON.stringify(results.at(-1))}`);
-      if (mode === "windows") assert.ok(metrics.search.top >= top && (!metrics.heading || metrics.heading.top >= top), "First sidebar/content controls overlap the Windows header");
+      if (mode === "windows") assert.ok(metrics.newTask.top >= top && (!metrics.heading || metrics.heading.top >= top), "First sidebar/content controls overlap the Windows header");
       if (mode === "mac") assert.equal(metrics.app.top, 0, "Mac chrome must retain its overlay layout");
       if (mode === "windows" && width === 1280 && pinned && theme === "light") {
         const shot = await send("Page.captureScreenshot", { format: "png" }, sessionId);

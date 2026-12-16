@@ -21,11 +21,26 @@ export function readStoredChoice(): ThemeChoice {
   }
 }
 
+/** The choice of this visit, kept only when storage refused it. */
+let unsaved: ThemeChoice | null = null;
+const listeners = new Set<() => void>();
+const notify = () => { listeners.forEach((listener) => listener()); };
+
+/** The theme can be picked in two places (Settings and the profile menu), so each follows the other. */
+export function subscribeTheme(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export const currentChoice = (): ThemeChoice => unsaved ?? readStoredChoice();
+
 function storeChoice(choice: ThemeChoice): void {
   try {
     localStorage.setItem(THEME_KEY, choice);
+    unsaved = null;
   } catch {
     // Storage can be blocked; the choice then lasts for this visit only.
+    unsaved = choice;
   }
 }
 
@@ -53,6 +68,7 @@ export function setDarkTheme(theme: DarkTheme): void {
   } catch {
     // Storage can be blocked; the choice then lasts for this visit only.
   }
+  notify();
 }
 
 export function resolveTheme(choice: ThemeChoice): Theme {
@@ -67,6 +83,7 @@ export function applyChoice(choice: ThemeChoice): void {
 export function chooseTheme(choice: ThemeChoice): void {
   storeChoice(choice);
   applyChoice(choice);
+  notify();
 }
 
 /** Follows the system while the choice is "system". Returns a function that stops. */
@@ -74,7 +91,7 @@ export function watchSystemTheme(): () => void {
   if (typeof window.matchMedia !== "function") return () => undefined;
   const query = window.matchMedia(DARK_QUERY);
   const onChange = () => {
-    if (readStoredChoice() === "system") applyChoice("system");
+    if (currentChoice() === "system") applyChoice("system");
   };
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
