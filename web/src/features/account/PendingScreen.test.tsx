@@ -226,7 +226,7 @@ it("reconciles a lost email response after Strict Mode replay", async () => {
     <AuthGate><div>Planner opened</div></AuthGate>
   </AuthProvider></UiProvider></StrictMode>);
   await userEvent.click(await screen.findByRole("button", { name: "Email an 8-digit code" }));
-  await userEvent.type(screen.getByLabelText("8-digit email code"), "01234567");
+  await userEvent.type(await screen.findByLabelText("8-digit email code"), "01234567");
   await userEvent.click(screen.getByRole("button", { name: "Approve this device" }));
   expect(await screen.findByText("Planner opened")).toBeVisible();
   expect(verify).toHaveBeenCalledTimes(1);
