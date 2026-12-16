@@ -95,7 +95,7 @@ export function DesktopTitlebar() {
         </button>
       </div>
       <div className="desktop-main">
-        {chrome?.sync && <SyncLine status={chrome.sync.status} onRetry={chrome.sync.retry} waiting={chrome.sync.waiting} />}
+        {chrome?.sync && <SyncLine status={chrome.sync.status} onRetry={chrome.sync.retry} waiting={chrome.sync.waiting} disabled={appBlocked} />}
         {chrome?.action && <PageActionButton action={chrome.action} disabled={appBlocked} />}
       </div>
       <button ref={menuButton} type="button" className="desktop-chrome desktop-menu" aria-label="App menu" aria-haspopup="menu" aria-expanded={menuOpen} onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { void showMenu(); }}>

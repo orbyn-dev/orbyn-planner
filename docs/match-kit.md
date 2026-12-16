@@ -43,7 +43,7 @@ Known differences, all in frame sample state rather than app structure:
 - **Loading frames.** Before the store is ready sync has not started and no page data exists, so ours draws `On this device`, no `4 due` and no unread count; the frames draw `Synced · 3 devices`, `4 due` and `4` from the settled planner.
 - **Board more button.** `nf-tasks-board` draws the `…` on Launch brief as the hover/focus state; ours shows it on hover, focus or when its menu is open.
 
-All fifteen were compared in Light; Week, Day, Month, Event panel, Calendars, New event, New event When and the three phone frames were also compared in Dark and Dim with `node scripts/match.mjs <ids> --theme dark|dim`.
+The tasks list, board and view options, the Task panel base/loading/error states, New task, New task due and all eight Today states were compared in Light. The five Task panel picker frames (`nf-task-panel-due`, `-reminder`, `-repeat`, `-status`, `-tags`) are covered by component tests but were not individually captured.
 
 ## Native-feel pass 620 Calendar frames
 
@@ -60,7 +60,7 @@ Known differences, in accepted crops or frame samples:
 - **Phone tab bar.** The tab bar is the shell's shared `.tabbar`; label weight, icon and vertical placement are close but not identical to the frame's `.p-tabbar` (shared with the accepted phone Lists/Today frames).
 - **Phone month sheet.** The sheet is the portal `.month-sheet`, outside `.app`, so its text is not in the layout diff; visually it matches the six-week grid, selected pill and Today/Done actions, with a few pixels' difference in height.
 
-Everything else in these frames was compared in Light, Dark and Dim with `node scripts/match.mjs <ids> --theme all`.
+All fifteen were compared in Light; Week, Day, Month, Event panel, Calendars, New event, New event When and the three phone frames were also compared in Dark and Dim with `node scripts/match.mjs <ids> --theme dark|dim`.
 
 ## Native-feel pass 621 Projects, Completed, Notifications, Search, First run and phone gaps
 
@@ -83,7 +83,7 @@ The 26 `nf-settings-*`, `nf-auth-*` and `nf-phone-settings*` / `nf-phone-sign-in
 Known differences, in accepted samples or shipped behaviour:
 
 - **Two-factor focus.** The code field is filled and keeps the shipped focus-visible ring; the pinned clock does not advance. The frame spaces the digits `4 1 8 2 0 7`; the shipped mono field keeps `418207` with letter spacing.
-- **Sign-up step count.** The frames draw four bars and `of 4`; the shipped sign-up renders three steps, so the bars and label now read three (`Step 1 of 3`, etc.). This is the brief's optional accuracy correction and also changes the older `p-signup-*` frames, which still draw `of 4`.
+- **Sign-up step count.** The frames draw four bars and `of 4`; the shipped baseline does the same at steps 1–3 even though only three screens render (invite, email and password, check email). It is kept as shipped here and the real mismatch is flagged for a separate product/copy decision; the optional correction was not taken in this PR.
 - **Window lights.** The native auth frames draw the three window lights as device chrome on the empty sidebar fill; the web page never draws them (the shell top row is absent on public pages), so the top-left corner is empty in ours. The same applies to the other auth frames.
 - **Sign-in row.** The frame puts `Forgot your password?` on its own line; the shipped `New here? Create an account · Forgot your password?` stays one row with the dot, and `Use without an account` below it. Copy is otherwise unchanged.
 - **Focus rings.** Filled fields and the tag name keep the shipped focus-visible ring while focused; each frame blurs after filling (the heading, or the step bars for the auth cards), so its state is the unfocused one. The two-factor code field is filled and not blurred, so it keeps the shipped ring. In `nf-settings-tags-error` the red field has no dark ring after the blur step.

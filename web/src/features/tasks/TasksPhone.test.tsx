@@ -9,10 +9,20 @@ import { MemoryPersistence } from "../../data/local/persistence";
 
 const NOW = new Date(2026, 10, 7, 9, 30);
 
+/** A realistic matchMedia for a 390 px phone: (max-width: 767px) matches, (min-width: 768px) does not, like the browser. */
+function matchMediaAt(width: number) {
+  return (query: string) => {
+    const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+    const max = /\(max-width:\s*(\d+)px\)/.exec(query);
+    const matches = min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false;
+    return { matches, media: query, addEventListener: () => undefined, removeEventListener: () => undefined };
+  };
+}
+
 async function openPhone(seed: (s: LocalStore) => void) {
   window.history.replaceState(null, "", "/tasks");
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal("matchMedia", matchMediaAt(390));
   const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
   await store.ready;
   render(<ClockProvider value={() => NOW}><App store={store} /></ClockProvider>);
@@ -57,6 +67,21 @@ describe("Tasks on a phone", () => {
     expect(screen.queryByRole("button", { name: "Add a task" })).toBeNull(); // the quick add is the way in
     expect(screen.getByRole("textbox", { name: "Add a task" })).toHaveAttribute("placeholder", "Add a task: Call Sam tomorrow 3pm #work !high");
     expect(document.querySelector(".p-tabbar, .tabbar")).not.toBeNull();
+  });
+
+  it("searches tasks inline at 390 px: the Search tasks button opens the field and filters the grouped rows", async () => {
+    await openPhone(seed);
+    await userEvent.click(screen.getByRole("button", { name: "Search tasks" }));
+    const input = await screen.findByRole("textbox", { name: "Search tasks" });
+    expect(input).toHaveFocus();
+    await userEvent.type(input, "launch");
+    expect(await screen.findByText("Send the launch brief to Priya")).toBeInTheDocument();
+    expect(screen.queryByText("Review the Q2 budget")).toBeNull();
+    expect(screen.getByText("1 task matches “launch”")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("textbox", { name: "Search tasks" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
+    expect(screen.getByText("Review the Q2 budget")).toBeInTheDocument();
   });
 
   it("opens the task panel as a full-screen dialog, keeps its rows and closes back to the list", async () => {

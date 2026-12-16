@@ -4,7 +4,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/tokens.css";
 import "./styles/app.css";
-import "./ui/native/native.css";
 import { applyChoice, readStoredChoice, watchSystemTheme } from "./ui/theme";
 import { applyTitlebar } from "./app/titlebar";
 import { mountDesktopTitlebar } from "./app/DesktopTitlebar";

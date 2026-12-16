@@ -110,7 +110,8 @@ export function TasksPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const typed = table && searching ? query.trim() : "";
+  // Phone Tasks searches inline too: the icon-only Search tasks button opens the same field, filtered by typed.
+  const typed = (table || phone) && searching ? query.trim() : "";
   const count = filterCount(filters);
   const liveTags = tags.filter((t) => t.deletedAt === null);
   const labels = tagLabels(tags);
@@ -147,7 +148,7 @@ export function TasksPage() {
   }
 
   const sub = view === "board" ? "Board" : count > 0 ? `${shown.length} of ${openCount} open` : `${openCount} open`;
-  const searchingMode = table && searching;
+  const searchingMode = (table || phone) && searching;
   const head = searchingMode ? (
     <>
       <div className="srow-bar">
@@ -180,8 +181,53 @@ export function TasksPage() {
     </PageHeader>
   );
 
+  // The phone's grouped rows, shared by the list and its inline search.
+  const phoneRows = (
+    <>
+      {shown.length === 0 ? (
+        typed !== "" ? (
+          <div className="nores">
+            <b>No tasks match “{typed}”</b>
+            <span>Try a task name, a list or a tag.</span>
+            <button type="button" className="ghost" onClick={() => setQuery("")}>Clear search</button>
+          </div>
+        ) : (
+          <EmptyState className="tasks-empty" title={anyTask ? "No tasks match" : "No tasks yet"} body={anyTask ? "Try another filter." : "Add one below, or use Add a task."} />
+        )
+      ) : (
+        groups.map((g) => (
+          <Fragment key={g.key}>
+            <div className={g.amber ? "pn-group warn" : "pn-group"}><b>{g.label}</b><span>{g.tasks.filter((t) => !t.done).length}</span></div>
+            <ul className="pn-tasks">
+              {g.tasks.map((t) => (
+                <li key={t.id} className={t.done ? "pn-task done" : "pn-task"} data-row-id={t.id}>
+                  <Check task={t} />
+                  <button type="button" className="what link-btn" onClick={() => ui.openTask(t.id)}>
+                    {t.title}
+                    {!t.done && statusOf(t) === "blocked" && <span className="st"> · Blocked</span>}
+                  </button>
+                  <span className={needsAction(t, now) ? "when amber" : "when"}>{dueText(t, now)}</span>
+                </li>
+              ))}
+            </ul>
+          </Fragment>
+        ))
+      )}
+      <QuickAddField className="quick-add p-quick" withIcon />
+    </>
+  );
+
   // Phone Tasks (nf-phone-tasks): no top row or page action; List / Board, Filters and search on one row; 44 px rows grouped by when.
-  if (phone && view === "list" && !searchingMode) {
+  // The search icon opens the inline search above the same grouped rows (typed filters shown); Back or Cancel returns to the list.
+  if (phone && view === "list" && searchingMode) {
+    return (
+      <div className="p-body tasks-phone">
+        {head}
+        {phoneRows}
+      </div>
+    );
+  }
+  if (phone && view === "list") {
     return (
       <div className="p-body tasks-phone">
         <div className="pn-ph"><h1>Tasks</h1><span className="sub">{openCount} open</span></div>
@@ -202,28 +248,7 @@ export function TasksPage() {
           </button>
         </div>
         {sheetOpen && <FiltersSheet filters={filters} onChange={setFilters} lists={lists} tags={tags} onClose={() => setSheetOpen(false)} />}
-        {shown.length === 0 ? (
-          <EmptyState className="tasks-empty" title={anyTask ? "No tasks match" : "No tasks yet"} body={anyTask ? "Try another filter." : "Add one below, or use Add a task."} />
-        ) : (
-          groups.map((g) => (
-            <Fragment key={g.key}>
-              <div className={g.amber ? "pn-group warn" : "pn-group"}><b>{g.label}</b><span>{g.tasks.filter((t) => !t.done).length}</span></div>
-              <ul className="pn-tasks">
-                {g.tasks.map((t) => (
-                  <li key={t.id} className={t.done ? "pn-task done" : "pn-task"} data-row-id={t.id}>
-                    <Check task={t} />
-                    <button type="button" className="what link-btn" onClick={() => ui.openTask(t.id)}>
-                      {t.title}
-                      {!t.done && statusOf(t) === "blocked" && <span className="st"> · Blocked</span>}
-                    </button>
-                    <span className={needsAction(t, now) ? "when amber" : "when"}>{dueText(t, now)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Fragment>
-          ))
-        )}
-        <QuickAddField className="quick-add p-quick" withIcon />
+        {phoneRows}
       </div>
     );
   }

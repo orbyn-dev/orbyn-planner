@@ -87,7 +87,7 @@ describe("tokens.ts and tokens.css say the same", () => {
       return css.slice(start, css.indexOf("\n}", start));
     };
     const expected: Record<string, string[]> = {
-      light: ["--bg: #f9f9fa;", "--main: #fff;", "--t1: rgba(0,0,0,.92);", "--red: #d42a2a;", "--amber: #c2710a;", "--amber-text: #9a5705;", "--btn: #111;"],
+      light: ["--bg: #f9f9fa;", "--main: #fff;", "--t1: rgba(0,0,0,.92);", "--red: #c22020;", "--amber: #c2710a;", "--amber-text: #8f5004;", "--btn: #111;"],
       dark: ["--bg: #0a0a0a;", "--main: #000;", "--t1: rgba(255,255,255,.94);", "--red: #f05252;", "--amber: #fbbf24;", "--amber-text: #fbbf24;", "--btn: #fff;"],
       dim: ["--bg: #101010;", "--main: #161616;", "--t1: rgba(255,255,255,.92);", "--red: hsl(4 82% 67%);", "--amber: hsl(40 78% 63%);", "--amber-text: hsl(40 78% 63%);", "--btn: #f2f2f2;"],
     };
@@ -95,7 +95,7 @@ describe("tokens.ts and tokens.css say the same", () => {
   });
 
   it("small amber text has its own token, darker than --amber in light and equal to it in dark and dim", () => {
-    expect(css).toMatch(/--amber: #c2710a; --amber-text: #9a5705;/);
+    expect(css).toMatch(/--amber: #c2710a; --amber-text: #8f5004;/);
     expect(css).toMatch(/:root\[data-theme="dark"\][\s\S]*--amber: #fbbf24; --amber-text: #fbbf24;/);
     expect(css).toMatch(/:root\[data-theme="dim"\][\s\S]*--amber: hsl\(40 78% 63%\); --amber-text: hsl\(40 78% 63%\);/);
     // No text uses the fill colour: every `color: var(--amber…)` is --amber-text.

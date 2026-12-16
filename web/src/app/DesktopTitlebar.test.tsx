@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 import { registerShellNavigation, runShellNavigation } from "./desktopShell";
+import { registerShellChrome } from "./shellChrome";
 import { registerSidebarControls } from "./sidebarControls";
 import { Modal } from "../ui/primitives/Modal";
 
@@ -119,6 +120,37 @@ describe("Windows navigation-first D titlebar", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(app.back).toHaveBeenCalledOnce();
+  });
+
+  it("gates the published sync controls and page action behind a modal, keeping native controls usable", async () => {
+    registerApp();
+    const retry = vi.fn();
+    const action = vi.fn();
+    const chrome = registerShellChrome({
+      sync: { status: { kind: "error" }, retry, waiting: [] },
+      action: { label: "Add task", icon: "plus", onClick: action },
+    });
+    cleanups.push(chrome.unregister);
+    function Example() {
+      const [open, setOpen] = useState(true);
+      return <><DesktopTitlebar />
+        {open && <Modal label="Existing dialog" onClose={() => setOpen(false)}><button onClick={() => setOpen(false)}>Done</button></Modal>}</>;
+    }
+    render(<Example />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Add task" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    expect(retry).not.toHaveBeenCalled();
+    expect(action).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Minimize window" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "App menu" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(action).toHaveBeenCalledOnce();
   });
 
   it("drags only empty header space and double-clicks it to maximize", async () => {

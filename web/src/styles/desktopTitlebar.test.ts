@@ -14,6 +14,12 @@ describe("the native Windows title row geometry", () => {
     expect(css).toMatch(/\.desktop-caption button \{[^}]*width: var\(--sp-46\)/);
   });
 
+  it("keeps the macOS drag strip above the modal scrim without raising the top row's controls", () => {
+    expect(css).toContain("body:has(.modal-back) .titlebar { z-index: 41; }");
+    expect(css).toMatch(/\.modal-back \{[^}]*z-index: 40;/);
+    expect(css).toMatch(/\.titlebar \{[^}]*z-index: 5;/);
+  });
+
   it("removes the old centred app name and breadcrumb rules", () => {
     expect(css).not.toContain(".desktop-app-name");
     expect(css).not.toContain(".desktop-breadcrumb");

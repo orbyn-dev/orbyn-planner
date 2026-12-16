@@ -4,6 +4,7 @@ import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { Link } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
+import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { usePageAction } from "../../ui/product/PageAction";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { EmptyState } from "../../ui/primitives/EmptyState";
@@ -272,6 +273,9 @@ export function ProjectPage({ id }: { id: string }) {
   const tasks = usePlannerSelector((state) => state.tasks);
   const ready = usePlannerSelector((state) => state.ready);
   const now = useNow();
+  const ui = useUi();
+  // The shell top row (which owns the Add task page action) is not drawn on a phone, so the project page keeps its own Add task there.
+  const phone = useMediaQuery(PHONE_QUERY);
   const [tab, setTab] = useState<Tab>("tasks");
   const [editing, setEditing] = useState(false);
   const project = projects.find((p) => p.id === id);
@@ -295,6 +299,12 @@ export function ProjectPage({ id }: { id: string }) {
         </h1>
         <span className="page-sub">{sub}</span>
         <div className="pg-acts">
+          {phone && (
+            <button type="button" className="btn keep" onClick={() => ui.openNewTask({ projectId: project.id })}>
+              <Icon name="plus" small />
+              Add task
+            </button>
+          )}
           <Link to="/projects" className="btn ghost sm">All projects</Link>
           <button type="button" className="btn ghost sm" onClick={() => setEditing(true)}>Edit</button>
           <button type="button" className="btn ghost sm" onClick={() => store.updateProject(project.id, { archived: !project.archived })}>

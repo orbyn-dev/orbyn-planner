@@ -27,7 +27,7 @@ export interface WaitingChange {
 }
 
 /** The offline pill; tapping it lists the changes that have not left this device. */
-function OfflinePill({ status, waiting }: { status: Extract<SyncStatus, { kind: "offline" }>; waiting: WaitingChange[] }) {
+function OfflinePill({ status, waiting, disabled = false }: { status: Extract<SyncStatus, { kind: "offline" }>; waiting: WaitingChange[]; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const phone = useMediaQuery(PHONE_QUERY);
   // On a phone the pill is a banner, and it says what is waiting for what (Planner Designs p-phone-offline).
@@ -43,12 +43,12 @@ function OfflinePill({ status, waiting }: { status: Extract<SyncStatus, { kind: 
   return (
     <div className="sync-wrap">
       <p role="status" style={{ display: "contents" }}>
-        <button type="button" className="pillx offline" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="pillx offline" aria-expanded={open} disabled={disabled} onClick={() => !disabled && setOpen(!open)}>
           <Icon name="cloudoff" small />
           {text}
         </button>
       </p>
-      {open && (
+      {open && !disabled && (
         <div className="card popover wait-pop" role="region" aria-label="Waiting to sync">
           <b>Waiting to sync</b>
           <p>
@@ -98,16 +98,16 @@ function useHeldStatus(status: SyncStatus): SyncStatus {
  * The sync pill. When the state changes the label cross-fades in place (150 ms: the new one is drawn fresh and fades in), and each
  * state shows for at least a second.
  */
-export function SyncLine({ status, onRetry, waiting = [] }: { status: SyncStatus; onRetry?: () => void; waiting?: WaitingChange[] }) {
+export function SyncLine({ status, onRetry, waiting = [], disabled = false }: { status: SyncStatus; onRetry?: () => void; waiting?: WaitingChange[]; /** A dialog holds the background: the title-row sync controls must not act above its scrim. */ disabled?: boolean }) {
   const held = useHeldStatus(status);
   return (
     <Fragment key={held.kind}>
-      <SyncState status={held} onRetry={onRetry} waiting={waiting} />
+      <SyncState status={held} onRetry={onRetry} waiting={waiting} disabled={disabled} />
     </Fragment>
   );
 }
 
-function SyncState({ status, onRetry, waiting }: { status: SyncStatus; onRetry?: () => void; waiting: WaitingChange[] }) {
+function SyncState({ status, onRetry, waiting, disabled = false }: { status: SyncStatus; onRetry?: () => void; waiting: WaitingChange[]; disabled?: boolean }) {
   switch (status.kind) {
     case "synced":
       return <p className="pillx" role="status"><Icon name="check2" small />Synced · {status.devices === 1 ? "this device" : `${status.devices} devices`}</p>;
@@ -121,7 +121,7 @@ function SyncState({ status, onRetry, waiting }: { status: SyncStatus; onRetry?:
         </span>
       );
     case "offline":
-      return <OfflinePill status={status} waiting={waiting} />;
+      return <OfflinePill status={status} waiting={waiting} disabled={disabled} />;
     case "unsaved":
       return (
         <p className="pillx red" role="status" title={status.reason}>
@@ -139,7 +139,7 @@ function SyncState({ status, onRetry, waiting }: { status: SyncStatus; onRetry?:
             <Icon name="alert" small />
             Couldn’t sync
           </span>
-          <button type="button" className="ghost sm" onClick={onRetry}>
+          <button type="button" className="ghost sm" disabled={disabled} onClick={disabled ? undefined : onRetry}>
             Retry
           </button>
         </>

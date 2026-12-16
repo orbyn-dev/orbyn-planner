@@ -1619,10 +1619,10 @@ describe("invite sign-up", () => {
     await screen.findByText("Orbyn is invite-only for now");
   };
 
-  it("step 1 of 3 asks for the code first, with Continue off, and keeps Sign in and Use without an account", async () => {
+  it("step 1 of 4 asks for the code first, with Continue off, and keeps Sign in and Use without an account", async () => {
     await goToStep1();
-    expect(screen.getByText("Step 1 of 3 · Invite code")).toBeInTheDocument();
-    expect(document.querySelectorAll(".stepbar .bars i")).toHaveLength(3); // three rendered steps, three bars
+    expect(screen.getByText("Step 1 of 4 · Invite code")).toBeInTheDocument();
+    expect(document.querySelectorAll(".stepbar .bars i")).toHaveLength(4); // shipped four bars, as the frames draw
     expect(field()).toHaveAttribute("placeholder", "XXXX-XXXX-XXXX-XXXX");
     expect(screen.getByText("Paste it with or without dashes.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
@@ -1652,7 +1652,7 @@ describe("invite sign-up", () => {
     await goToStep1();
     await userEvent.type(field(), "k7qm2xwh9qxalc2d");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("Step 2 of 3 · Email and password")).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 of 4 · Email and password")).toBeInTheDocument();
     expect(screen.getByText("Invite accepted")).toBeInTheDocument();
     expect(engine.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /v1/invites/check"]);
     expect(engine.calls[0]!.body).toEqual({ invite: CODE });
@@ -1685,7 +1685,7 @@ describe("invite sign-up", () => {
     expect(field()).toBeDisabled();
     expect(screen.getByRole("button", { name: /Continue/ })).toBeDisabled();
     release();
-    expect(await screen.findByText("Step 2 of 3 · Email and password")).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 of 4 · Email and password")).toBeInTheDocument();
   });
 
   it("too many tries (the engine's 429) shows a neutral banner and turns the field and Continue off", async () => {
@@ -1718,7 +1718,7 @@ describe("invite sign-up", () => {
     expect(field()).toHaveValue(CODE);
     down = false;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Step 2 of 3 · Email and password")).toBeInTheDocument();
+    expect(await screen.findByText("Step 2 of 4 · Email and password")).toBeInTheDocument();
   });
 
   it("sends the invite with the sign-up, shows step 3, and the invite is spent only when the email code is right", async () => {
@@ -1731,7 +1731,7 @@ describe("invite sign-up", () => {
     await userEvent.type(screen.getByLabelText("Email"), SAM.email);
     await userEvent.type(screen.getByLabelText("Password"), SAM.password);
     await userEvent.click(screen.getByRole("button", { name: "Continue with a password" }));
-    expect(await screen.findByText("Step 3 of 3 · Check your email")).toBeInTheDocument();
+    expect(await screen.findByText("Step 3 of 4 · Check your email")).toBeInTheDocument();
     const finish = engine.calls.find((c) => c.path === "/v1/accounts/register/finish")!.body as { invite?: string };
     expect(finish.invite).toBe(CODE);
     expect(engine.inviteUnused(CODE)).toBe(true);
@@ -1760,7 +1760,7 @@ describe("invite sign-up", () => {
     expect(screen.getByRole("heading", { name: "Check your inbox" })).toBeInTheDocument(); // the person stays on the step they were on
     expect(engine.accounts.size).toBe(0);
     await userEvent.click(within(banner).getByRole("button", { name: "Back to the form" }));
-    expect(await screen.findByText("Step 1 of 3 · Invite code")).toBeInTheDocument();
+    expect(await screen.findByText("Step 1 of 4 · Invite code")).toBeInTheDocument();
     expect(field()).toHaveValue("");
   });
 
@@ -1778,7 +1778,7 @@ describe("invite sign-up", () => {
     const banner = await screen.findByRole("alert");
     expect(banner).toHaveTextContent("This invite code didn’t work. Check it and try again.");
     await userEvent.click(within(banner).getByRole("button", { name: "Back to the form" }));
-    expect(await screen.findByText("Step 1 of 3 · Invite code")).toBeInTheDocument();
+    expect(await screen.findByText("Step 1 of 4 · Invite code")).toBeInTheDocument();
   });
 
   it("open sign-up (ORBYN_SIGNUP=open): the engine answers 204 to any code and ignores it, so the planner still asks for one and then signs up", async () => {

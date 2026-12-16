@@ -221,7 +221,7 @@ describe("Day, Month and Agenda", () => {
     expect(document.querySelector('[data-day="2026-10-26"] .n')?.textContent).toBe("26");
     expect(document.querySelector('[data-day="2026-11-30"] .n')?.textContent).toBe("30");
     expect(document.querySelector('[data-day="2026-12-01"]')).toBeNull();
-    const after = Array.from(document.querySelectorAll(".md.after"));
+    const after = Array.from(document.querySelectorAll(".cv-md.after"));
     expect(after).toHaveLength(6);
     for (const cell of after) {
       expect(cell.textContent).toBe("");

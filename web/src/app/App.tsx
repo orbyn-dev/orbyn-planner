@@ -10,7 +10,7 @@ import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
 import { StoreProvider, usePlannerSelector } from "../state/store";
-import type { PlannerStore } from "../core/planner/types";
+import type { PlannerState, PlannerStore } from "../core/planner/types";
 import { Toast } from "../ui/primitives/Toast";
 import { useNow } from "../state/clock";
 import { SyncProvider } from "../state/sync";
@@ -27,7 +27,7 @@ import { browserStorage } from "../lib/browserStorage";
 import { initialsOf } from "../lib/initials";
 import { getSidebarSnapshot, registerSidebarControls, subscribeSidebar } from "./sidebarControls";
 import { NAV, PHONE_MENU, SETTINGS, TABS, type NavItem } from "./nav";
-import { SyncLine, useSyncStatus, withPersistence } from "../features/sync";
+import { SyncLine, useSyncStatus, withPersistence, type WaitingChange } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { Link, RouterProvider, useRouter } from "../state/router";
 import { registerShellNavigation } from "./desktopShell";
@@ -107,12 +107,12 @@ function PhoneMenu({ onClose, unread }: { onClose: () => void; unread: number })
   useDialog(ref, onClose);
   const auth = useAuth();
   const session = auth?.session ?? null;
-  const outbox = usePlannerSelector((state) => state.outbox);
+  const pending = usePlannerSelector((state) => state.outbox.length);
   const persistence = usePlannerSelector((state) => state.persistence);
   const sync = useSyncState();
   const controller = useSyncController();
   const syncNow = useCallback(() => controller?.syncNow(), [controller]);
-  const { status, retry } = useSyncStatus(outbox.length, sync, syncNow);
+  const { status, retry } = useSyncStatus(pending, sync, syncNow);
   return (
     <Portal>
       <button type="button" className="more-backdrop" aria-label="Close" tabIndex={-1} onClick={onClose} />
@@ -233,6 +233,19 @@ function FullPlannerPage({ children }: { children: ReactNode }) {
   return children;
 }
 
+/** The changes the offline/error popover lists: latest outbox edit per task, labelled with the task title. */
+function waitingChanges(state: PlannerState): WaitingChange[] {
+  const latest = new Map<string, string>();
+  for (const e of state.outbox) if (e.type === "task") latest.set(e.id, e.updatedAt);
+  return [...latest].flatMap(([id, at]) => {
+    const task = state.tasks.find((t) => t.id === id);
+    return task ? [{ id, label: task.title, at }] : [];
+  });
+}
+function sameWaiting(a: WaitingChange[], b: WaitingChange[]): boolean {
+  return a.length === b.length && a.every((w, i) => w.id === b[i]!.id && w.label === b[i]!.label && w.at === b[i]!.at);
+}
+
 function Shell() {
   const { path, canGoBack, canGoForward, back, forward } = useRouter();
   const mac = useMemo(() => isMacShell(), []);
@@ -247,21 +260,15 @@ function Shell() {
   const ui = useUi();
   const windowsTitlebar = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
   // The global sync state belongs to the shell top row on every desktop page; phone keeps its current rule.
-  const outbox = usePlannerSelector((state) => state.outbox);
-  const tasks = usePlannerSelector((state) => state.tasks);
+  // Select only what the top row draws: the pending count and the waiting list (retained when its content is unchanged), not the whole
+  // tasks list and outbox, so an ordinary task edit does not re-render the shell.
+  const pending = usePlannerSelector((state) => state.outbox.length);
   const persistence = usePlannerSelector((state) => state.persistence);
-  const waiting = useMemo(() => {
-    const latest = new Map<string, string>();
-    for (const e of outbox) if (e.type === "task") latest.set(e.id, e.updatedAt);
-    return [...latest].flatMap(([id, at]) => {
-      const task = tasks.find((t) => t.id === id);
-      return task ? [{ id, label: task.title, at }] : [];
-    });
-  }, [outbox, tasks]);
+  const waiting = usePlannerSelector(waitingChanges, sameWaiting);
   const sync = useSyncState();
   const controller = useSyncController();
   const syncNow = useCallback(() => controller?.syncNow(), [controller]);
-  const { status: health, retry } = useSyncStatus(outbox.length, sync, syncNow);
+  const { status: health, retry } = useSyncStatus(pending, sync, syncNow);
   const syncStatus = withPersistence(health, persistence);
   // The page-action slot: a page registers one descriptor; the shell draws it in the top row (or the Windows title row).
   const [pageAction, setPageActionState] = useState<{ path: string; action: PageAction } | null>(null);

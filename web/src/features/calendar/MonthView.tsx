@@ -63,9 +63,9 @@ export function MonthView({ days, anchor, occurrences, today, weekStart, onDay }
             {week.map((day) => {
               const date = dateOf(day);
               const inMonth = date.getMonth() === month;
-              if (day > lastOfMonth) return <div className="cv-md md after" role="gridcell" aria-hidden="true" key={day} />;
+              if (day > lastOfMonth) return <div className="cv-md after" role="gridcell" aria-hidden="true" key={day} />;
               const here = occurrences.filter((o) => touchesDay(o, day));
-              const classes = ["cv-md", "md", day === today ? "today" : "", inMonth ? "" : "out", dots && ui.dayKey === day ? "sel" : ""].filter(Boolean).join(" ");
+              const classes = ["cv-md", day === today ? "today" : "", inMonth ? "" : "out", dots && ui.dayKey === day ? "sel" : ""].filter(Boolean).join(" ");
               return (
                 <div
                   className={classes}

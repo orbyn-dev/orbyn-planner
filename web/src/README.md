@@ -11,7 +11,7 @@ The React app behind Orbyn Planner. [`docs/architecture.md`](../../docs/architec
 | `state/` | Providers, hooks, application services and sync orchestration. |
 | `core/` | Pure planner and account rules, models and ports. No browser, storage or network. |
 | `data/` | IndexedDB, HTTP and engine adapters. |
-| `ui/` | Primitives, the native kit (`ui/native/`) and product components. |
+| `ui/` | Primitives, product components and the shared CSS control grammar in `styles/app.css`. |
 | `lib/` | Generic helpers with no product rules. |
 | `testing/` | Fakes, fixtures and test-only adapters. |
 | `e2e/` | Tests against a real engine. |

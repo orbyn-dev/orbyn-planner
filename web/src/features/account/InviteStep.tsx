@@ -4,14 +4,14 @@ import { ApiFailure } from "../../core/account/errors";
 import { useAuth } from "../../state/account";
 import { BusyButton } from "../../ui/primitives/BusyButton";
 
-/** The three bars and the line under them: "Step 1 of 3 · Invite code" — the three rendered steps (invite, email and password, check email). */
-export function StepBar({ step, label }: { step: 1 | 2 | 3; label: string }) {
+/** The four bars and the line under them: "Step 1 of 4 · Invite code" (Planner Designs p-signup-invite-default and the sign-up frames). */
+export function StepBar({ step, label }: { step: 1 | 2 | 3 | 4; label: string }) {
   return (
     <div className="stepbar">
       <span className="bars" aria-hidden="true">
-        {[1, 2, 3].map((n) => <i key={n} className={n <= step ? "on" : undefined} />)}
+        {[1, 2, 3, 4].map((n) => <i key={n} className={n <= step ? "on" : undefined} />)}
       </span>
-      <span className="t3 small">Step {step} of 3 · {label}</span>
+      <span className="t3 small">Step {step} of 4 · {label}</span>
     </div>
   );
 }
@@ -31,7 +31,7 @@ const NETWORK = "Couldn’t check the code. Nothing was changed.";
 type Phase = "idle" | "checking" | "refused" | "limited" | "network";
 
 /**
- * Step 1 of 3: the invite code, before the email is asked, so an error can never show anything about an email. The code is checked
+ * Step 1 of 4: the invite code, before the email is asked, so an error can never show anything about an email. The code is checked
  * without being spent (`POST /v1/invites/check`); it is used up when the account is made. One refusal covers a code that is unknown,
  * used, expired or revoked. After ten failures an hour the engine answers 429 and the field and Continue are disabled, with no wait
  * time shown. There is no way to ask for a code here. (p-signup-invite-default, -filled, -checking, -error, -limited, -network.)

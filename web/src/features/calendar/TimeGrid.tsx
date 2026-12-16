@@ -212,7 +212,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
   return (
     <>
       <div className="cv-grid">
-        <div className={mode === "day" ? "cv-ghead day" : "cv-ghead"}>
+        <div className={mode === "day" ? "cv-ghead day" : "cv-ghead"} style={{ gridTemplateColumns: columns }}>
           <span />
           {days.map((d) => {
             const date = dateOf(d);
@@ -225,7 +225,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
           })}
         </div>
         {mode === "week" && allDay.length > 0 && (
-          <div className="cv-allday">
+          <div className="cv-allday" style={{ gridTemplateColumns: columns }}>
             <span className="cv-adl" style={{ gridRow: `1 / span ${Math.max(2, bars.length + (singles.length > 0 ? 1 : 0))}` }}>All day</span>
             {bars.map((b, k) => (
               <div key={`${b.occ.event.id}-${b.occ.date}`} className="cv-adb adb" style={{ gridColumn: `${b.start + 2} / span ${b.len}`, gridRow: 1 + k }}>

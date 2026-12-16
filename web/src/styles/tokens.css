@@ -22,9 +22,9 @@
   --line: rgba(0,0,0,.065); --line2: rgba(0,0,0,.12); --line-btn: rgba(0,0,0,.08);
   --t1: rgba(0,0,0,.92); --t2: rgba(0,0,0,.74); --t3: rgba(0,0,0,.60); --t4: rgba(0,0,0,.44);
   --btn: #111; --btnt: #fff;
-  /* --amber: fills, dots, borders, icons and large text. --amber-text: every small amber text (5.62:1 on #fff, 5.34:1 on #f9f9fa). */
-  --amber: #c2710a; --amber-text: #9a5705; --amber-bg: rgba(245,158,11,.07); --amber-line: rgba(217,119,6,.32);
-  --red: #d42a2a; --red-bg: rgba(239,68,68,.07);
+  /* --amber: fills, dots, borders, icons and large text. --amber-text: every small amber text (6.33:1 on #fff, 6.02:1 on #f9f9fa). */
+  --amber: #c2710a; --amber-text: #8f5004; --amber-bg: rgba(245,158,11,.07); --amber-line: rgba(217,119,6,.32);
+  --red: #c22020; --red-bg: rgba(239,68,68,.07);
   --green: #047857; --green-bg: rgba(16,185,129,.09); --blue: #1d4ed8; --blue-bg: rgba(59,130,246,.09);
   --amber-solid: #f59e0b; --green-solid: #10b981; --blue-solid: #3b82f6; --red-solid: #ef4444;
   --c1: #3b82f6; --c2: #16a34a; --c3: #a855f7; --c4: #f97316;
@@ -102,7 +102,7 @@
 
 /* ---- Font sizes (px) ---- */
 :root {
-  --fs-10: 10px; --fs-10-5: 10.5px; --fs-11: 11px; --fs-11-5: 11.5px; --fs-12: 12px; --fs-12-5: 12.5px; --fs-13: 13px; --fs-13-5: 13.5px; --fs-14: 14px; --fs-15: 15px; --fs-16: 16px; --fs-18: 18px; --fs-20: 20px; --fs-22: 22px; --fs-24: 24px; --fs-26: 26px; --fs-28: 28px; --fs-30: 30px;
+  --fs-10: 10px; --fs-10-5: 10.5px; --fs-11: 11px; --fs-11-5: 11.5px; --fs-12: 12px; --fs-12-5: 12.5px; --fs-13: 13px; --fs-13-5: 13.5px; --fs-14: 14px; --fs-15: 15px; --fs-16: 16px; --fs-17: 17px; --fs-18: 18px; --fs-20: 20px; --fs-22: 22px; --fs-24: 24px; --fs-26: 26px; --fs-28: 28px; --fs-30: 30px;
 }
 /* ---- Radii ---- */
 :root {
@@ -119,7 +119,7 @@
 :root {
   --sp-1: 1px; --sp-2: 2px; --sp-3: 3px; --sp-4: 4px; --sp-5: 5px; --sp-6: 6px;
   --sp-7: 7px; --sp-8: 8px; --sp-9: 9px; --sp-10: 10px; --sp-11: 11px; --sp-12: 12px;
-  --sp-13: 13px; --sp-14: 14px; --sp-15: 15px; --sp-16: 16px; --sp-18: 18px; --sp-20: 20px; --sp-21: 21px;
+  --sp-13: 13px; --sp-14: 14px; --sp-15: 15px; --sp-16: 16px; --sp-17: 17px; --sp-18: 18px; --sp-20: 20px; --sp-21: 21px;
   --sp-22: 22px; --sp-24: 24px; --sp-25: 25px; --sp-26: 26px; --sp-27: 27px; --sp-28: 28px; --sp-29: 29px; --sp-30: 30px; --sp-31: 31px;
   --sp-32: 32px; --sp-34: 34px; --sp-36: 36px; --sp-38: 38px; --sp-40: 40px; --sp-42: 42px; --sp-44: 44px; --sp-46: 46px; --sp-48: 48px; --sp-52: 52px;
   --sp-56: 56px; --sp-60: 60px; --sp-64: 64px; --sp-70: 70px; --sp-76: 76px; --sp-80: 80px;
@@ -127,7 +127,7 @@
   --sp-160: 160px; --sp-200: 200px; --sp-216: 216px; --sp-176: 176px; --sp-220: 220px; --sp-224: 224px; --sp-230: 230px; --sp-260: 260px; --sp-320: 320px;
   --sp-340: 340px; --sp-358: 358px; --sp-360: 360px; --sp-400: 400px; --sp-420: 420px; --sp-440: 440px; --sp-480: 480px; --sp-520: 520px;
   --sp-196: 196px; --sp-180: 180px; --sp-222: 222px; --sp-248: 248px; --sp-264: 264px; --sp-280: 280px; --sp-292: 292px; --sp-296: 296px; --sp-460: 460px; --sp-540: 540px; --sp-620: 620px; --sp-640: 640px; --sp-3-5: 3.5px;
-  --sp-n14: -14px; --sp-n4-5: -4.5px; --sp-n4: -4px; --sp-n2: -2px; --sp-n1: -1px;
+  --sp-n14: -14px; --sp-n4-5: -4.5px; --sp-n3: -3px; --sp-n4: -4px; --sp-n2: -2px; --sp-n1: -1px;
   /* The height of one hour in the time grid (also HOUR_PX in tokens.ts). */
   --hour: 52px;
 }

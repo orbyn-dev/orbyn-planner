@@ -102,7 +102,7 @@ describe("Completed and deleted page", () => {
     expect(await screen.findByRole("button", { name: "Finished task" })).toBeInTheDocument();
     expect(document.querySelector(".topbar .btn")).toBeNull(); // no page action: sync pill only
     expect(document.querySelector(".sidebar [aria-current=page]")).toBeNull(); // Completed and deleted is not in the primary nav
-    expect(document.querySelector(".cp-wrap .cp-row.completed")).not.toBeNull();
+    expect(document.querySelector(".cp-wrap .tr.completed")).not.toBeNull();
     expect(screen.getByText("Deleted items: 1 · kept for 30 days, then removed for good.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Deleted" }));
     expect(document.querySelector(".cp-wrap .cp-row.deleted")).not.toBeNull();

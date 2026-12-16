@@ -10,6 +10,16 @@ import { groupBySection, projectStats } from "./stats";
 // Saturday 7 November 2026, 10:00.
 const NOW = new Date(2026, 10, 7, 10, 0);
 
+/** A realistic matchMedia for a 390 px phone (max-width: 767px matches, min-width: 768px does not). */
+function matchMediaAt(width: number) {
+  return (query: string) => {
+    const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+    const max = /\(max-width:\s*(\d+)px\)/.exec(query);
+    const matches = min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false;
+    return { matches, media: query, addEventListener: () => undefined, removeEventListener: () => undefined };
+  };
+}
+
 async function open(path = "/projects", seed?: (s: LocalStore) => { projectId: string } | void) {
   window.history.replaceState(null, "", path);
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
@@ -213,6 +223,16 @@ describe("Project page", () => {
     await userEvent.type(within(dialog).getByLabelText("Title"), "Call the electrician");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add task" }));
     await waitFor(() => expect(store.getState().tasks.find((t) => t.title === "Call the electrician")!.projectId).toBe(store.getState().projects[0]!.id));
+  });
+
+  it("keeps Add task on the project page at 390 px, where the shell top row is not drawn", async () => {
+    vi.stubGlobal("matchMedia", matchMediaAt(390));
+    const { store } = await openHome();
+    expect(document.querySelector(".topbar")).toBeNull();
+    const add = within(document.querySelector(".pp-head") as HTMLElement).getByRole("button", { name: "Add task" });
+    await userEvent.click(add);
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    expect(within(dialog).getByLabelText("Project")).toHaveValue(store.getState().projects[0]!.id);
   });
 
   it("owns New project in the shell top row and keeps Add task there on a project page", async () => {

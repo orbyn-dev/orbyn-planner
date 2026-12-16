@@ -4,7 +4,6 @@ import "@fontsource/jetbrains-mono/400.css";
 import { createRoot } from "react-dom/client";
 import "../../src/styles/tokens.css";
 import "../../src/styles/app.css";
-import "../../src/ui/native/native.css";
 import { THEMES, type Theme } from "../../src/ui/theme";
 import { isScenario, type Scenario } from "./fixture";
 import { installNoSocket } from "./noSocket";
