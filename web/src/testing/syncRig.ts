@@ -51,7 +51,7 @@ export interface SyncRig {
 }
 
 /** Two trusted devices of one account on the mock server, with the real module and each pinning the other. Tests only. */
-export async function createSyncRig(options: { third?: boolean } = {}): Promise<SyncRig> {
+export async function createSyncRig(options: { third?: boolean; protectionChange?: boolean } = {}): Promise<SyncRig> {
   const crypto = realAuthCrypto();
   const clock = { now: Date.UTC(2026, 10, 7, 10, 0, 0) };
   const network: SyncRig["network"] = { hold: new Set<string>(), down: false, loseAnswer: false, refuseKeys: false, dropZoneMake: false, dropRemove: false, refuseUploads: new Map<string, { status: number; code: string }>(), delayMs: 0 };
@@ -121,6 +121,14 @@ export async function createSyncRig(options: { third?: boolean } = {}): Promise<
     for (const other of all) {
       if (other !== me) await me.services.engine.run(me.session, (e) => e.sync?.pinDevice(other.id, other.device.signing_key, other.device.agreement_key));
     }
+  }
+  if (options.protectionChange) {
+    // The Notifications sample's Account row: the mock server holds one device-signed protection link, so a verified read is at sequence 1.
+    const account = engine.accounts.get("s@example.com")!;
+    const at = Math.floor(clock.now / 1000);
+    const body = await a.services.engine.run(a.session, (e) => e.protection.sign("standard", at));
+    const link = { level: body.level, seq: body.seq, prev: body.prev, signed_at: body.signed_at, signer_device_id: a.id, signature: body.device_signature };
+    account.protection = [link] as unknown as NonNullable<typeof account.protection>;
   }
   return {
     engine,

@@ -64,7 +64,7 @@ export const TaskRow = memo(function TaskRow({ task, layout = "tasks", extra, un
   const columns = layout === "tasks" ? TASKS_COLS : layout === "list" ? LIST_COLS : layout === "compact" ? COMPACT_COLS : "var(--sp-22) minmax(0,1fr) var(--sp-140) var(--sp-120)";
 
   return (
-    <li className={`tr ${layout}${task.done ? " done" : ""}${active ? " active" : ""}`} data-row-id={task.id} style={{ gridTemplateColumns: columns }} data-done={task.done}>
+    <li className={`tr ${layout}${layout === "completed" ? " cp-row" : ""}${task.done ? " done" : ""}${active ? " active" : ""}`} data-row-id={task.id} style={{ gridTemplateColumns: columns }} data-done={task.done}>
       <span><Check task={task} /></span>
       <span className="tcell">
         <span className="ttwrap">

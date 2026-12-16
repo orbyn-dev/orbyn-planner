@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { useNow } from "../../state/clock";
 import { useUi } from "../../ui/product/UiProvider";
@@ -7,7 +7,7 @@ import { Icon } from "../../ui/primitives/Icon";
 import { formatDue } from "../../core/planner/dates";
 import { usePlannerSelector } from "../../state/store";
 import { QuickAddField } from "./QuickAddField";
-import { DUE_FILTERS, completedGroups, isOpen, type DueFilter } from "./selectors";
+import { DUE_FILTERS, completedGroups, dueText, isOpen, needsAction, type DueFilter } from "./selectors";
 import { NO_FILTERS, applyFilters, filterCount, type TaskFilters } from "./taskFilters";
 import { FiltersSheet, ActiveFilters, matchesQuery } from "./FiltersSheet";
 import { useContentFlags } from "../../lib/contentWidth";
@@ -20,9 +20,10 @@ import { CardMenu, cardLabel, laneForKey } from "./CardMenu";
 import { ViewOptionsButton } from "./ViewOptionsButton";
 import { groupFor, lanesFor, loadViewOptions, saveViewOptions, type ViewOptions } from "./viewOptions";
 import { tagLabels } from "./TagChips";
-import { TaskRow, useTaskActions } from "./TaskRow";
+import { Check, TaskRow, useTaskActions } from "./TaskRow";
 import { Swatch } from "../../ui/product/Swatch";
 import type { Priority, Task } from "../../core/planner/types";
+import { statusOf } from "../../core/planner/taskStatus";
 import { usePageAction } from "../../ui/product/PageAction";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 
@@ -179,6 +180,54 @@ export function TasksPage() {
     </PageHeader>
   );
 
+  // Phone Tasks (nf-phone-tasks): no top row or page action; List / Board, Filters and search on one row; 44 px rows grouped by when.
+  if (phone && view === "list" && !searchingMode) {
+    return (
+      <div className="p-body tasks-phone">
+        <div className="pn-ph"><h1>Tasks</h1><span className="sub">{openCount} open</span></div>
+        <div className="pn-filters">
+          <div role="radiogroup" aria-label="View" className="pills view-pills">
+            {(["list", "board"] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={view === v} className="pill vpill" onClick={() => setView(v)}>
+                {v === "list" ? "List" : "Board"}
+              </button>
+            ))}
+          </div>
+          <span className="gl" />
+          <button type="button" className={count > 0 ? "pill filter-chip on" : "pill filter-chip"} aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
+            {count > 0 ? `Filters · ${count}` : "Filters"}
+          </button>
+          <button type="button" className="pill search-tasks icon-only" aria-label="Search tasks" onClick={() => setSearching(true)}>
+            <Icon name="search" small />
+          </button>
+        </div>
+        {sheetOpen && <FiltersSheet filters={filters} onChange={setFilters} lists={lists} tags={tags} onClose={() => setSheetOpen(false)} />}
+        {shown.length === 0 ? (
+          <EmptyState className="tasks-empty" title={anyTask ? "No tasks match" : "No tasks yet"} body={anyTask ? "Try another filter." : "Add one below, or use Add a task."} />
+        ) : (
+          groups.map((g) => (
+            <Fragment key={g.key}>
+              <div className={g.amber ? "pn-group warn" : "pn-group"}><b>{g.label}</b><span>{g.tasks.filter((t) => !t.done).length}</span></div>
+              <ul className="pn-tasks">
+                {g.tasks.map((t) => (
+                  <li key={t.id} className={t.done ? "pn-task done" : "pn-task"} data-row-id={t.id}>
+                    <Check task={t} />
+                    <button type="button" className="what link-btn" onClick={() => ui.openTask(t.id)}>
+                      {t.title}
+                      {!t.done && statusOf(t) === "blocked" && <span className="st"> · Blocked</span>}
+                    </button>
+                    <span className={needsAction(t, now) ? "when amber" : "when"}>{dueText(t, now)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          ))
+        )}
+        <QuickAddField className="quick-add p-quick" withIcon />
+      </div>
+    );
+  }
+
   const toolbar = searchingMode ? null : (
     <div className="filters toolbar">
       <div role="radiogroup" aria-label="View" className="pills view-pills">
@@ -334,4 +383,3 @@ export function TasksPage() {
 
   return compact ? <div className="tasks-compact">{content}</div> : <div className="tasks-content">{content}</div>;
 }
-

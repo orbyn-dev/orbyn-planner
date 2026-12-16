@@ -90,6 +90,23 @@ describe("Completed and deleted page", () => {
     expect(store.getState().tasks.find((t) => t.id === b.id)!.deletedAt).toBeNull();
     await waitFor(() => expect(screen.queryByText("binned")).not.toBeInTheDocument());
   });
+
+  it("has no page action or active nav item, and uses the 44 px native rows with the deleted count on both tabs", async () => {
+    const store = await open("/completed");
+    act(() => {
+      const done = store.addTask({ title: "Finished task" });
+      store.setDone(done.id, true);
+      const gone = store.addTask({ title: "Gone task" });
+      store.deleteTask(gone.id);
+    });
+    expect(await screen.findByRole("button", { name: "Finished task" })).toBeInTheDocument();
+    expect(document.querySelector(".topbar .btn")).toBeNull(); // no page action: sync pill only
+    expect(document.querySelector(".sidebar [aria-current=page]")).toBeNull(); // Completed and deleted is not in the primary nav
+    expect(document.querySelector(".cp-wrap .cp-row.completed")).not.toBeNull();
+    expect(screen.getByText("Deleted items: 1 · kept for 30 days, then removed for good.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Deleted" }));
+    expect(document.querySelector(".cp-wrap .cp-row.deleted")).not.toBeNull();
+  });
 });
 
 describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-error, p-lists-offline)", () => {

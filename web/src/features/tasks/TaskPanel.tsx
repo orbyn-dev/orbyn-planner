@@ -133,7 +133,7 @@ function Panel({ task }: { task: Task }) {
   const panel = (
     <aside
       ref={ref}
-      className="task-panel"
+      className={phone ? "task-panel pn-panel" : "task-panel"}
       role={phone ? "dialog" : "complementary"}
       aria-modal={phone ? "true" : undefined}
       aria-label="Task"

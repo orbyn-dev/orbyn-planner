@@ -33,6 +33,11 @@ export const SCENARIOS = [
   "board",
   "board-moved",
   "project-board",
+  "projects",
+  "projects-empty",
+  "projects-done",
+  "completed",
+  "notifications",
   "today-long",
   "today-week-empty",
   "today-overnight",
@@ -161,10 +166,25 @@ function tasksData(store: PlannerStore, w: World): void {
   store.setDone(store.addTask({ title: "Reply to the school about the trip", due: day(7), listId: w.workList }).id, true);
 }
 
+/** Home renovation, the project the native Projects and project-page frames draw (Kitchen 1 of 3, Bathroom 0 of 2). */
+function homeRenovation(store: PlannerStore): string {
+  const project = store.addProject({ name: "Home renovation", colour: "c3", goal: "2027-01-30" });
+  const kitchen = store.addSection(project.id, "Kitchen");
+  const bath = store.addSection(project.id, "Bathroom");
+  const workList = store.getState().lists.find((l) => l.name === "Work")!.id;
+  const add = (title: string, due: string, sectionId: string) => store.addTask({ title, due, projectId: project.id, sectionId, listId: workList });
+  add("Choose kitchen tiles", day(9), kitchen.id);
+  add("Send the deposit to the builder", day(11), kitchen.id);
+  add("Get three plumbing quotes", "2026-11-20", bath.id);
+  add("Pick a shower screen", "2026-12-01", bath.id);
+  store.setDone(add("Measure the cabinets", day(3), kitchen.id).id, true);
+  return project.id;
+}
+
 /** Seeds one scenario into an empty store: the data one design frame is drawn with. */
 export function seed(store: PlannerStore, scenario: Scenario): void {
   // A first launch has nothing in it: the Inbox and the Personal calendar every planner starts with.
-  if (scenario === "first-run") return;
+  if (scenario === "first-run" || scenario === "projects-empty") return;
   if (scenario === "week-sync-error") {
     // The week, plus a calendar from outside Orbyn that read once and then failed (p-cal-sync-error).
     seed(store, "week");
@@ -182,7 +202,7 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
     return;
   }
   const taskPanelSample = scenario === "task-panel-tasks" || scenario === "task-panel-tasks-tags" || scenario === "task-panel-tasks-progress";
-  const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board" && !taskPanelSample);
+  const w = world(store, scenario !== "tasks" && scenario !== "board" && scenario !== "board-moved" && scenario !== "project-board" && scenario !== "completed" && !taskPanelSample);
   switch (scenario) {
     case "today":
       todayData(store, w);
@@ -488,6 +508,49 @@ export function seed(store: PlannerStore, scenario: Scenario): void {
       add("Get three plumbing quotes", "2026-11-20", bath.id);
       add("Pick a shower screen", "2026-12-01", bath.id);
       store.setDone(add("Measure the cabinets", day(3), kitchen.id).id, true);
+      return;
+    }
+    case "projects": {
+      homeRenovation(store);
+      return;
+    }
+    case "projects-done": {
+      const home = homeRenovation(store);
+      store.updateProject(home, { archived: true });
+      return;
+    }
+    case "completed": {
+      // nf-completed: four finished tasks (newest first), two deleted, and the Home renovation project behind them.
+      todayData(store, w);
+      homeRenovation(store);
+      const task = (title: string) => store.getState().tasks.find((t) => t.title === title)!;
+      const finish = (title: string, completedAt: string) => {
+        const t = task(title);
+        if (!t.done) store.setDone(t.id, true);
+        store.updateTask(t.id, { completedAt });
+      };
+      store.updateTask(task("Reply to the school about the trip").id, { listId: w.workList });
+      finish("Reply to the school about the trip", `${day(7)}T09:00:00.000Z`);
+      finish("Measure the cabinets", `${day(5)}T10:00:00.000Z`);
+      finish("Book the venue", `${day(4)}T15:00:00.000Z`);
+      finish("Order the cake", `${day(3)}T11:00:00.000Z`);
+      const bin = (title: string, deletedAt: string) => {
+        const t = task(title);
+        store.deleteTask(t.id);
+        // The dev store accepts the delete stamp through updateTask at runtime; the public patch type only lists editable fields.
+        (store as unknown as { updateTask(id: string, patch: Record<string, unknown>): void }).updateTask(t.id, { deletedAt });
+      };
+      store.addTask({ title: "Book the dentist", due: day(13), listId: w.errands });
+      bin("Prepare the launch slides", `${day(7)}T08:00:00.000Z`);
+      bin("Book the dentist", `${day(6)}T18:00:00.000Z`);
+      return;
+    }
+    case "notifications": {
+      // nf-notifications: today's tasks carry a reminder "1 day before", so they are due at 09:30; the overdue one too.
+      todayData(store, w);
+      for (const title of ["Send the launch brief to Priya", "Fix the sign-up email bug", "Review the Q2 budget"]) {
+        store.updateTask(store.getState().tasks.find((t) => t.title === title)!.id, { reminder: 1440 });
+      }
       return;
     }
     case "search-data": {

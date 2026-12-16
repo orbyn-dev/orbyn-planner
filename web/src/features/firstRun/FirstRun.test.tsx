@@ -243,6 +243,15 @@ describe("First run, as the frames draw it (Planner Designs fr-week, fr-calendar
     expect(within(planned as HTMLElement).queryByRole("radio")).toBeNull();
   });
 
+  it("sits inside the shell with Today active, no counts, sync only and no page action", async () => {
+    await open();
+    await welcome();
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+    expect(document.querySelector(".sidebar .n")).toBeNull(); // no due or unread counts
+    expect(document.querySelector(".topbar")).not.toBeNull(); // the shell top row stays
+    expect(document.querySelector(".topbar .btn")).toBeNull(); // no page action
+  });
+
   it("the tab bar is not shown under first run, and comes back once it is done", async () => {
     await open();
     await welcome();

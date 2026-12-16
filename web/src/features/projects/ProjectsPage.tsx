@@ -1,17 +1,16 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useNow } from "../../state/clock";
 import { useContentFlags } from "../../lib/contentWidth";
 import { useRouter } from "../../state/router";
-import { EmptyState, PageHeader } from "../../ui/primitives/EmptyState";
 import { Icon } from "../../ui/primitives/Icon";
+import { usePageAction } from "../../ui/product/PageAction";
 import { formatDue, isDueToday, isOverdue } from "../../core/planner/dates";
 import { usePlannerSelector } from "../../state/store";
 import { Swatch } from "../../ui/product/Swatch";
 import { ProjectDialog } from "./ProjectDialog";
 import { projectStats } from "./stats";
 
-const COLS = "minmax(0,1.4fr) minmax(0,1.2fr) var(--sp-110) var(--sp-120)";
-
+/** Projects as an aligned table (Planner native-feel nf-projects): the top row owns New project; the page keeps its heading, find pill and Active / Done filter. */
 export function ProjectsPage() {
   const projects = usePlannerSelector((state) => state.projects);
   const tasks = usePlannerSelector((state) => state.tasks);
@@ -21,6 +20,8 @@ export function ProjectsPage() {
   const [show, setShow] = useState<"active" | "done">("active");
   const [find, setFind] = useState("");
   const [creating, setCreating] = useState(false);
+  const openNew = useCallback(() => setCreating(true), []);
+  usePageAction({ label: "New project", icon: "plus", onClick: openNew });
 
   const active = projects.filter((p) => !p.archived).length;
   const shown = useMemo(
@@ -29,22 +30,17 @@ export function ProjectsPage() {
   );
 
   return (
-    <>
-      <PageHeader title="Projects" sub={`${active} active`}>
-        <button type="button" className="btn" onClick={() => setCreating(true)}>
-          <Icon name="plus" small />
-          New project
-        </button>
-      </PageHeader>
+    <div className="pg">
+      <div className="pg-head"><h1>Projects</h1><span className="page-sub">{active} active</span></div>
 
-      <div className="filters">
-        <label className="pill find-pill">
+      <div className="pj-filters">
+        <label className="pj-find">
           <Icon name="search" small />
           <input aria-label="Find a project" placeholder="Find a project" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
-        <div role="radiogroup" aria-label="Show" className="pills">
+        <div role="radiogroup" aria-label="Show" className="pills view-pills">
           {(["active", "done"] as const).map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={show === v} className="pill" onClick={() => setShow(v)}>
+            <button key={v} type="button" role="radio" aria-checked={show === v} className="pill vpill" onClick={() => setShow(v)}>
               {v === "active" ? "Active" : "Done"}
             </button>
           ))}
@@ -52,39 +48,34 @@ export function ProjectsPage() {
       </div>
 
       {projects.length === 0 ? (
-        <EmptyState title="No projects">
-          <button type="button" className="btn" onClick={() => setCreating(true)}>
+        <div className="pg-empty">
+          <h2>No projects</h2>
+          <button type="button" className="btn sec" onClick={openNew}>
             <Icon name="plus" small />
             New project
           </button>
-        </EmptyState>
+        </div>
       ) : shown.length === 0 ? (
-        <p className="quiet note" style={{ padding: "0 var(--sp-28)" }}>{show === "done" ? "No finished projects." : "No projects match."}</p>
+        <p className="pg-note">{show === "done" ? "No finished projects." : "No projects match."}</p>
       ) : (
-        <div className="tbl-wrap">
-          <ul className="tbl">
-            <li className="tr h projects" aria-hidden="true" style={{ gridTemplateColumns: COLS }}>
-              <span>Project</span><span>Next</span><span>Due</span><span>Done</span>
-            </li>
+        <div className="pj-table">
+          <div className="pj-head" aria-hidden="true"><span>Project</span><span>Next</span><span>Due</span><span>Done</span></div>
+          <ul className="pj-rows">
             {shown.map((p) => {
               const stats = projectStats(tasks, p.id);
               const act = !p.archived && p.goal !== null && (isOverdue(p.goal, now) || isDueToday(p.goal, now));
               return (
-                <li key={p.id} className="tr projects" style={{ gridTemplateColumns: COLS }} data-row-id={p.id}>
-                  <span className="tcell">
-                    <button type="button" className="tag link-btn" style={{ color: "var(--t1)" }} onClick={() => navigate(`/projects/${p.id}`)}>
-                      <Swatch colour={p.colour} />
-                      {p.name}
-                    </button>
-                    {table && <span className="lst">{stats.next ? `Next · ${stats.next.title}` : "Nothing open"}</span>}
-                  </span>
-                  <span className="clip">{stats.next?.title ?? <span className="t3">Nothing open</span>}</span>
-                  <span style={act ? { color: "var(--amber-text)", fontWeight: "var(--fw-medium)" } : undefined}>{p.goal ? formatDue(p.goal, now) : <span className="t3">No date</span>}</span>
-                  <span>
-                    <div className="meter" role="progressbar" aria-label={`${p.name}: ${stats.done} of ${stats.total} tasks`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.percent}>
-                      <i style={{ width: `${stats.percent}%` }} />
-                    </div>
-                  </span>
+                <li key={p.id} className="pj-row" data-row-id={p.id}>
+                  <button type="button" className="pj-name" onClick={() => navigate(`/projects/${p.id}`)}>
+                    <Swatch colour={p.colour} />
+                    <span>{p.name}</span>
+                  </button>
+                  {table && <span className="lst">{stats.next ? `Next · ${stats.next.title}` : "Nothing open"}</span>}
+                  <span className="pj-next">{stats.next?.title ?? <span className="t3">Nothing open</span>}</span>
+                  <span className={act ? "pj-due amber" : p.goal ? "pj-due" : "pj-due none"}>{p.goal ? formatDue(p.goal, now) : "No date"}</span>
+                  <div className="meter pj-meter" role="progressbar" aria-label={`${p.name}: ${stats.done} of ${stats.total} tasks`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.percent}>
+                    <i style={{ width: `${stats.percent}%` }} />
+                  </div>
                 </li>
               );
             })}
@@ -92,6 +83,6 @@ export function ProjectsPage() {
         </div>
       )}
       {creating && <ProjectDialog onClose={() => setCreating(false)} onSaved={(p) => navigate(`/projects/${p.id}`)} />}
-    </>
+    </div>
   );
 }
