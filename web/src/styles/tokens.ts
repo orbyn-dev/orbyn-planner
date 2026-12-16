@@ -27,6 +27,16 @@ export const EASING = {
   io: "cubic-bezier(.4, 0, .2, 1)",
 } as const;
 
+/** The native spring curves (`--spring-snappy`, `--spring-drawer`, `--spring-handoff`). */
+export const SPRING = {
+  snappy: "cubic-bezier(0.22, 1.12, 0.36, 1)",
+  drawer: "cubic-bezier(0.2, 0.9, 0.25, 1)",
+  handoff: "cubic-bezier(0.32, 0.72, 0, 1)",
+} as const;
+
+/** The reduced-motion form (`--m-reduce`): 120 ms linear, for opacity and colour only. */
+export const REDUCED_MOTION = { ms: 120, timing: "linear" } as const;
+
 /** What `--k` is under `html.slow`, the designs' "Slow ×4". */
 export const SLOW_FACTOR = 4;
 

@@ -1,0 +1,154 @@
+/*
+ * Planner-local native kit: pill buttons, icon buttons, status pills, search pills, toggle switches and disclosure rows.
+ * Every value comes from tokens.css; the kit is imported after app.css in main.tsx. It never imports Engineering application code.
+ * Focus rings are keyboard-only (2 px ink at 2 px offset), targets are at least 24 px and 44 px on touch, and only transform, opacity and
+ * colour animate (the 120 ms linear reduced-motion form).
+ */
+
+/* A floating menu or popover surface utility, for a screen that hosts its own panel. */
+.native-popover-surface {
+  background: var(--surface-pop);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-14);
+  box-shadow: var(--sh-pop);
+  backdrop-filter: blur(var(--blur-pop));
+  -webkit-backdrop-filter: blur(var(--blur-pop));
+}
+
+/* NativeButton */
+.native-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-6);
+  border: var(--bw) solid transparent; border-radius: var(--r-pill);
+  font: inherit; font-weight: var(--fw-medium); line-height: 1; white-space: nowrap;
+  cursor: pointer; user-select: none;
+  transition: background-color var(--m-fast) var(--m-io), border-color var(--m-fast) var(--m-io), color var(--m-fast) var(--m-io), transform var(--m-fast) var(--spring-snappy);
+}
+.native-btn-sm { height: var(--sp-26); padding: 0 var(--sp-10); font-size: var(--fs-12); }
+.native-btn-md { height: var(--sp-32); padding: 0 var(--sp-14); font-size: var(--fs-13); }
+.native-btn-lg { height: var(--sp-38); padding: 0 var(--sp-18); font-size: var(--fs-14); }
+.native-btn-primary { background: var(--btn); color: var(--btnt); }
+.native-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--btn) 88%, var(--main)); }
+.native-btn-secondary { background: var(--surface-sheet); color: var(--t1); border-color: var(--line-btn); }
+.native-btn-secondary:hover:not(:disabled) { background: var(--raise); border-color: var(--line2); }
+.native-btn-ghost { background: transparent; color: var(--t2); }
+.native-btn-ghost:hover:not(:disabled) { background: var(--raise); color: var(--t1); }
+.native-btn-danger { background: transparent; color: var(--red); border-color: var(--line-btn); }
+.native-btn-danger:hover:not(:disabled) { background: var(--red-bg); }
+.native-btn:active:not(:disabled) { transform: scale(.97); }
+.native-btn:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
+.native-btn:disabled { opacity: .4; cursor: not-allowed; }
+.native-btn-icon { display: inline-flex; align-items: center; flex: none; }
+.native-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* IconButton */
+.native-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--sp-28); height: var(--sp-28); padding: 0; border: 0; border-radius: var(--r-6);
+  background: transparent; color: var(--t2); cursor: pointer;
+  transition: background-color var(--m-fast) var(--m-io), color var(--m-fast) var(--m-io);
+}
+.native-icon-btn:hover:not(:disabled) { background: var(--raise); color: var(--t1); }
+.native-icon-btn[aria-pressed="true"] { background: var(--sel); color: var(--t1); }
+.native-icon-btn:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
+.native-icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+.native-icon-btn-sm { width: var(--sp-24); height: var(--sp-24); }
+.native-icon-btn-glyph { display: inline-flex; align-items: center; justify-content: center; }
+
+/* StatusPill: 100% borderless soft fills */
+.native-status-pill {
+  display: inline-flex; align-items: center; flex: none; max-width: 100%; gap: var(--sp-5);
+  height: var(--sp-20); padding: 0 var(--sp-8); border: 0; border-radius: var(--r-pill);
+  font-size: var(--fs-11); font-weight: var(--fw-semibold); line-height: 1; white-space: nowrap; user-select: none;
+}
+.native-status-pill[data-tone="neutral"] { background: var(--raise); color: var(--t2); }
+.native-status-pill[data-tone="amber"] { background: var(--amber-bg); color: var(--amber-text); }
+.native-status-pill[data-tone="red"] { background: var(--red-bg); color: var(--red); }
+.native-status-pill-dot { width: var(--sp-6); height: var(--sp-6); border-radius: var(--r-pill); background: currentColor; flex: none; }
+.native-status-pill-icon { display: inline-flex; align-items: center; flex: none; }
+.native-status-pill-label { line-height: 1; }
+
+/* SearchPill */
+.native-search-pill {
+  display: inline-flex; align-items: center; gap: var(--sp-6); height: var(--sp-32); padding: 0 var(--sp-10);
+  border: var(--bw) solid var(--line-btn); border-radius: var(--r-pill); background: var(--raise); color: var(--t1);
+}
+.native-search-pill:focus-within { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); background: var(--surface-sheet); }
+.native-search-pill[data-disabled="true"] { opacity: .5; }
+.native-search-icon { display: inline-flex; align-items: center; flex: none; color: var(--t3); }
+.native-search-input {
+  flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--t1); font: inherit; font-size: var(--fs-13); outline: none;
+}
+.native-search-input:focus-visible { outline: none; }
+.native-search-input::placeholder { color: var(--t3); }
+.native-search-input::-webkit-search-cancel-button { display: none; }
+.native-search-clear {
+  flex: none; width: var(--sp-18); height: var(--sp-18); padding: 0; border: 0; border-radius: var(--r-pill);
+  background: var(--raise); color: var(--t3); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.native-search-clear:hover:not(:disabled) { background: var(--sel); color: var(--t1); }
+.native-search-clear:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
+.native-search-clear:disabled { opacity: .5; cursor: not-allowed; }
+.native-search-shortcut {
+  flex: none; padding: var(--sp-2) var(--sp-5); border-radius: var(--r-4); border: var(--bw) solid var(--line);
+  background: var(--surface-sheet); font-family: var(--mono); font-size: var(--fs-10-5); line-height: 1; color: var(--t3);
+  font-variant-ligatures: none;
+}
+
+/* ToggleSwitch */
+.native-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.native-toggle-row[data-disabled="true"] { opacity: .52; }
+.native-toggle-copy { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.native-toggle-label { font-size: var(--fs-13); font-weight: var(--fw-medium); color: var(--t1); cursor: pointer; }
+.native-toggle-row[data-disabled="true"] .native-toggle-label { cursor: not-allowed; }
+.native-toggle-description { font-size: var(--fs-12); color: var(--t3); }
+.native-toggle-track {
+  position: relative; flex: none; width: var(--sp-30); height: var(--sp-18); padding: var(--sp-2);
+  border: 0; border-radius: var(--r-pill); background: var(--line2);
+  display: inline-flex; align-items: center; cursor: pointer;
+  transition: background-color var(--m-fast) var(--m-io);
+}
+.native-toggle-track[data-checked="true"] { background: var(--btn); }
+.native-toggle-track:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
+.native-toggle-track:disabled { cursor: not-allowed; }
+.native-toggle-thumb {
+  width: var(--sp-14); height: var(--sp-14); border-radius: var(--r-pill); background: var(--main);
+  box-shadow: var(--ring-1); transform: translateX(0);
+  transition: transform var(--m-fast) var(--spring-snappy);
+}
+.native-toggle-track[data-checked="true"] .native-toggle-thumb { transform: translateX(var(--sp-12)); }
+
+/* DisclosureRow */
+.native-disclosure { display: flex; flex-direction: column; width: 100%; }
+.native-disclosure-head { display: flex; align-items: center; min-height: var(--sp-36); gap: var(--sp-4); }
+.native-disclosure-trigger {
+  flex: 1 1 auto; min-width: 0; min-height: var(--sp-36); display: flex; align-items: center; gap: var(--sp-6);
+  padding: 0 var(--sp-8); border: 0; border-radius: var(--r-6); background: transparent; color: var(--t1);
+  font: inherit; font-size: var(--fs-13); font-weight: var(--fw-medium); text-align: left; cursor: pointer;
+}
+.native-disclosure-trigger:hover { background: var(--raise); }
+.native-disclosure-trigger:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: calc(var(--sp-2) * -1); }
+.native-disclosure-chevron { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--t3); transition: transform var(--m-fast) var(--spring-snappy); }
+.native-disclosure-chevron[data-open="true"] { transform: rotate(90deg); }
+.native-disclosure-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.native-disclosure-count { flex: none; color: var(--t3); font-size: var(--fs-11); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.native-disclosure-meta { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--t3); font-size: var(--fs-12); }
+.native-disclosure-action { flex: none; display: inline-flex; align-items: center; gap: var(--sp-4); padding-right: var(--sp-4); }
+.native-disclosure-body { padding: var(--sp-4) var(--sp-8) var(--sp-8) var(--sp-28); }
+.native-disclosure-body[hidden] { display: none; }
+
+@media (pointer: coarse) {
+  .native-btn { min-height: var(--sp-44); }
+  .native-icon-btn, .native-icon-btn-sm { width: var(--sp-44); height: var(--sp-44); }
+  .native-search-pill { height: var(--sp-44); }
+  .native-search-clear { width: var(--sp-28); height: var(--sp-28); }
+  .native-toggle-row { min-height: var(--sp-44); }
+  .native-disclosure-head, .native-disclosure-trigger { min-height: var(--sp-44); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-btn, .native-icon-btn, .native-toggle-track, .native-toggle-thumb, .native-disclosure-chevron, .native-search-pill {
+    transition: opacity var(--m-reduce), color var(--m-reduce), background-color var(--m-reduce), border-color var(--m-reduce) !important;
+  }
+}
+
