@@ -24,7 +24,7 @@ Ours is 1160x700 (desktop) or 390x730 (phone). The design is cropped to the same
 ## Add a frame
 
 1. Add the data the frame is drawn with as a scenario in `web/tools/match/fixture.ts` (and its name to `SCENARIOS`).
-2. Add the frame to `web/tools/match/frames.json`: `design` (section id), optional `designPage: "native"` for the focused native-feel gallery, `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section. A frame can also set `loading: true` (the store reports not ready), `task: "<task title>"` or `"missing"` (open the task panel at first paint; a title the scenario does not seed gives the panel error), `persist: "fail"` (storage cannot be opened, for the Today persistence error), `offline: true`, `health` and `account`. Steps understand `role`/`name`, `click`, `fill`, `select`, `eval`, `press`, `focus`, `time`, `type` and `wait`; `eval` is how a frame types a value no selector can reach (for example picking a list by its visible name).
+2. Add the frame to `web/tools/match/frames.json`: `design` (section id), optional `designPage: "native"` for the focused native-feel gallery, `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section. A frame can also set `loading: true` (the store reports not ready), `task: "<task title>"` or `"missing"` (open the task panel at first paint; a title the scenario does not seed gives the panel error), `persist: "fail"` (storage cannot be opened, for the Today persistence error), `offline: true`, `health`, `account`, and `feedHost` / `feed` for a subscribed calendar feed (`feed: "empty"` answers a healthy empty feed; otherwise the host answers 404). Steps understand `role`/`name`, `click`, `fill`, `select`, `eval`, `press`, `focus`, `time`, `type` and `wait`; `eval` is how a frame types a value no selector can reach (for example picking a list by its visible name).
 3. Run it for all three themes and look at each image.
 
 ## A frame's own window
@@ -42,6 +42,23 @@ Known differences, all in frame sample state rather than app structure:
 - **Overnight week row.** `nf-today-overnight` draws Sun 8 as one all-day tiling and counts the night shift's second day; the fixture's `today-overnight` keeps Birthday candles on Sun 8 plus the second night, so ours says `1 task · 1 event`.
 - **Loading frames.** Before the store is ready sync has not started and no page data exists, so ours draws `On this device`, no `4 due` and no unread count; the frames draw `Synced · 3 devices`, `4 due` and `4` from the settled planner.
 - **Board more button.** `nf-tasks-board` draws the `…` on Launch brief as the hover/focus state; ours shows it on hover, focus or when its menu is open.
+
+Everything else in these frames was compared in Light, Dark and Dim with `node scripts/match.mjs <ids> --theme all`.
+
+## Native-feel pass 620 Calendar frames
+
+The fifteen `nf-cal-*` / `nf-phone-calendar*` frames map to `designPage: "native"`: Week, Day, Month, Agenda, All-day, Calendars, Event panel, Sync error, Loading, Agenda empty, New event, New event When, and the three phone frames. New fixture scenarios: `week-calendars` (week plus hidden Home and healthy School holidays), `calendar-empty` (no events; four due tasks keep the shell counts), `today-event-panel` (today-event plus two people, a note and Monday's Standup), `phone-calendar` (full today titles), `phone-calendar-wed` (Tue 3 dot, Wed 4 three events). `nf-cal-calendars` and `nf-cal-sync-error` answer the feed host locally; `nf-phone-calendar-month` picks Wed 4 before opening the month sheet.
+
+Known differences, in accepted crops or frame samples:
+
+- **Grid crop.** The shipped grid opens at now − 2 h (07:30 at 09:30) while the frames draw 07:00 first; the 52 px hour, 24-hour scroll and now line are unchanged. `nf-cal-sync-error` still opens at 07:00 because the banner shortens the grid.
+- **Sidebar counts.** The Week frames draw `4 due` in the nav while their week sample has three due cards; the fixture's `week` gives `3 due` (the sample's own counts disagree). Unread `4` is the same sample gap as Pass 619.
+- **Loading frames.** As in Pass 619, before the store is ready sync has not started and there are no counts: ours draws `On this device` and no due/unread badges where the frame draws `Synced · 3 devices`, `4 due` and `4`.
+- **Short blocks.** Events under an hour now read their title alone (as the frame's Launch stand-up does), but 30-minute blocks keep the shipped 40 px minimum height instead of the frame's 24 px.
+- **All-day chips.** A single-day all-day chip keeps the shipped ellipsis inside its column rather than overflowing (accepted flag 5); the frame's `Maya’s birthday` is not clipped at its column width.
+- **New event position.** The shipped dialog is centred over the whole app with the whole-app scrim (and the brief note says whole-app), while the frame's markup places the scrim inside the sheet and centres the dialog there; ours keeps the shipped position.
+- **Phone tab bar.** The tab bar is the shell's shared `.tabbar`; label weight, icon and vertical placement are close but not identical to the frame's `.p-tabbar` (shared with the accepted phone Lists/Today frames).
+- **Phone month sheet.** The sheet is the portal `.month-sheet`, outside `.app`, so its text is not in the layout diff; visually it matches the six-week grid, selected pill and Today/Done actions, with a few pixels' difference in height.
 
 Everything else in these frames was compared in Light, Dark and Dim with `node scripts/match.mjs <ids> --theme all`.
 
