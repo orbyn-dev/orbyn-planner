@@ -45,13 +45,19 @@ export function ShellTabs({ chrome, disabled = false }: { chrome: ShellChromeSna
   );
 }
 
-/** The Planner mark, hand-set for 20 px (orbyn-designs, planner-logo/symbol-20). It takes no pointer events, so the window drags through it. */
+/** Same timeline as the launch mark. Pointer events pass through to the window drag region. */
 export function ShellBrand() {
   return (
     <div className="shell-brand">
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
-        <circle cx="10" cy="2.55" r="2.25" fill="currentColor" />
+      <svg viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+        <circle cx="256" cy="256" r="124.5" fill="none" stroke="currentColor" strokeWidth="29" />
+        <g fill="currentColor">
+          <rect x="211" y="193" width="20" height="129" rx="10" />
+          <rect x="246" y="200" width="71" height="31" rx="12" />
+          <rect x="246" y="250" width="54" height="31" rx="12" />
+          <rect x="246" y="300" width="71" height="22" rx="11" />
+        </g>
+        <circle cx="344.03" cy="167.97" r="31" fill="var(--blue-solid)" />
       </svg>
       <span>Orbyn Planner</span>
     </div>

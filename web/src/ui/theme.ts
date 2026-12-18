@@ -23,6 +23,7 @@ export function readStoredChoice(): ThemeChoice {
 
 /** The choice of this visit, kept only when storage refused it. */
 let unsaved: ThemeChoice | null = null;
+let unsavedDark: DarkTheme | null = null;
 const listeners = new Set<() => void>();
 const notify = () => { listeners.forEach((listener) => listener()); };
 
@@ -53,6 +54,7 @@ export function systemTheme(): Theme {
 
 /** The dark theme the person chose; a stored "Dim" choice from before this setting counts as Dim. */
 export function readDarkTheme(): DarkTheme {
+  if (unsavedDark) return unsavedDark;
   try {
     const value = localStorage.getItem(DARK_KEY);
     if (value === "dark" || value === "dim") return value;
@@ -65,8 +67,9 @@ export function readDarkTheme(): DarkTheme {
 export function setDarkTheme(theme: DarkTheme): void {
   try {
     localStorage.setItem(DARK_KEY, theme);
+    unsavedDark = null;
   } catch {
-    // Storage can be blocked; the choice then lasts for this visit only.
+    unsavedDark = theme;
   }
   notify();
 }

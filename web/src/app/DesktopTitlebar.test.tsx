@@ -50,7 +50,10 @@ describe("Windows title row with tabs", () => {
   it("shows the mark and name, and no tabs or profile before the planner is open", async () => {
     render(<DesktopTitlebar />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "ready" }));
-    expect(screen.getByText("Orbyn Planner")).toBeInTheDocument();
+    const brand = screen.getByText("Orbyn Planner").parentElement!;
+    expect(brand.querySelectorAll("svg")).toHaveLength(1);
+    expect(brand.querySelectorAll("svg g rect")).toHaveLength(4); // timeline spine and three entries
+    expect(brand.querySelector("circle[fill='var(--blue-solid)']")).not.toBeNull();
     expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Profile/ })).toBeNull();
   });
