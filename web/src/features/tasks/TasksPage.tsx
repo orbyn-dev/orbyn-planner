@@ -24,7 +24,6 @@ import { Check, TaskRow, useTaskActions } from "./TaskRow";
 import { Swatch } from "../../ui/product/Swatch";
 import type { Priority, Task } from "../../core/planner/types";
 import { statusOf } from "../../core/planner/taskStatus";
-import { usePageAction } from "../../ui/product/PageAction";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 
 type View = "list" | "board";
@@ -118,8 +117,6 @@ export function TasksPage() {
   const openCount = tasks.filter(isOpen).length;
   const anyTask = tasks.some((t) => t.deletedAt === null);
   const ready = usePlannerSelector((state) => state.ready || !options.showCompleted && state.coverage?.phase === "partial" && state.coverage.openTasks === true);
-  // The page’s one ink CTA lives in the shell top-row action; the phone keeps its own layout (Tasks on phone is not drawn in Pass 619).
-  usePageAction(phone ? null : { label: "Add a task", icon: "plus", onClick: ui.openNewTask, disabled: !ready });
 
   // Off (the default): open tasks, and tasks finished today staying where they were. On: every completed task too.
   const shown = useMemo(() => {

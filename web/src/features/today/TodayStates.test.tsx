@@ -88,7 +88,7 @@ describe("Today when storage cannot be opened", () => {
 });
 
 describe("Today’s loading skeleton", () => {
-  it("draws six sk-row skeleton rows and compact stat skeletons", async () => {
+  it("draws six sk-row skeleton rows", async () => {
     await act(async () => undefined);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -102,7 +102,6 @@ describe("Today’s loading skeleton", () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(450)));
       expect(document.querySelectorAll(".sk-row")).toHaveLength(6);
       expect(document.querySelectorAll(".sk-row .skel.dot")).toHaveLength(6);
-      expect(document.querySelector(".today-stats .skel")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }

@@ -21,7 +21,7 @@
     "scenario": "lists-groceries",
     "steps": [
       {
-        "click": "button:has-text(\"Groceries\")"
+        "click": ".sheet button:has-text(\"Groceries\")"
       }
     ]
   },
@@ -33,7 +33,7 @@
     "scenario": "lists-empty",
     "steps": [
       {
-        "click": "button:has-text(\"Errands\")"
+        "click": ".sheet button:has-text(\"Errands\")"
       }
     ]
   },
@@ -46,7 +46,7 @@
     "offline": true,
     "steps": [
       {
-        "click": "button:has-text(\"Groceries\")"
+        "click": ".sheet button:has-text(\"Groceries\")"
       },
       {
         "eval": "(() => { const s = window.__match; const g = s.getState().lists.find((l) => l.name === 'Groceries'); s.addTask({ title: 'Lemons', listId: g.id, due: '2026-11-07' }); })()"
@@ -64,7 +64,7 @@
     "scenario": "lists-groceries",
     "steps": [
       {
-        "click": "button:has-text(\"Groceries\")"
+        "click": ".sheet button:has-text(\"Groceries\")"
       },
       {
         "role": "button",
@@ -338,7 +338,7 @@
     "scenario": "lists-empty",
     "steps": [
       {
-        "click": "a:has-text(\"Errands\"), button:has-text(\"Errands\")"
+        "click": ".sheet a:has-text(\"Errands\"), .sheet button:has-text(\"Errands\")"
       }
     ]
   },
@@ -2566,8 +2566,8 @@
   "nf-task-panel-tags": {"design":"nf-task-panel-tags","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks-tags","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Tags,\"]"},{"fill":"input[aria-label=\"Search tags\"]","value":"er"}]},
   "nf-task-panel-loading": {"design":"nf-task-panel-loading","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","loading":true,"task":"Fix the sign-up email bug"},
   "nf-task-panel-error": {"design":"nf-task-panel-error","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","task":"missing"},
-  "nf-new-task": {"design":"nf-new-task","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"Add a task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"Fri 13 Nov"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"wait":150}]},
-  "nf-new-task-due": {"design":"nf-new-task-due","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"Add a task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"today 17:00"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"click":"button[aria-label=\"Open the due calendar\"]"},{"wait":150}]},
+  "nf-new-task": {"design":"nf-new-task","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"New task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"Fri 13 Nov"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"wait":150}]},
+  "nf-new-task-due": {"design":"nf-new-task-due","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"New task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"today 17:00"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"click":"button[aria-label=\"Open the due calendar\"]"},{"wait":150}]},
   "nf-today-all-day": {"design":"nf-today-all-day","designPage":"native","kind":"desktop","route":"/today","scenario":"today-all-day"},
   "nf-today-overnight": {"design":"nf-today-overnight","designPage":"native","kind":"desktop","route":"/today","scenario":"today-overnight"},
   "nf-today-long": {"design":"nf-today-long","designPage":"native","kind":"desktop","route":"/today","scenario":"today-long"},

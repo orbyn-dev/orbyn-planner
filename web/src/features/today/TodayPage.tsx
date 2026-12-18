@@ -24,7 +24,6 @@ import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
 import { useSyncController, useSyncState } from "../../state/sync";
-import { usePageAction } from "../../ui/product/PageAction";
 
 /** Morning is 05:00 to 11:59, afternoon 12:00 to 17:59 and evening 18:00 to 04:59, by the local clock. */
 export function greetingAt(now: Date): string {
@@ -219,8 +218,9 @@ export function TodayPage() {
   // The header counts everything scheduled or due today, done included, and a task whose time has already passed today is still today's.
   const lateToday = g.overdue.filter((t) => isDueToday(t.due!, now)).length;
   const todayTasks = g.today.length + lateToday;
-  // The Today number is what is still to come: an event that has ended no longer counts.
+  // What is left today: open tasks, and events that have not ended.
   const eventsToCome = todayEvents.filter((o) => o.allDay || parseDue(o.end).date.getTime() > now.getTime()).length;
+  const left = todayOpen + eventsToCome;
   const itemCount = todayEvents.length + todayTasks;
   const dayName = WEEKDAYS[now.getDay()]!;
   // A plain greeting for every account: an account has only its email address, so no name is shown (Planner Designs v73 today).
@@ -243,8 +243,6 @@ export function TodayPage() {
   const wideTime = allDay.length > 0 || todayEvents.some((o) => !o.allDay && o.start.slice(0, 10) < key);
   // The day column scrolls inside the page once it is taller than the frame; only then does it fade at the bottom.
   const scrolly = !phone && allDay.length + entries.length + g.overdue.length > 8;
-  // On desktop the shell's top-row action is the Today page's one ink CTA; the phone keeps its own New task pill in the header.
-  usePageAction(phone ? null : { label: "New task", icon: "plus", onClick: ui.openNewTask, disabled: !ready || !covered });
 
   // Only while the device is offline do rows say their change has not left it (as the designs draw it).
   const unsynced = new Set(status.kind === "offline" ? waiting.map((w) => w.id) : []);
@@ -280,11 +278,6 @@ export function TodayPage() {
           {skeleton && <span role="status" className="t3"><span className="spin" aria-hidden="true" />Loading today</span>}
           {phone && <button type="button" className="btn" disabled><Icon name="plus" small />New task</button>}
         </PageHeader>
-        <div className="grid4 today-stats" style={{ padding: "0 var(--sp-24) var(--sp-18)" }}>
-          {["Today", "Overdue", "Coming up", "Done today"].map((l) => (
-            <div className="stat" key={l}><small>{l}</small><b>{skeleton ? <span className="skel" /> : "\u00a0"}</b></div>
-          ))}
-        </div>
         <div className="cols today-cols">
           <div className="blk" aria-busy="true"><div className="bh"><b>Today</b><span></span></div>{skeleton && <ul>{loadingRows(6)}</ul>}</div>
           <div className="blk aside">
@@ -318,19 +311,12 @@ export function TodayPage() {
         )}
       </PageHeader>
 
-      <div className="grid4 today-stats" style={{ padding: "0 var(--sp-24) var(--sp-18)" }}>
-        <div className="stat"><small>Today</small><b>{todayOpen + eventsToCome}</b></div>
-        <div className="stat"><small>Overdue</small><b style={g.overdue.length > 0 ? { color: "var(--amber-text)" } : undefined}>{g.overdue.length}</b></div>
-        <div className="stat"><small>Coming up</small><b>{comingUp}</b></div>
-        <div className="stat"><small>Done today</small><b>{g.doneToday}</b></div>
-      </div>
-
       <div className={`cols today-cols${wideTime ? " wide-time" : ""}${scrolly ? " scrolly" : ""}`}>
         <div className="blk">
           {!phone && (
             <div className="bh">
               <b>Today</b>
-              <span>{dateLabel}</span>
+              <span>{left > 0 ? `${left} left` : ""}</span>
             </div>
           )}
           {empty ? (
@@ -364,7 +350,7 @@ export function TodayPage() {
                 <>
                   <div className="bh" style={{ paddingTop: allDay.length > 0 ? "var(--sp-12)" : "var(--sp-16)" }}>
                     <b className="amber">Overdue</b>
-                    <span>{g.overdue.length}</span>
+                    <span className="amber">{g.overdue.length}</span>
                   </div>
                   <VirtualList items={g.overdue} getKey={(t) => `task:${t.id}`} getRowId={(t) => t.id}>
                     {(t, i) => <TodayRow task={t} unsynced={unsynced.has(t.id)} late={lateDays(t.due!)} quietLate={phone} at={g.overdue.length > 40 ? { index: i, of: g.overdue.length } : undefined} />}

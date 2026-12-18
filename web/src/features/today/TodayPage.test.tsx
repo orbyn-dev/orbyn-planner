@@ -7,6 +7,9 @@ import { MemoryPersistence } from "../../data/local/persistence";
 import { groupToday } from "../tasks";
 import { TodayError, goalLabel } from "./TodayPage";
 
+/** The count beside a group's name on Today. */
+const countOf = (label: string) => screen.getByText(label, { selector: ".bh b" }).nextElementSibling!.textContent;
+
 // Saturday 7 November 2026, 10:00.
 const NOW = new Date(2026, 10, 7, 10, 0);
 
@@ -27,7 +30,7 @@ async function openToday(seed?: (store: LocalStore) => void, now: Date = NOW) {
 beforeEach(() => vi.unstubAllGlobals());
 
 describe("Today page", () => {
-  const stats = () => Array.from(document.querySelectorAll(".stat")).map((el) => el.textContent);
+  const left = () => countOf("Today");
 
   it("says nothing is planned, offers one action, and keeps the week column", async () => {
     await openToday((s) => s.addTask({ title: "someday" }));
@@ -35,12 +38,12 @@ describe("Today page", () => {
     expect(screen.getByText("No events or tasks. Add one, or look at the week.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add a task" })).toBeInTheDocument();
     expect(screen.getByText("Saturday 7 November · nothing planned")).toBeInTheDocument();
-    expect(stats()).toEqual(["Today0", "Overdue0", "Coming up0", "Done today0"]);
+    expect(left()).toBe(""); // nothing is left, so nothing is counted
     expect(within(screen.getByRole("list", { name: "The week at a glance" })).getAllByRole("listitem")).toHaveLength(6);
     expect(screen.queryByText("Progress")).toBeNull(); // no project has a goal in the next 30 days
   });
 
-  it("groups overdue and today in time order, with the week from tomorrow and the four numbers", async () => {
+  it("groups overdue and today in time order, with the week from tomorrow and what is left", async () => {
     await openToday((s) => {
       s.addTask({ title: "late yesterday", due: "2026-11-06" });
       s.addTask({ title: "earlier today", due: "2026-11-07T08:00" });
@@ -69,7 +72,8 @@ describe("Today page", () => {
     const glance = screen.getByRole("list", { name: "The week at a glance" });
     const days = within(glance).getAllByRole("listitem").map((li) => li.textContent);
     expect(days).toEqual(["Sun 8Nothing planned", "Mon 92 tasks", "Tue 10Nothing planned", "Wed 11Nothing planned", "Thu 12Nothing planned", "Fri 13Nothing planned"]);
-    expect(stats()).toEqual(["Today4", "Overdue2", "Coming up2", "Done today1"]);
+    expect(left()).toBe("4 left");
+    expect(countOf("Overdue")).toBe("2");
     // The header counts everything due today, done included, and a task whose time has already passed (08:00 at 10:00) is still today's.
     expect(screen.getByText("Saturday 7 November · 5 tasks")).toBeInTheDocument();
   });
@@ -194,7 +198,7 @@ describe("Today page", () => {
     });
     const count = () => document.querySelectorAll(".row").length;
     expect(count()).toBe(100); // jsdom has no ResizeObserver, so the list falls back to complete markup
-    expect(stats()[1]).toBe("Overdue100");
+    expect(countOf("Overdue")).toBe("100");
   }, 30_000);
 
   it("goals more than 30 days away, goals already past and projects with no goal are left out, and the rest come nearest first whatever order they were made in", async () => {
@@ -234,7 +238,6 @@ describe("Today page", () => {
 
 describe("the header and the numbers follow the rules", () => {
   const sub = () => document.querySelector(".ph .sub")!.textContent;
-  const stat = (label: string) => screen.getByText(label, { selector: "small" }).nextElementSibling!.textContent;
 
   it("the header counts tasks due earlier and later today, done ones included; the Today number counts only what is open and not overdue", async () => {
     await openToday((s) => {
@@ -244,9 +247,8 @@ describe("the header and the numbers follow the rules", () => {
       s.setDone(done.id, true);
     });
     expect(sub()).toBe("Saturday 7 November · 3 tasks");
-    expect(stat("Today")).toBe("1"); // only "later": not the finished one, not the overdue one
-    expect(stat("Overdue")).toBe("1");
-    expect(stat("Done today")).toBe("1");
+    expect(countOf("Today")).toBe("1 left"); // only "later": not the finished one, not the overdue one
+    expect(countOf("Overdue")).toBe("1");
   });
 
   it("an event that has ended no longer counts in the Today number", async () => {
@@ -254,12 +256,11 @@ describe("the header and the numbers follow the rules", () => {
       s.addEvent({ title: "Over", start: "2026-11-07T08:00", end: "2026-11-07T09:00" });
       s.addEvent({ title: "To come", start: "2026-11-07T11:00", end: "2026-11-07T12:00" });
     });
-    expect(stat("Today")).toBe("1");
+    expect(countOf("Today")).toBe("1 left");
     expect(sub()).toBe("Saturday 7 November · 2 events"); // the header still names both
   });
 });
 
-const stat = (label: string) => screen.getByText(label, { selector: "small" }).nextElementSibling!.textContent;
 
 describe("events across midnight", () => {
   const times = () => Array.from(document.querySelectorAll(".row")).map((el) => [el.querySelector(".time")!.textContent, el.querySelector(".what")!.textContent, el.querySelector(".meta")!.textContent]);
@@ -275,7 +276,7 @@ describe("events across midnight", () => {
       ["07:30", "Early swim", "1 h"],
       ["13:00", "Lunch", "1 h"],
     ]);
-    expect(stat("Today")).toBe("1"); // 10:00: the shift and the swim are over, lunch is to come
+    expect(countOf("Today")).toBe("1 left"); // 10:00: the shift and the swim are over, lunch is to come
   });
 
   it("longer events (Wednesday 11 November): one that began two days ago, one that covers the whole day, one that ends two days later", async () => {
@@ -304,13 +305,13 @@ describe("events across midnight", () => {
 
   it("while it is still going (02:00) it counts in the Today number", async () => {
     await openToday((s) => s.addEvent({ title: "Night shift", start: "2026-11-06T22:00", end: "2026-11-07T06:00" }), new Date(2026, 10, 7, 2, 0));
-    expect(stat("Today")).toBe("1");
+    expect(countOf("Today")).toBe("1 left");
   });
 
   it("one that starts today and ends after midnight keeps its start and says when it ends", async () => {
     await openToday((s) => s.addEvent({ title: "Night shift", start: "2026-11-07T22:00", end: "2026-11-08T06:00" }));
     expect(times()).toEqual([["22:00", "Night shift", "Until 06:00 tomorrow"]]);
-    expect(stat("Today")).toBe("1");
+    expect(countOf("Today")).toBe("1 left");
   });
 });
 
@@ -346,7 +347,7 @@ describe("Today while it loads, and on a phone", () => {
       const notReady = { ...store.getState(), ready: false }; // one object: a new one each call would loop
       const loading = Object.assign(Object.create(store) as LocalStore, { getState: () => notReady });
       render(<ClockProvider value={() => NOW}><App store={loading} /></ClockProvider>);
-      expect(screen.getByText("Today", { selector: "small" })).toBeInTheDocument();
+      expect(screen.getByText("Today", { selector: "b" })).toBeInTheDocument();
       expect(document.querySelector(".skel")).toBeNull();
       expect(screen.queryByText("Loading today")).toBeNull();
       await act(async () => void (await vi.advanceTimersByTimeAsync(450)));

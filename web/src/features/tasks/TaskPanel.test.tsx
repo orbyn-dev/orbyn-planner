@@ -147,7 +147,7 @@ describe("modal dialogs", () => {
     const { root } = await open();
     await userEvent.keyboard("{Escape}");
     expect(root).not.toHaveAttribute("inert");
-    await userEvent.click(screen.getByRole("button", { name: "Add a task" }));
+    await userEvent.click(screen.getByRole("button", { name: "New task" }));
     const dialog = screen.getByRole("dialog", { name: "New task" });
     expect(root).toHaveAttribute("inert");
     expect(document.body.style.overflow).toBe("hidden");

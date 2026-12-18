@@ -14,7 +14,6 @@ describe("navigation", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Nothing planned today" })).toBeInTheDocument(); // after the store has loaded
     expect(screen.getByRole("button", { name: "New task" })).toBeEnabled();
-    expect(screen.getByText("Done today")).toBeInTheDocument();
   });
 
   it("changes page and URL from the sidebar and follows history", async () => {
@@ -30,13 +29,16 @@ describe("navigation", () => {
     expect(await screen.findByRole("navigation", { name: "Your lists" })).toBeInTheDocument();
   });
 
-  it("keeps every primary destination in one navigation and pins Settings in the sidebar footer", () => {
+  it("keeps the main pages as tabs in the top row, Lists in the sidebar and Settings at its foot", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications",
+      "Today", "Tasks", "Calendar", "Projects",
     ]);
-    expect(within(screen.getByRole("complementary")).getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(nav.closest(".topbar")).not.toBeNull();
+    const side = within(screen.getByRole("complementary"));
+    expect(side.getByRole("navigation", { name: "Lists" })).toBeInTheDocument();
+    expect(side.getByRole("link", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("starts with a skip link that moves focus to the content", async () => {

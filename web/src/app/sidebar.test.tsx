@@ -111,7 +111,7 @@ describe("desktop shell: top-row toggle and 48 px rail", () => {
     const header = screen.getByRole("banner", { name: "Window" });
     expect(header.querySelector(".bar-lights")).not.toBeNull();
     expect(within(header).getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
-    expect(screen.queryByText("Orbyn Planner")).toBeNull();
+    expect(within(header).getByText("Orbyn Planner")).toBeInTheDocument();
   });
 
   it("retains the former title-row hidden preference until a pin choice replaces it", async () => {
@@ -141,19 +141,18 @@ describe("desktop shell: top-row toggle and 48 px rail", () => {
     expect(screen.getByRole("complementary")).toHaveAttribute("data-expanded", "false");
   });
 
-  it("starts pinned and keeps every named destination when collapsed; Settings is pinned in the footer", async () => {
+  it("starts pinned with the month, lists and calendars; collapsed, it keeps New task, Lists and Settings", async () => {
     render(<App />);
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(nav).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications"]);
     const side = screen.getByRole("complementary");
+    expect(within(side).getByRole("navigation", { name: "Lists" })).toBeInTheDocument();
+    expect(within(side).getByRole("grid", { name: "Open a day in Calendar" })).toBeInTheDocument();
     expect(within(side).getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(await within(side).findByRole("button", { name: "New task" })).toBeInTheDocument();
     await collapse();
-    for (const name of ["Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications"]) {
-      const link = within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name });
-      expect(link).toHaveAttribute("title", name);
-    }
-    expect(within(screen.getByRole("complementary")).getByRole("link", { name: "Settings" })).toHaveAttribute("title", "Settings");
-    expect(screen.getByRole("button", { name: /Search or add/ })).toBeEnabled();
+    expect(within(side).queryByRole("grid")).toBeNull();
+    expect(within(side).getByRole("button", { name: "New task" })).toHaveAttribute("title", "New task");
+    expect(within(side).getByRole("link", { name: "Lists" })).toHaveAttribute("title", "Lists");
+    expect(within(side).getByRole("link", { name: "Settings" })).toHaveAttribute("title", "Settings");
   });
 
   it("withdraws the top-row controls on phone widths and restores the pinned choice at desktop width", async () => {
