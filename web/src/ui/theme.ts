@@ -21,11 +21,27 @@ export function readStoredChoice(): ThemeChoice {
   }
 }
 
+/** The choice of this visit, kept only when storage refused it. */
+let unsaved: ThemeChoice | null = null;
+let unsavedDark: DarkTheme | null = null;
+const listeners = new Set<() => void>();
+const notify = () => { listeners.forEach((listener) => listener()); };
+
+/** The theme can be picked in two places (Settings and the profile menu), so each follows the other. */
+export function subscribeTheme(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export const currentChoice = (): ThemeChoice => unsaved ?? readStoredChoice();
+
 function storeChoice(choice: ThemeChoice): void {
   try {
     localStorage.setItem(THEME_KEY, choice);
+    unsaved = null;
   } catch {
     // Storage can be blocked; the choice then lasts for this visit only.
+    unsaved = choice;
   }
 }
 
@@ -36,23 +52,29 @@ export function systemTheme(): Theme {
   return dark ? "dark" : "light";
 }
 
-/** The dark theme the person chose; a stored "Dim" choice from before this setting counts as Dim. */
-export function readDarkTheme(): DarkTheme {
+function explicitDarkTheme(): DarkTheme | null {
+  if (unsavedDark) return unsavedDark;
   try {
     const value = localStorage.getItem(DARK_KEY);
-    if (value === "dark" || value === "dim") return value;
-    return localStorage.getItem(THEME_KEY) === "dim" ? "dim" : "dark";
+    return value === "dark" || value === "dim" ? value : null;
   } catch {
-    return "dark";
+    return null;
   }
+}
+
+/** A Dim choice made before the dark-variant setting existed also counts as Dim. */
+export function readDarkTheme(): DarkTheme {
+  return explicitDarkTheme() ?? (currentChoice() === "dim" ? "dim" : "dark");
 }
 
 export function setDarkTheme(theme: DarkTheme): void {
   try {
     localStorage.setItem(DARK_KEY, theme);
+    unsavedDark = null;
   } catch {
-    // Storage can be blocked; the choice then lasts for this visit only.
+    unsavedDark = theme;
   }
+  notify();
 }
 
 export function resolveTheme(choice: ThemeChoice): Theme {
@@ -65,8 +87,13 @@ export function applyChoice(choice: ThemeChoice): void {
 }
 
 export function chooseTheme(choice: ThemeChoice): void {
+  // Preserve the only record of a legacy Dim preference before replacing the active choice.
+  if ((choice === "light" || choice === "system") && currentChoice() === "dim" && !explicitDarkTheme()) {
+    setDarkTheme("dim");
+  }
   storeChoice(choice);
   applyChoice(choice);
+  notify();
 }
 
 /** Follows the system while the choice is "system". Returns a function that stops. */
@@ -74,7 +101,7 @@ export function watchSystemTheme(): () => void {
   if (typeof window.matchMedia !== "function") return () => undefined;
   const query = window.matchMedia(DARK_QUERY);
   const onChange = () => {
-    if (readStoredChoice() === "system") applyChoice("system");
+    if (currentChoice() === "system") applyChoice("system");
   };
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);

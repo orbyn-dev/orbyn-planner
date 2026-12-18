@@ -155,9 +155,13 @@ export function useRouter(): Router {
   return router;
 }
 
+/** A page is current on its own address and below it; Today is also the bare address. */
+export const isCurrentPath = (path: string, to: string): boolean =>
+  path === to || (to === "/today" ? path === "/" : path.startsWith(`${to}/`));
+
 export function Link({ to, className, children, onClick, ...rest }: { to: string } & Omit<React.ComponentProps<"a">, "href">) {
   const { path, navigate } = useRouter();
-  const current = path === to || (to === "/today" && path === "/") || (to !== "/today" && path.startsWith(`${to}/`));
+  const current = isCurrentPath(path, to);
   const classes = [className, current ? "on" : ""].filter(Boolean).join(" ");
   return (
     <a

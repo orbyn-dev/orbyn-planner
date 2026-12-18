@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { dateKey, dateOf, MONTHS, WEEKDAYS, weekLead, weekOrder, type WeekStart } from "../../core/planner/dates";
 import { Icon } from "../primitives/Icon";
 
@@ -19,8 +19,9 @@ const dayName = (day: string) => {
  * A month of days for choosing one (Planner Designs p-row-due, p-row-event-when): today is dotted, the chosen day is filled, the days of
  * the neighbouring months are quiet. One day is in the Tab order; arrow keys move by a day or a week (into the next month when they
  * cross it), Page Up and Page Down by a month, and Enter or Space picks. `value` is `YYYY-MM-DD` or empty.
+ * `marks` gives the days between two dates that have something on them; each is dotted and says so.
  */
-export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, onPick }: { value: string; today: string; weekStart: WeekStart; label?: string; autoFocus?: boolean; onPick: (day: string) => void }) {
+export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, marks, onPick }: { value: string; today: string; weekStart: WeekStart; label?: string; autoFocus?: boolean; marks?: (from: string, to: string) => ReadonlySet<string>; onPick: (day: string) => void }) {
   const [focus, setFocus] = useState(value || today);
   const [month, setMonth] = useState(() => monthOf(value || today));
   const grid = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, 
 
   useEffect(() => {
     if (!moved.current) return;
-    grid.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
+    grid.current?.querySelector<HTMLButtonElement>(`[data-pick="${focus}"]`)?.focus();
   }, [focus, month]);
 
   const first = dateOf(month);
@@ -37,6 +38,9 @@ export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, 
   const total = Math.ceil((lead + count) / 7) * 7;
   const cells = Array.from({ length: total }, (_, i) => shift(month, i - lead));
   const heads = weekOrder(weekStart);
+  const from = shift(month, -lead);
+  const to = shift(month, total - 1 - lead);
+  const marked = useMemo(() => marks?.(from, to), [marks, from, to]);
   // The day that takes the Tab stop: the focused one when it is on this page, else the first of the month.
   const stop = cells.includes(focus) && monthOf(focus) === month ? focus : month;
 
@@ -50,14 +54,14 @@ export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, 
     setMonth(dateKey(new Date(d.getFullYear(), d.getMonth() + by, 1)));
   };
   const onKey = (e: React.KeyboardEvent) => {
-    const from = stop;
+    const at = stop;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     if (step !== undefined) {
       e.preventDefault();
-      go(shift(from, step));
+      go(shift(at, step));
     } else if (e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
-      const d = dateOf(from);
+      const d = dateOf(at);
       const by = e.key === "PageDown" ? 1 : -1;
       go(dateKey(new Date(d.getFullYear(), d.getMonth() + by, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + by + 1, 0).getDate()))));
     }
@@ -76,11 +80,11 @@ export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, 
           <button
             key={d}
             type="button"
-            data-day={d}
+            data-pick={d}
             tabIndex={d === stop ? 0 : -1}
-            className={[d === value && "on", d === today && "today", dateOf(d).getMonth() !== first.getMonth() && "quiet"].filter(Boolean).join(" ") || undefined}
+            className={[d === value && "on", d === today && "today", dateOf(d).getMonth() !== first.getMonth() && "quiet", marked?.has(d) && "marked"].filter(Boolean).join(" ") || undefined}
             aria-pressed={d === value}
-            aria-label={dayName(d)}
+            aria-label={marked?.has(d) ? `${dayName(d)}, has events` : dayName(d)}
             onClick={() => { setFocus(d); onPick(d); }}
           >
             {dateOf(d).getDate()}

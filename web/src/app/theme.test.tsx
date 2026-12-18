@@ -5,7 +5,7 @@ import html from "../../index.html?raw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PrefsProvider } from "../state/prefs";
 import { loadSettingsPage } from "../features/settings";
-import { applyChoice, chooseTheme, DARK_KEY, readDarkTheme, readStoredChoice, THEME_KEY, watchSystemTheme } from "../ui/theme";
+import { applyChoice, chooseTheme, DARK_KEY, readDarkTheme, readStoredChoice, setDarkTheme, THEME_KEY, watchSystemTheme } from "../ui/theme";
 
 const { SettingsPage } = await loadSettingsPage();
 
@@ -61,6 +61,37 @@ describe("theme", () => {
     firstRunDoneForTests();
     localStorage.setItem(THEME_KEY, "dim");
     expect(readDarkTheme()).toBe("dim");
+  });
+
+  it.each([false, true])("keeps a legacy Dim preference through Light and back to Dark (variant write blocked: %s)", async (blocked) => {
+    stubSystem(false);
+    localStorage.setItem(THEME_KEY, "dim");
+    const write = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (blocked && key === DARK_KEY) throw new Error("blocked");
+      write.call(this, key, value);
+    });
+    const view = render(<PrefsProvider><SettingsPage /></PrefsProvider>);
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "Theme, Dark" }));
+      await userEvent.click(screen.getByRole("menuitemradio", { name: "Light" }));
+      expect(localStorage.getItem(THEME_KEY)).toBe("light");
+      expect(localStorage.getItem(DARK_KEY)).toBe(blocked ? null : "dim");
+      await userEvent.click(screen.getByRole("button", { name: "Theme, Light" }));
+      await userEvent.click(screen.getByRole("menuitemradio", { name: "Dark" }));
+      expect(document.documentElement.dataset.theme).toBe("dim");
+    } finally {
+      view.unmount();
+      spy.mockRestore();
+      setDarkTheme("dark"); // Clear any in-memory fallback before the next test.
+    }
+  });
+
+  it("keeps an explicit dark variant ahead of the legacy Dim fallback", () => {
+    localStorage.setItem(THEME_KEY, "dim");
+    localStorage.setItem(DARK_KEY, "dark");
+    chooseTheme("system");
+    expect(readDarkTheme()).toBe("dark");
   });
 
   it("defaults to the system and ignores junk in storage", () => {

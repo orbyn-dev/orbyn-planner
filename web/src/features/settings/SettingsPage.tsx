@@ -1,7 +1,7 @@
 import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
 import { ProtectionSettings } from "../account";
-import { useState } from "react";
-import { applyChoice, chooseTheme, readDarkTheme, readStoredChoice, setDarkTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
+import { useState, useSyncExternalStore } from "react";
+import { applyChoice, chooseTheme, currentChoice, readDarkTheme, setDarkTheme, subscribeTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
 import { usePrefs } from "../../state/prefs";
 import { InstallHint } from "../../ui/product/InstallHint";
 import { Icon } from "../../ui/primitives/Icon";
@@ -29,15 +29,25 @@ const themeValue = (choice: ThemeChoice) => (choice === "dark" || choice === "di
 const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" } as const;
 
 export function SettingsPage() {
-  const { category, setCategory, inSidebar, targeted } = useSettingsNav();
+  const { category, setCategory, inSidebar, wanted } = useSettingsNav();
   const [find, setFind] = useState("");
-  const [choice, setChoice] = useState<ThemeChoice>(readStoredChoice);
-  const [darkTheme, setDark] = useState<DarkTheme>(readDarkTheme);
+  const choice = useSyncExternalStore(subscribeTheme, currentChoice);
+  const pickedDark = useSyncExternalStore(subscribeTheme, readDarkTheme);
+  // The profile menu can pick Dark or Dim while this page is open.
+  const darkTheme = choice === "dark" || choice === "dim" ? choice : pickedDark;
   const { prefs, setPrefs } = usePrefs();
   const shown = filterCategories(find);
   const phone = useMediaQuery(PHONE_QUERY);
   const tight = !inSidebar || phone;
-  const [listOpen, setListOpen] = useState(() => phone && !targeted);
+  const [listOpen, setListOpen] = useState(() => phone && !wanted.category);
+
+  // The profile menu can request Account without navigating away from this page.
+  const [handled, setHandled] = useState(wanted);
+  if (wanted.category && wanted !== handled) {
+    setHandled(wanted);
+    setFind("");
+    setListOpen(false);
+  }
 
   if (tight && listOpen) {
     return (
@@ -125,7 +135,6 @@ export function SettingsPage() {
                       onPick={(c) => {
                         // Dark uses the dark theme chosen below.
                         const next: ThemeChoice = c === "dark" ? darkTheme : c;
-                        setChoice(next);
                         chooseTheme(next);
                         close();
                       }}
@@ -140,11 +149,9 @@ export function SettingsPage() {
                       options={DARK_OPTIONS}
                       selected={darkTheme}
                       onPick={(d) => {
-                        setDark(d);
                         setDarkTheme(d);
                         // Chosen Dark now follows it; System follows it when the system is dark.
                         if (choice === "dark" || choice === "dim") {
-                          setChoice(d);
                           chooseTheme(d);
                         } else applyChoice(choice);
                         close();

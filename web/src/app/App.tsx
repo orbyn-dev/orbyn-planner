@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
-import { useDialog } from "../ui/primitives/useDialog";
+import { dialogBackgroundLocked, useDialog } from "../ui/primitives/useDialog";
 import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
-import { loadSettingsPage, SettingsNavProvider, SettingsSidebar } from "../features/settings";
+import { loadSettingsPage, SettingsNavProvider } from "../features/settings";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
@@ -23,19 +23,20 @@ import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
-import { PHONE_MAX_PX } from "../styles/tokens";
-import { browserStorage } from "../lib/browserStorage";
 import { initialsOf } from "../lib/initials";
-import { getSidebarSnapshot, registerSidebarControls, subscribeSidebar } from "./sidebarControls";
-import { NAV, PHONE_MENU, SETTINGS, TABS, type NavItem } from "./nav";
+import { getSidebarSnapshot, subscribeSidebar } from "./sidebarControls";
+import { PHONE_MENU, TABS } from "./nav";
+import { NavLink } from "./NavLink";
+import { ShellBrand, ShellTabs, ShellTools } from "./ShellBar";
+import { Sidebar } from "./Sidebar";
+import { isAppShortcut } from "../lib/shortcuts";
 import { SyncLine, useSyncStatus, withPersistence, type WaitingChange } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
-import { Link, RouterProvider, useRouter } from "../state/router";
+import { RouterProvider, useRouter } from "../state/router";
 import { registerShellNavigation } from "./desktopShell";
 import { TopBar } from "../ui/product/TopBar";
-import { PageActionButton, PageActionContext, type PageAction } from "../ui/product/PageAction";
-import { registerShellChrome } from "./shellChrome";
-import { SidebarRail } from "../ui/product/SidebarRail";
+import { PageActionContext, type PageAction } from "../ui/product/PageAction";
+import { registerShellChrome, type ShellChromeSnapshot } from "./shellChrome";
 import { useSidebarWidth } from "../ui/product/sidebarWidth";
 import { PHONE_QUERY, useMediaQuery } from "../ui/primitives/useMediaQuery";
 import { isMacShell } from "./titlebar";
@@ -65,48 +66,9 @@ const PAGES: Record<string, () => ReactNode> = {
   "/completed": () => <LazyRoute key="loadCompleted" load={loadCompleted} pageProps={{}} />,
 };
 
-function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = false, collapsed = false }: { item: NavItem; className?: string; onNavigate?: () => void; badge?: string; amberBadge?: boolean; collapsed?: boolean }) {
-  const unread = item.path === "/notifications";
-  const name = badge ? `${item.label}, ${badge}${unread ? " unread" : ""}` : item.label;
-  return (
-    <Link to={item.path} className={className} onClick={onNavigate} data-badge={badge ? "true" : undefined} data-due={amberBadge && badge ? "true" : undefined} data-count={!amberBadge && badge ? badge : undefined} title={collapsed ? name : undefined} aria-label={name}>
-      <Icon name={item.icon} />
-      <span className="lbl side-label">{item.label}</span>
-      {badge && <span className={amberBadge ? "n amber side-label" : "n side-label"}>{badge}</span>}
-    </Link>
-  );
-}
-
-/** Owned by the shell because Settings replaces the sidebar's QuickFind. */
-function useSearchShortcut() {
-  const { searchOpen, openSearch, closeSearch } = useUi();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (searchOpen) closeSearch();
-        else openSearch();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen, openSearch, closeSearch]);
-}
-
-function QuickFind({ collapsed = false }: { collapsed?: boolean }) {
-  const { openSearch } = useUi();
-  const searchHint = /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl+K";
-  return (
-    <button type="button" className="search" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" aria-label="Search or add" title={collapsed ? `Search or add (${searchHint})` : undefined}>
-      <Icon name="search" small />
-      <span>Search or add</span>
-      <kbd>{searchHint}</kbd>
-    </button>
-  );
-}
-
 /** The phone menu (p-phone-menu): Notifications with its unread count, Projects and Settings, then who is signed in and the sync state. */
-function PhoneMenu({ onClose, unread }: { onClose: () => void; unread: number }) {
+function PhoneMenu({ onClose }: { onClose: () => void }) {
+  const unread = useUnreadNotifications();
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, onClose);
   const auth = useAuth();
@@ -150,79 +112,6 @@ function PhoneMenu({ onClose, unread }: { onClose: () => void; unread: number })
   );
 }
 
-const SIDEBAR_KEY = "orbyn-planner.sidebar";
-
-function readSidebarPinned(): boolean {
-  try {
-    const saved = browserStorage.get(SIDEBAR_KEY);
-    return saved === null ? browserStorage.get("orbyn-planner.sidebar-hidden") !== "1" : saved !== "collapsed";
-  }
-  catch { return true; }
-}
-
-function Sidebar({ unread, width, onWidthChange, settings, onSettingsBack }: { unread: number; settings: boolean; onSettingsBack: () => void; width: number; onWidthChange: (width: number) => void }) {
-  const [pinned, setPinned] = useState(readSidebarPinned);
-  const pinnedRef = useRef(pinned);
-  const registration = useRef<ReturnType<typeof registerSidebarControls> | null>(null);
-  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(`(max-width: ${PHONE_MAX_PX}px)`).matches);
-
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const query = matchMedia(`(max-width: ${PHONE_MAX_PX}px)`);
-    const onChange = () => setPhone(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-
-  const changePinned = useCallback(() => {
-    const next = !pinnedRef.current;
-    pinnedRef.current = next;
-    setPinned(next);
-    try { browserStorage.set(SIDEBAR_KEY, next ? "expanded" : "collapsed"); } catch { /* Preference remains in memory. */ }
-  }, []);
-
-  const currentSnapshot = useRef({ pinned, expanded: pinned, toggle: changePinned });
-  useLayoutEffect(() => {
-    currentSnapshot.current = { pinned, expanded: pinned, toggle: changePinned };
-  }, [pinned, changePinned]);
-
-  useLayoutEffect(() => {
-    if (phone) return;
-    const entry = registerSidebarControls(currentSnapshot.current);
-    registration.current = entry;
-    return () => {
-      entry.unregister();
-      if (registration.current === entry) registration.current = null;
-    };
-  }, [phone, changePinned]);
-
-  useLayoutEffect(() => {
-    registration.current?.update({ pinned, expanded: pinned, toggle: changePinned });
-  }, [pinned, changePinned]);
-
-  return (
-    <aside className="side" data-pinned={pinned} data-expanded={pinned}>
-      <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
-      {settings ? <SettingsSidebar onBack={onSettingsBack} /> : <>
-      <QuickFind collapsed={!pinned} />
-      <div className="side-sep" aria-hidden="true" />
-      <nav id="primary-navigation" aria-label="Primary" className="primary">
-        {NAV.map((item) => (
-          item.path === "/tasks" ? <DueNavLink key={item.path} item={item} collapsed={!pinned} /> : <NavLink key={item.path} item={item} badge={item.path === "/notifications" && unread > 0 ? String(unread) : undefined} collapsed={!pinned} />
-        ))}
-      </nav>
-      <div className="sb-foot"><NavLink item={SETTINGS} collapsed={!pinned} /></div>
-      </>}
-    </aside>
-  );
-}
-
-function DueNavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
-  const now = useNow();
-  const due = usePlannerSelector((state) => dueCount(state.tasks, now));
-  return <NavLink item={item} badge={due > 0 ? `${due} due` : undefined} amberBadge collapsed={collapsed} />;
-}
-
 /** Store subscriptions for background work must not make the whole shell render. */
 function PlannerEffects() {
   const ui = useUi();
@@ -252,9 +141,77 @@ function sameWaiting(a: WaitingChange[], b: WaitingChange[]): boolean {
   return a.length === b.length && a.every((w, i) => w.id === b[i]!.id && w.label === b[i]!.label && w.at === b[i]!.at);
 }
 
+/**
+ * The top row's live state: sync, due and unread counts, and who is signed in. It is its own component so a task edit or the clock redraws
+ * the row, not the whole shell. The Windows title row lives outside the planner providers, so there the state is published instead of drawn.
+ */
+function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: PageAction | null; windows: boolean; mac: boolean; sideHidden: boolean; onToggle: () => void }) {
+  const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
+  const { openSearch } = useUi();
+  const auth = useAuth();
+  const now = useNow();
+  const due = usePlannerSelector((state) => dueCount(state.tasks, now));
+  const unread = useUnreadNotifications();
+  const pending = usePlannerSelector((state) => state.outbox.length);
+  const persistence = usePlannerSelector((state) => state.persistence);
+  const waiting = usePlannerSelector(waitingChanges, sameWaiting);
+  const sync = useSyncState();
+  const controller = useSyncController();
+  const syncNow = useCallback(() => controller?.syncNow(), [controller]);
+  const { status, retry } = useSyncStatus(pending, sync, syncNow);
+  const openAuth = auth?.openAuth;
+  const signIn = useMemo(() => (openAuth ? () => openAuth("signin") : null), [openAuth]);
+  const chrome: ShellChromeSnapshot = {
+    sync: { status: withPersistence(status, persistence), retry, waiting },
+    action, path, navigate, due, unread, openSearch, signIn,
+    account: auth?.session ? { name: auth.session.name, email: auth.session.email } : null,
+  };
+  const published = useRef<ReturnType<typeof registerShellChrome> | null>(null);
+  useLayoutEffect(() => {
+    if (!windows) return;
+    if (published.current) published.current.update(chrome);
+    else published.current = registerShellChrome(chrome);
+  });
+  useLayoutEffect(() => () => {
+    published.current?.unregister();
+    published.current = null;
+  }, [windows]);
+  if (windows) return null;
+  return (
+    <TopBar mac={mac} sideHidden={sideHidden} onToggle={onToggle} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} tabs={<ShellTabs chrome={chrome} />} brand={<ShellBrand />}>
+      <ShellTools chrome={chrome} />
+    </TopBar>
+  );
+}
+
+/** Ctrl+K or Cmd+K opens and closes search everywhere; New task and Settings have shortcuts in the desktop app. */
+function ShellShortcuts({ setup }: { setup: boolean }) {
+  const { searchOpen, openSearch, closeSearch, openNewTask } = useUi();
+  const { navigate } = useRouter();
+  const ready = usePlannerSelector((state) => state.ready);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (searchOpen) closeSearch();
+        else openSearch();
+        return;
+      }
+      const newTask = isAppShortcut(event, "n");
+      if (!newTask && !isAppShortcut(event, ",")) return;
+      event.preventDefault();
+      if (dialogBackgroundLocked()) return;
+      if (!newTask) navigate("/settings");
+      else if (ready && !setup) openNewTask();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [searchOpen, openSearch, closeSearch, openNewTask, navigate, ready, setup]);
+  return null;
+}
+
 function Shell() {
   const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
-  useSearchShortcut();
   const mac = useMemo(() => isMacShell(), []);
   const phone = useMediaQuery(PHONE_QUERY);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
@@ -276,27 +233,10 @@ function Shell() {
   }, [navigate]);
   const ui = useUi();
   const windowsTitlebar = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
-  // The global sync state belongs to the shell top row on every desktop page; phone keeps its current rule.
-  // Select only what the top row draws: the pending count and the waiting list (retained when its content is unchanged), not the whole
-  // tasks list and outbox, so an ordinary task edit does not re-render the shell.
-  const pending = usePlannerSelector((state) => state.outbox.length);
-  const persistence = usePlannerSelector((state) => state.persistence);
-  const waiting = usePlannerSelector(waitingChanges, sameWaiting);
-  const sync = useSyncState();
-  const controller = useSyncController();
-  const syncNow = useCallback(() => controller?.syncNow(), [controller]);
-  const { status: health, retry } = useSyncStatus(pending, sync, syncNow);
-  const syncStatus = withPersistence(health, persistence);
-  // The page-action slot: a page registers one descriptor; the shell draws it in the top row (or the Windows title row).
+  // The page-action slot: a page registers one descriptor; the top row draws it.
   const [pageAction, setPageActionState] = useState<{ path: string; action: PageAction } | null>(null);
   const setPageAction = useCallback((action: PageAction | null) => setPageActionState(action ? { path, action } : null), [path]);
   const activePageAction = pageAction?.path === path ? pageAction.action : null;
-  // The Windows title row lives outside the planner providers, so the shell publishes its sync state and action for it.
-  useLayoutEffect(() => {
-    if (!windowsTitlebar || phone) return;
-    const entry = registerShellChrome({ sync: { status: syncStatus, retry, waiting }, action: activePageAction });
-    return () => entry.unregister();
-  }, [windowsTitlebar, phone, syncStatus, retry, waiting, activePageAction]);
   const currentNavigation = useRef({ canGoBack, canGoForward, back, forward });
   const navigationRegistration = useRef<ReturnType<typeof registerShellNavigation> | null>(null);
   useLayoutEffect(() => {
@@ -311,7 +251,6 @@ function Shell() {
       if (navigationRegistration.current === entry) navigationRegistration.current = null;
     };
   }, []);
-  const unread = useUnreadNotifications();
   const project = /^\/projects\/([^/]+)$/.exec(path);
   const firstRun = useFirstRun();
   /** First run is the whole screen on a phone: no tab bar under it (Planner Designs fr-phone). */
@@ -322,6 +261,7 @@ function Shell() {
     <SettingsNavProvider active={inSettings} inSidebar={settingsSidebar}>
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
+      <ShellShortcuts setup={showFirstRun} />
       <a
         className="skip"
         href="#content"
@@ -332,21 +272,8 @@ function Shell() {
       >
         Skip to content
       </a>
-      {!phone && !windowsTitlebar && (
-        <TopBar
-          mac={mac}
-          sideHidden={sidebar?.pinned === false}
-          onToggle={() => sidebar?.toggle()}
-          canBack={canGoBack}
-          canForward={canGoForward}
-          onBack={back}
-          onForward={forward}
-        >
-          <SyncLine status={syncStatus} onRetry={retry} waiting={waiting} />
-          {activePageAction && <PageActionButton action={activePageAction} />}
-        </TopBar>
-      )}
-      <Sidebar unread={unread} width={sideWidth} onWidthChange={setSideWidth} settings={settingsSidebar} onSettingsBack={leaveSettings} />
+      {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
+      <Sidebar setup={showFirstRun} onSettingsBack={settingsSidebar ? leaveSettings : undefined} width={sideWidth} onWidthChange={setSideWidth} />
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
@@ -369,7 +296,7 @@ function Shell() {
           ),
         )}
       </nav>}
-      {ui.menuOpen && <PhoneMenu onClose={ui.closeMenu} unread={unread} />}
+      {ui.menuOpen && <PhoneMenu onClose={ui.closeMenu} />}
       {ui.newTaskOpen && <NewTaskDialog />}
       {ui.newEventDate !== null && <NewEventDialog />}
       {ui.searchOpen && <SearchDialog />}

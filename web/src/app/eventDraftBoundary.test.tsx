@@ -10,7 +10,7 @@ import { App } from "./App";
 const identity = vi.hoisted(() => ({ status: "signedIn" as "signedIn" | "landing", accountId: "account-a" }));
 vi.mock("../state/account", () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => children,
-  useAuth: () => ({ status: identity.status, session: identity.status === "signedIn" ? { accountId: identity.accountId, deviceId: "test-device", deviceState: "trusted" } : null, overlay: null, services: null }),
+  useAuth: () => ({ status: identity.status, session: identity.status === "signedIn" ? { accountId: identity.accountId, email: identity.accountId + "@example.com", deviceId: "test-device", deviceState: "trusted" } : null, overlay: null, services: null }),
 }));
 // Control only the auth gate's visibility. App's real ReadyPlannerStores, keyed
 // providers, Shell and event dialog retain their actual mounting lifecycle.

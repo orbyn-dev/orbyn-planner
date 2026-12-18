@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { consumeSettingsTarget, peekSettingsTarget } from "../../state/settingsTarget";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
 import { Icon } from "../../ui/primitives/Icon";
 import type { IconName } from "../../ui/primitives/icons";
 
@@ -20,42 +20,46 @@ interface SettingsNavState {
   category: SettingsCategory;
   setCategory: (category: SettingsCategory) => void;
   inSidebar: boolean;
-  targeted: boolean;
+  wanted: ReturnType<typeof peekSettingsTarget>;
 }
 
 const SettingsNavContext = createContext<SettingsNavState | null>(null);
 
-/** The shell keeps the category through sidebar pin/peek changes; each new visit consumes its requested category once. */
+/** The shell owns the selection across pin and width changes. Keep the observed request
+ * after consumption so the lazy page also knows which category opened this visit. */
 export function SettingsNavProvider({ active, inSidebar, children }: { active: boolean; inSidebar: boolean; children: ReactNode }) {
-  const [wanted, setWanted] = useState(peekSettingsTarget);
-  const [category, setCategory] = useState<SettingsCategory>(() => active ? openingCategory(wanted) : "Planning");
+  const request = useSyncExternalStore(subscribeSettingsTarget, peekSettingsTarget);
+  const [wanted, setWanted] = useState(request);
+  const [category, setCategory] = useState<SettingsCategory>(() => active ? openingCategory(request) : "Planning");
   const [wasActive, setWasActive] = useState(active);
-  if (active !== wasActive) {
-    setWasActive(active);
-    if (active) {
-      const next = peekSettingsTarget();
-      setWanted(next);
-      setCategory(openingCategory(next));
-    }
+  if (active !== wasActive) setWasActive(active);
+  if (active && (!wasActive || (request.category && request !== wanted))) {
+    setWanted(request);
+    setCategory(openingCategory(request));
   }
   useEffect(() => { if (active) consumeSettingsTarget(wanted); }, [active, wanted]);
-  return <SettingsNavContext.Provider value={{ category, setCategory, inSidebar, targeted: !!wanted.category }}>{children}</SettingsNavContext.Provider>;
+  return <SettingsNavContext.Provider value={{ category, setCategory, inSidebar, wanted }}>{children}</SettingsNavContext.Provider>;
 }
 
 export function useSettingsNav(): SettingsNavState {
   const shared = useContext(SettingsNavContext);
   const [wanted] = useState(peekSettingsTarget);
-  const [category, setCategory] = useState<SettingsCategory>(() => shared ? "Planning" : openingCategory(wanted));
+  const [category, setCategory] = useState<SettingsCategory>(() => openingCategory(wanted));
   useEffect(() => { if (!shared) consumeSettingsTarget(wanted); }, [shared, wanted]);
-  return shared ?? { category, setCategory, inSidebar: false, targeted: !!wanted.category };
+  return shared ?? { category, setCategory, inSidebar: false, wanted };
 }
 
-/** Planner Designs settings-in-sidebar: replaces only the original sidebar's search and Primary navigation. */
+/** Planner Designs settings-in-sidebar: replaces the desktop sidebar while keeping the top tabs available. */
 export function SettingsSidebar({ onBack }: { onBack: () => void }) {
-  const { category, setCategory } = useSettingsNav();
+  const { category, setCategory, wanted } = useSettingsNav();
   const [find, setFind] = useState("");
+  const [handled, setHandled] = useState(wanted);
+  if (wanted !== handled) {
+    setHandled(wanted);
+    setFind("");
+  }
   return (
-    <nav id="primary-navigation" aria-label="Settings" className="primary settings-nav">
+    <nav id="settings-navigation" aria-label="Settings" className="settings-nav">
       <button type="button" className="nav back" aria-label="Back to the main navigation" onClick={onBack}>
         <Icon name="left" />
         <span className="side-label">Settings</span>
