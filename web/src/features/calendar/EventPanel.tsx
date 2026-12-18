@@ -12,7 +12,7 @@ import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useDialog } from "../../ui/primitives/useDialog";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { CannotMoveSeries, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
-import { expandEvents, type Occurrence } from "../../core/planner/occurrences";
+import { expandEvents, sourceEdit, sourceOccurrence, type Occurrence } from "../../core/planner/occurrences";
 import type { Repeat } from "../../core/planner/repeat";
 import type { ListColour, Person, Response } from "../../core/planner/types";
 import { RESPONSE_LABELS, parsePeople } from "./eventForm";
@@ -72,11 +72,12 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
     let created: ReturnType<typeof editOccurrence>;
     let undo: (() => void) | undefined;
     try {
-      const done = await undoableEvents(store, (events) => editOccurrence(events, occ, scope, {
+      const source = sourceEdit(occ, start, end, allDay);
+      const done = await undoableEvents(store, (events) => editOccurrence(events, source.occurrence, scope, {
         title: title.trim(),
         allDay,
-        start,
-        end,
+        start: source.start,
+        end: source.end,
         calendarId,
         place: place.trim(),
         notes,
@@ -107,7 +108,10 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
 
   const remove = (scope: Scope) => {
     if (!ready) return;
-    const undo = deleteOccurrence(store, occ, scope);
+    let source: Occurrence;
+    try { source = scope === "all" ? occ : sourceOccurrence(occ); }
+    catch { setAsk(null); setSaveError("Couldn’t delete that event."); return; }
+    const undo = deleteOccurrence(store, source, scope);
     setAsk(null);
     ui.closeEvent();
     ui.showToast(`“${event.title}” deleted. Kept for 30 days.`, undo, { focusUndo: true, focusRowOnUndo: event.id });

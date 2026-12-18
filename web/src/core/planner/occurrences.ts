@@ -1,5 +1,6 @@
 import { addWall, daysBetween, lastDayOf, wallMinutes } from "./wall";
-import { wallToLocal } from "./zones";
+import { instantToWall, wallToLocal } from "./zones";
+import { parseDue } from "./dates";
 import { occurrences as seriesOccurrences, type Repeat } from "./repeat";
 import type { CalendarEvent } from "./types";
 
@@ -12,6 +13,29 @@ export interface Occurrence {
   start: string;
   end: string;
   allDay: boolean;
+}
+
+/** A displayed wall time must survive the trip to the event's own clock and back.
+ * In particular a repeated hour cannot encode the second instant in that zone. */
+function sourceRange(zone: string | null | undefined, start: string, end: string, allDay: boolean) {
+  if (!zone || allDay) return { start, end };
+  const from = instantToWall(zone, parseDue(start).date);
+  const to = instantToWall(zone, parseDue(end).date);
+  if (from === null || to === null || to <= from || wallToLocal(zone, from) !== start || wallToLocal(zone, to) !== end) {
+    throw new Error("Event time cannot be represented in this zone");
+  }
+  return { start: from, end: to };
+}
+
+/** Recurrence skips and splits are keyed by the source date, which may differ from the viewer's. */
+export function sourceOccurrence(occ: Occurrence): Occurrence {
+  const range = sourceRange(occ.event.zone, occ.start, occ.end, occ.allDay);
+  return { ...occ, ...range, date: range.start.slice(0, 10) };
+}
+
+/** Validate both ranges before asking the store to stage any part of an edit. */
+export function sourceEdit(occ: Occurrence, start: string, end: string, allDay = occ.allDay) {
+  return { occurrence: sourceOccurrence(occ), ...sourceRange(occ.event.zone, start, end, allDay) };
 }
 
 /** Moves an event's start and end to start on `date`, keeping its length and its times of day. */

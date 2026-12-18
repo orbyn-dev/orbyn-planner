@@ -61,6 +61,65 @@ const seedWeek = (s: LocalStore) => {
   s.addTask({ title: "Book the dentist", due: "2026-11-30" });
 };
 
+describe("zoned event panel", () => {
+  beforeEach(() => { vi.stubEnv("TZ", "UTC"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  async function panelFor(start: string, end: string, day: string) {
+    const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+    await store.ready;
+    const event = store.addEvent({ title: "New York", start, end, zone: "America/New_York", repeat: repeatEvery("weekly") });
+    await store.flush();
+    function Fixture() {
+      const ui = useUi();
+      return <><button onClick={() => ui.openEvent(event.id, day)}>Open event</button><EventPanel /></>;
+    }
+    render(<ClockProvider value={() => NOW}><StoreProvider store={store}><PrefsProvider><UiProvider><Fixture /></UiProvider></PrefsProvider></StoreProvider></ClockProvider>);
+    fireEvent.click(screen.getByText("Open event"));
+    return store;
+  }
+
+  it.each(["Only this event", "This and following events"])("keeps a cross-midnight title edit in the source zone for %s", async (choice) => {
+    const store = await panelFor("2026-10-26T22:00", "2026-10-26T23:00", "2026-11-03");
+    const shown = screen.getByRole("button", { name: /^When,/ }).textContent;
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByText("Save"));
+    const dialog = within(screen.getByRole("dialog", { name: "Change a repeating event" }));
+    fireEvent.click(dialog.getByText(choice));
+    fireEvent.click(dialog.getByText("Save"));
+    await act(() => store.flush());
+    await waitFor(() => expect(store.getState().events).toHaveLength(2));
+    const replacement = store.getState().events.find((e) => e.title === "Renamed");
+    expect(replacement).toMatchObject({ zone: "America/New_York", start: "2026-11-02T22:00", end: "2026-11-02T23:00" });
+    if (choice === "Only this event") expect(replacement?.overrideOf?.date).toBe("2026-11-02");
+    expect(screen.getByRole("button", { name: /^When,/ }).textContent).toBe(shown);
+    expect(screen.getByLabelText("Title")).toHaveValue("Renamed");
+  });
+
+  it("skips the source date when deleting only the displayed occurrence", async () => {
+    const store = await panelFor("2026-10-26T22:00", "2026-10-26T23:00", "2026-11-03");
+    fireEvent.click(screen.getByText("Delete"));
+    fireEvent.click(screen.getByText("Delete event"));
+    await act(() => store.flush());
+    expect(store.getState().events[0]?.repeat?.skipped).toEqual(["2026-11-02"]);
+  });
+
+  it("refuses an unrepresentable fold before staging a panel edit", async () => {
+    const store = await panelFor("2026-11-01T00:30", "2026-11-01T02:00", "2026-11-01");
+    const save = vi.spyOn(store, "saveEvents");
+    fireEvent.click(screen.getByRole("button", { name: /^When,/ }));
+    const end = screen.getByLabelText("End time");
+    fireEvent.change(end, { target: { value: "06:30" } });
+    fireEvent.blur(end);
+    fireEvent.keyDown(end, { key: "Escape" });
+    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Change a repeating event" })).getByText("Save"));
+    await act(() => store.flush());
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText("Couldn’t save that change.")).toBeInTheDocument();
+  });
+});
+
 describe("Week view", () => {
   it("places events by time, overlaps side by side with an amber note, and counts them", async () => {
     await open({ seed: seedWeek });

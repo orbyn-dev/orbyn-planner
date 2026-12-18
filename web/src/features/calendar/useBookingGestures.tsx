@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { addWall, wallMinutes } from "../../core/planner/wall";
-import { parseDue } from "../../core/planner/dates";
-import { instantToWall, wallToLocal } from "../../core/planner/zones";
 import { CannotMoveSeries, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
-import type { Occurrence } from "../../core/planner/occurrences";
+import { sourceEdit, type Occurrence } from "../../core/planner/occurrences";
 import type { NewEvent, PlannerStore } from "../../core/planner/types";
 import { useStore } from "../../state/store";
 import { HOUR_PX } from "../../styles/tokens";
@@ -127,16 +125,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       return;
     }
     try {
-      const ownWall = (wall: string) => current.zone && !current.allDay ? instantToWall(current.zone, parseDue(wall).date) : wall;
-      const start = ownWall(pending.block.start), end = ownWall(pending.block.end);
-      const beforeStart = ownWall(pending.occ.start), beforeEnd = ownWall(pending.occ.end);
-      if (start === null || end === null || beforeStart === null || beforeEnd === null) throw new Error("Event time zone is unavailable");
-      // A wall time cannot encode both sides of a repeated hour. Never persist a
-      // reversed range or a different instant from the destination that was shown.
-      if (current.zone && !current.allDay && (end <= start || wallToLocal(current.zone, start) !== pending.block.start || wallToLocal(current.zone, end) !== pending.block.end)) {
-        throw new Error("Event time cannot be represented in this zone");
-      }
-      const occurrence = { ...pending.occ, event: current, start: beforeStart, end: beforeEnd, date: beforeStart.slice(0, 10) };
+      const { occurrence, start, end } = sourceEdit({ ...pending.occ, event: current }, pending.block.start, pending.block.end);
       saving.current = true;
       const { result, undo } = await undoableEvents(store, (events) => editOccurrence(events, occurrence, scope, { start, end }));
       setMove(null);
