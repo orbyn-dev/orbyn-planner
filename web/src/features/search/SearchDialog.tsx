@@ -155,8 +155,8 @@ export function SearchDialog() {
   return (
     <Portal>
     <div className="modal-back top" onMouseDown={(e) => e.target === e.currentTarget && ui.closeSearch()}>
-      <div ref={ref} className="authcard" style={{ width: "var(--sp-620)", padding: "var(--sp-10)", gap: "var(--sp-4)" }} role="dialog" aria-modal="true" aria-label="Search or add" tabIndex={-1} onKeyDown={onKeyDown}>
-        <div className="field bare">
+      <div ref={ref} className="sr-dialog" role="dialog" aria-modal="true" aria-label="Search or add" tabIndex={-1} onKeyDown={onKeyDown}>
+        <div className="sr-field">
           <Icon name="search" small />
           <input
             data-autofocus
@@ -178,14 +178,14 @@ export function SearchDialog() {
         <div id="search-results" role="listbox" aria-label="Results">
           {sections.map((section) => (
             <div key={section.title} role="group" aria-label={section.title}>
-              <div className="grp" aria-hidden="true">{section.title}</div>
+              <div className="grp sr-grp" aria-hidden="true">{section.title}</div>
               {section.items.map((item) => (
                 <div
                   key={item.id}
                   id={item.id}
                   role="option"
                   aria-selected={item === activeItem}
-                  className={item === activeItem ? "nav on" : "nav"}
+                  className={item === activeItem ? "sr-row on" : "sr-row"}
                   onMouseMove={() => setActive(flat.indexOf(item))}
                   onClick={() => pick(item)}
                 >
@@ -202,12 +202,12 @@ export function SearchDialog() {
         </div>
         {!ready && (failed ? <p role="alert" className="t3">Couldn’t load search data.</p> : <p role="status" className="t3">Loading search data</p>)}
         {ready && q && !found && (
-          <div className="no-results" role="status">
+          <div className="no-results sr-none" role="status">
             <b>No results for “{q}”</b>
             <span className="t3">Nothing in tasks, events, lists or projects matches. Search covers completed tasks and the last 30 days of deleted ones.</span>
           </div>
         )}
-        {ready && !q && <p className="t3 search-hint">Type to search, or add a task in plain words.</p>}
+        {ready && !q && <p className="t3 sr-hint search-hint">Type to search, or add a task in plain words.</p>}
       </div>
     </div>
     </Portal>

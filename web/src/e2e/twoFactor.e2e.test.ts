@@ -39,7 +39,10 @@ describe.skipIf(!engineUrl)("two-factor against a real engine", () => {
     expect((refused as ApiFailure).code).toBe("second_factor_failed");
     const code = await totpCode(enrolment.secret, now() + 30);
     const signedIn = await (step as SecondFactorNeeded).complete({ code });
-    expect(signedIn.deviceState).toBe("pending");
+    expect(signedIn.deviceState).toBe("trusted");
+    expect((await b.services.api.currentDevice()).device).toMatchObject({
+      id: signedIn.deviceId, state: "trusted", approval_signature: null,
+    });
 
     // The same code can't be used twice, by anyone.
     const c = await browser();
@@ -47,7 +50,7 @@ describe.skipIf(!engineUrl)("two-factor against a real engine", () => {
     const replay = await (second as SecondFactorNeeded).complete({ code }).catch((e: unknown) => e);
     expect((replay as ApiFailure).code).toBe("second_factor_failed");
     // A recovery code works once.
-    await (second as SecondFactorNeeded).complete({ recoveryCode: recovery_codes[0]! });
+    expect((await (second as SecondFactorNeeded).complete({ recoveryCode: recovery_codes[0]! })).deviceState).toBe("trusted");
     const d = await browser();
     const third = await signIn(d.services, { email, password }).catch((e: unknown) => e);
     const used = await (third as SecondFactorNeeded).complete({ recoveryCode: recovery_codes[0]! }).catch((e: unknown) => e);
@@ -58,6 +61,6 @@ describe.skipIf(!engineUrl)("two-factor against a real engine", () => {
     await disableTotp(a.services, session);
     expect(await a.services.api.currentDevice()).toMatchObject({ totp_enabled: false, totp_pending: false });
     const e = await browser();
-    expect((await signIn(e.services, { email, password })).deviceState).toBe("pending");
+    expect((await signIn(e.services, { email, password })).deviceState).toBe("trusted");
   }, 120_000);
 });

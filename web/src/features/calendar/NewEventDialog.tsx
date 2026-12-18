@@ -3,6 +3,7 @@ import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
 import { Portal } from "../../ui/primitives/Portal";
+import { Icon } from "../../ui/primitives/Icon";
 import { WhenField } from "../../ui/primitives/WhenField";
 import type { When } from "../../core/planner/whenParser";
 import { useDialog } from "../../ui/primitives/useDialog";
@@ -27,7 +28,9 @@ export function NewEventDialog() {
   const ui = useUi();
   const now = useNow();
   const ref = useRef<HTMLDivElement>(null);
-  useDialog(ref, ui.closeNewEvent);
+  const [saving, setSaving] = useState(false);
+  const close = () => { if (!saving) ui.closeNewEvent(); };
+  useDialog(ref, close);
 
   const nextHour = ui.newEventTime ? Number(ui.newEventTime.slice(0, 2)) : Math.min(now.getHours() + 1, 22);
   const template = ui.newEventDraft?.template;
@@ -42,6 +45,7 @@ export function NewEventDialog() {
   const { prefs } = usePrefs();
   const writable = calendars.filter((c) => c.kind.type === "local");
   const [calendarId, setCalendarId] = useState(writable.some((c) => c.id === template?.calendarId) ? template!.calendarId! : writable[0]?.id ?? "");
+  const currentCalendar = writable.find((c) => c.id === calendarId);
   const [repeat, setRepeat] = useState<RepeatChoice>("never");
   const [reminder, setReminder] = useState<number | null>(template?.reminder ?? null);
   const [people, setPeople] = useState(template?.people?.map((person) => person.email).join(", ") ?? "");
@@ -49,30 +53,32 @@ export function NewEventDialog() {
   const ownerChanged = owner !== store;
   const bad = ownerChanged || title.trim() === "" || !writable.some((c) => c.id === calendarId) || profile.trim().length > 80 || blocks.length === 0 || blocks.some(({ when }) => { const { start, end } = timesOf(when); return when.allDay ? end < start : end <= start; });
 
-  const submit = () => {
-    if (bad || !ready) return;
-    let added = 0;
+  const submit = async () => {
+    if (bad || !ready || saving) return;
+    setSaving(true);
     try {
-      for (const block of blocks) {
-        store.addEvent({ title, calendarId, ...timesOf(block.when), notes, profile: profile.trim(), colour: block.colour, place: template?.place ?? "", reminder, people: parsePeople(people), repeat: ruleOf(repeat) ?? null });
-        added++;
-      }
+      await store.saveEvents((events) => {
+        for (const block of blocks) {
+          events.addEvent({ title, calendarId, ...timesOf(block.when), notes, profile: profile.trim(), colour: block.colour, place: template?.place ?? "", reminder, people: parsePeople(people), repeat: ruleOf(repeat) ?? null });
+        }
+      });
     } catch {
-      setBlocks((remaining) => remaining.slice(added));
-      setError(added ? `Added ${added} ${added === 1 ? "event" : "events"}. Couldn’t add the remaining events. Try again.` : "Couldn’t add the event. Your draft is still here.");
+      setSaving(false);
+      setError("Couldn’t add the event. Your draft is still here.");
       return;
     }
+    const added = blocks.length;
     ui.closeNewEvent();
     ui.showToast(added === 1 ? `Added “${title.trim()}”` : `Added ${added} events`);
   };
 
   return (
     <Portal>
-      <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && ui.closeNewEvent()}>
-        <div ref={ref} className="authcard new-event-dialog" style={{ width: "var(--sp-480)" }} role="dialog" aria-modal="true" aria-label="New event" tabIndex={-1}>
+      <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+        <div ref={ref} className="authcard nt-dialog ne-dialog new-event-dialog" role="dialog" aria-modal="true" aria-label="New event" tabIndex={-1}>
           <b className="card-title">{blocks.length > 1 ? "New events" : "New event"}</b>
           <form
-            className="form"
+            className="form" inert={saving} aria-busy={saving}
             onSubmit={(e) => {
               e.preventDefault();
               submit();
@@ -90,41 +96,49 @@ export function NewEventDialog() {
             </div>)}
             {blocks.length > 1 && <p className="t3 small">The title, description and profile apply to all selected blocks.</p>}
             <label htmlFor="ne-cal">Calendar</label>
-            <select id="ne-cal" className="field" value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
-              {writable.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-            <div className="kv">
-              <label htmlFor="ne-repeat">Repeat</label>
-              <b className="ctl">
-                <select id="ne-repeat" className="inp" value={repeat} onChange={(e) => setRepeat(e.target.value as RepeatChoice)}>
-                  {REPEAT_CHOICES.map((c) => (
-                    <option key={c.value} value={c.value}>{c.label}</option>
-                  ))}
-                </select>
-              </b>
+            <div className="nt-select">
+              <span className="nt-dot" style={{ background: `var(--${currentCalendar?.colour ?? "c1"})` }} aria-hidden="true" />
+              <select id="ne-cal" className="field" value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
+                {writable.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <Icon name="down" small />
             </div>
-            <div className="kv">
-              <label htmlFor="ne-reminder">Reminder</label>
-              <b className="ctl">
-                <select id="ne-reminder" className="inp" value={reminder ?? ""} onChange={(e) => setReminder(e.target.value === "" ? null : Number(e.target.value))}>
-                  {REMINDERS.map((r) => (
-                    <option key={r.label} value={r.value ?? ""}>{r.label}</option>
-                  ))}
-                </select>
-              </b>
-            </div>
-            <div className="kv">
-              <label htmlFor="ne-people">Invite people</label>
-              <b className="ctl">
-                <input id="ne-people" className="inp" placeholder="Add by email" value={people} onChange={(e) => setPeople(e.target.value)} />
-              </b>
+            <div className="nt-rows">
+              <div className="kv">
+                <label htmlFor="ne-repeat">Repeat</label>
+                <b className="ctl">
+                  <select id="ne-repeat" className="inp" value={repeat} onChange={(e) => setRepeat(e.target.value as RepeatChoice)}>
+                    {REPEAT_CHOICES.map((c) => (
+                      <option key={c.value} value={c.value}>{c.label}</option>
+                    ))}
+                  </select>
+                  <Icon name="down" small />
+                </b>
+              </div>
+              <div className="kv">
+                <label htmlFor="ne-reminder">Reminder</label>
+                <b className="ctl">
+                  <select id="ne-reminder" className="inp" value={reminder ?? ""} onChange={(e) => setReminder(e.target.value === "" ? null : Number(e.target.value))}>
+                    {REMINDERS.map((r) => (
+                      <option key={r.label} value={r.value ?? ""}>{r.label}</option>
+                    ))}
+                  </select>
+                  <Icon name="down" small />
+                </b>
+              </div>
+              <div className="kv">
+                <label htmlFor="ne-people">Invite people</label>
+                <b className="ctl">
+                  <input id="ne-people" className="inp" placeholder="Add by email" value={people} onChange={(e) => setPeople(e.target.value)} />
+                </b>
+              </div>
             </div>
             {(error || ownerChanged) && <p className="err" role="alert">{ownerChanged ? "The open planner changed. Close this draft and start again in the current planner." : error}</p>}
             <div className="dialog-actions">
               <button type="button" className="ghost" onClick={ui.closeNewEvent}>Cancel</button>
-              <button type="submit" className="btn" disabled={bad || !ready}>{blocks.length > 1 ? `Add ${blocks.length} events` : "Add event"}</button>
+              <button type="submit" className="btn" disabled={bad || !ready || saving}>{blocks.length > 1 ? `Add ${blocks.length} events` : "Add event"}</button>
             </div>
           </form>
         </div>

@@ -10,6 +10,7 @@ import { BusyButton } from "../../ui/primitives/BusyButton";
 import { Icon } from "../../ui/primitives/Icon";
 import { Modal } from "../../ui/primitives/Modal";
 import { MONTHS, formatTime } from "../../core/planner/dates";
+import { accountPageUrl } from "../../lib/site";
 import { motionMs } from "../../styles/tokens";
 import { describeError } from "./messages";
 
@@ -68,6 +69,9 @@ export const when = (secs: number, now: Date) => {
 };
 const secsOf = (link: { signed_at: bigint | number }) => Number(link.signed_at);
 
+const STANDARD_LIMIT = "A recovery copy of your keys and account recovery are Planned.";
+const ADVANCED_LIMIT = "If you switched from Standard, server backups made before the switch may still contain your keys. Key rotation is Planned. Accounts that started on Advanced never had a recovery copy.";
+
 /** "Confirm your protection level": the setting the server has, who set it and when, to confirm on this browser. Not now leaves it for later. With no setting yet, Standard is the one offered. */
 function ConfirmDialog({ report, changedNow, onClose, onNotNow, onDone, onConflict }: { report: ProtectionReport; changedNow: string | null; onClose: () => void; onNotNow: () => void; onDone: () => void; onConflict: () => void }) {
   const auth = useAuth()!;
@@ -102,11 +106,11 @@ function ConfirmDialog({ report, changedNow, onClose, onNotNow, onDone, onConfli
         )}
         <p className="t3">
           {!head ? (
-            <>No device has set a protection level for this account yet. Confirming sets <b style={{ fontWeight: "var(--fw-medium)" }}>Standard protection.</b></>
+            <>No device has set a protection level for this account yet. Confirming sets <b style={{ fontWeight: "var(--fw-medium)" }}>Standard protection.</b> {STANDARD_LIMIT}</>
           ) : level === "standard" ? (
-            <>Your account uses <b style={{ fontWeight: "var(--fw-medium)" }}>Standard protection</b>: data is encrypted on your devices, and only your trusted devices hold the keys; Standard’s recovery copy is Planned. Confirming lets this browser check every later change.</>
+            <>Your account uses <b style={{ fontWeight: "var(--fw-medium)" }}>Standard protection</b>. Your trusted devices hold the keys. {STANDARD_LIMIT} Confirming lets this browser check every later change.</>
           ) : (
-            <>Your account uses <b style={{ fontWeight: "var(--fw-medium)" }}>Advanced protection</b>: only your devices hold the keys. Confirming lets this browser check every later change.</>
+            <>Your account uses <b style={{ fontWeight: "var(--fw-medium)" }}>Advanced protection</b>. {ADVANCED_LIMIT} Confirming lets this browser check every later change.</>
           )}
         </p>
         {head && <div className="kv"><span>Set on</span><b>{changedNow ? "Another device" : "A device in your list"} · {openedAt - secsOf(head) < 60 ? "just now" : day(secsOf(head))}</b></div>}
@@ -243,7 +247,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
 
   return (
     <>
-      <div className="bh"><b>Data protection</b><span></span></div>
+      <div className="bh"><b>Data protection</b><span>Read-only summary</span></div>
       {changed && report?.head && (
         <div className="banner" role="status" style={{ marginBottom: "var(--sp-8)" }}>
           <Icon name="info" small />
@@ -255,16 +259,15 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
         </div>
       )}
       <div aria-label="Protection" role="radiogroup" className="pv-cards">
-      {/* settings-privacy @ c76eb41: two radio cards. The current level is the selected card (inset 1.5 px --t1); the body sits 24 px in, under the title. */}
-      <div className={`card pv-card${error ? " pv-err" : kind === "verified" || kind === "confirming" ? " pv-sel" : kind === "unlisted" || kind === "unset" || !report ? "" : " pv-bad"}`}>
+      <div className={`card pv-card${error ? " pv-err" : kind === "verified" || kind === "confirming" || kind === "unlisted" || kind === "unset" || !report ? "" : " pv-bad"}`}>
         {error ? (
           <>
             <div className="pv-head">
               <span className="pv-red"><Icon name="alert" small /></span>
               <b style={{ fontWeight: "var(--fw-medium)" }} role="alert">Couldn’t check protection</b>
             </div>
-            <span className="pv-body">Orbyn didn’t answer. This device keeps the setting it last confirmed.</span>
-            <div className="pv-act"><button type="button" className="btn sm" onClick={() => void load()}>Try again</button></div>
+            <span className="t2 pv-text">Orbyn didn’t answer. This device keeps the setting it last confirmed.</span>
+            <div><button type="button" className="btn sm" onClick={() => void load()}>Try again</button></div>
           </>
         ) : !report ? (
           // Nothing for the first 400 ms: a quick answer should not flash a loading state.
@@ -283,13 +286,11 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>{level} protection</b>
               <span className="st ok"><span className="sd" />Verified</span>
             </div>
-            <span className="pv-body">
-              <span className="pv-lead">
-                Confirmed by your devices.
-                {/* "on this device" only when the signed record says this device signed the head and that head is the level verified now; no name from the server is ever shown. */}
-                {report.head && ` Last change ${day(secsOf(report.head))}${report.signer?.thisDevice && report.seq === report.head.seq ? " on this device" : ""}.`}
-              </span>
-              {report.level === "standard" && <>Your planner is encrypted on your devices. Right now only your trusted devices hold your keys, and Orbyn holds no copy of them. Standard’s recovery copy, account recovery and server push and email reminders are <Planned />, and so is Advanced protection.</>}
+            <span className="t2 pv-text">
+              Confirmed by your devices.
+              {/* "on this device" only when the signed record says this device signed the head and that head is the level verified now; no name from the server is ever shown. */}
+              {report.head && ` Last change ${day(secsOf(report.head))}${report.signer?.thisDevice && report.seq === report.head.seq ? " on this device" : ""}.`}
+              {report.level === "standard" && <><br /><span className="t3">Your planner is encrypted on your devices. Right now only your trusted devices hold your keys, and Orbyn holds no copy of them. Standard’s recovery copy, account recovery and server push and email reminders are <Planned />, and so is Advanced protection.</span></>}
             </span>
           </>
         ) : kind === "confirming" ? (
@@ -299,7 +300,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>{level} protection</b>
               <span className="st info"><span className="sd" />Confirming</span>
             </div>
-            <span className="pv-body">Confirmed on this browser. Your other devices confirm it the next time they open.</span>
+            <span className="t2 pv-text">Confirmed on this browser. Your other devices confirm it the next time they open. {report.level === "standard" && STANDARD_LIMIT}</span>
           </>
         ) : kind === "unset" ? (
           <>
@@ -308,7 +309,7 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>Choose your protection level</b>
               <span className="st neutral"><span className="sd" />Not set</span>
             </div>
-            <span className="pv-body">No device has set a protection level for this account yet. Until one does, your data uses Standard protection.</span>
+            <span className="t2 pv-text">No device has set a protection level for this account yet. Until one does, your data uses Standard protection. {STANDARD_LIMIT}</span>
             <div className="pv-line">
               <button type="button" className="btn sm" disabled={paused} title={paused ? PAUSED_PROTECTION_HINT : undefined} onClick={() => setChoosing(true)}>Choose</button>
               {paused && <span className="t3 small">Paused while your account is scheduled for deletion.</span>}
@@ -321,7 +322,8 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
               <b style={{ fontWeight: "var(--fw-medium)" }}>{level} protection{confirmedOn}</b>
               <span className="st err"><span className="sd" />Can’t confirm</span>
             </div>
-            <span className="pv-body">{REASON_LINES[problemKind!].line}</span>
+            <span className="t2 pv-text">{REASON_LINES[problemKind!].line}</span>
+            {level === "Standard" && <span className="t3 small">{STANDARD_LIMIT}</span>}
             <div className="pv-line">
               {kind === "unknownDevice" || kind === "unlisted" ? (
                 <button type="button" className="btn sm" onClick={onReviewDevices}>Review devices</button>
@@ -333,13 +335,23 @@ export function ProtectionSettings({ onReviewDevices }: { onReviewDevices?: () =
           </>
         )}
       </div>
-      <div className="card pv-card">
-        <div className="pv-head">
-          <span className="radio" role="radio" aria-checked="false" aria-disabled="true" aria-label="Advanced protection" tabIndex={-1} />
-          <b style={{ fontWeight: "var(--fw-medium)" }}>Advanced protection</b>
+      <div className="srow">
+        <div className="lab2">
+          <b className="pv-choice"><span className="radio" role="radio" aria-checked="false" aria-disabled="true" aria-label="Advanced protection" tabIndex={-1} />Advanced protection</b>
+          <small className="planned-text">Advanced is <Planned />. When it ships: switching from Standard deletes Orbyn’s copy of your keys at once; server backups made before the switch may keep a copy until the keys are rotated, which is Planned. An account that starts on Advanced never had one.</small>
         </div>
-        <span className="pv-body">Advanced is <Planned />. When it ships: switching from Standard deletes Orbyn’s copy of your keys at once; server backups made before the switch may keep a copy until the keys are rotated, which is Planned. An account that starts on Advanced never had one.</span>
       </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <a
+          className="ghost"
+          href={accountPageUrl("/protection")}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: "var(--t1)", textDecoration: "none" }}
+        >
+          Manage protection in Orbyn Account ↗
+        </a>
       </div>
       {details && report && kind && <DetailsDialog report={report} kind={kind} confirmed={confirmed} onClose={() => setDetails(false)} onReviewDevices={onReviewDevices} />}
       {askToConfirm && report && (

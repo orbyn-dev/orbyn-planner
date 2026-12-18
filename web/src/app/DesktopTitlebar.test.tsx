@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 import { registerShellNavigation, runShellNavigation } from "./desktopShell";
+import { registerShellChrome } from "./shellChrome";
 import { registerSidebarControls } from "./sidebarControls";
 import { Modal } from "../ui/primitives/Modal";
 
@@ -26,7 +27,7 @@ function registerApp() {
   const back = vi.fn();
   const forward = vi.fn();
   const toggle = vi.fn();
-  const initial = { destination: "Projects", canGoBack: true, canGoForward: false, back, forward };
+  const initial = { canGoBack: true, canGoForward: false, back, forward };
   const navigation = registerShellNavigation(initial);
   const sidebar = registerSidebarControls({ pinned: true, expanded: true, toggle });
   cleanups.push(navigation.unregister, sidebar.unregister);
@@ -34,12 +35,11 @@ function registerApp() {
 }
 
 describe("Windows navigation-first D titlebar", () => {
-  it("shows the app name and icon as decoration only", async () => {
+  it("leaves the title row free of the old centred name or wordmark", async () => {
     render(<DesktopTitlebar />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "ready" }));
-    const name = screen.getByText("Orbyn Planner").closest(".desktop-app-name");
-    expect(name).toHaveAttribute("aria-hidden", "true");
-    expect(name?.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByText("Orbyn Planner")).toBeNull();
+    expect(document.querySelector(".desktop-app-name")).toBeNull();
   });
 
   it("keeps captions usable through auth while app navigation is unavailable", async () => {
@@ -47,7 +47,7 @@ describe("Windows navigation-first D titlebar", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "ready" }));
     const header = screen.getByRole("banner", { name: "Window" });
     expect(within(header).queryByRole("button", { name: "Search or add" })).toBeNull();
-    for (const name of ["Toggle sidebar", "Back", "Forward"]) expect(within(header).getByRole("button", { name })).toBeDisabled();
+    for (const name of ["Collapse sidebar", "Back", "Forward"]) expect(within(header).getByRole("button", { name })).toBeDisabled();
     expect(within(header).getByRole("button", { name: "App menu" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Minimize window" }));
     expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "minimize" });
@@ -58,27 +58,24 @@ describe("Windows navigation-first D titlebar", () => {
     expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "close" });
   });
 
-  it("uses the shared sidebar action, real navigation availability and current destination", async () => {
+  it("uses the shared sidebar action and real navigation availability", async () => {
     const app = registerApp();
     render(<DesktopTitlebar />);
-    expect(screen.getByText("Projects")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(app.back).toHaveBeenCalledOnce();
-    await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(app.toggle).toHaveBeenCalledOnce();
     act(() => {
-      app.navigation.update({ ...app.initial, destination: "Calendar", canGoBack: false, canGoForward: true });
+      app.navigation.update({ ...app.initial, canGoBack: false, canGoForward: true });
       app.sidebar.update({ pinned: false, expanded: false, toggle: app.toggle });
     });
-    expect(screen.getByText("Calendar")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Forward" }));
     expect(app.forward).toHaveBeenCalledOnce();
     act(() => app.navigation.unregister());
-    expect(screen.queryByText("Calendar")).toBeNull();
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeDisabled();
   });
 
   it("anchors the native menu below the right trigger and restores focus after dismissal", async () => {
@@ -88,10 +85,10 @@ describe("Windows navigation-first D titlebar", () => {
     render(<DesktopTitlebar />);
     const menu = screen.getByRole("button", { name: "App menu" });
     vi.spyOn(menu, "getBoundingClientRect").mockReturnValue({ left: 640, bottom: 35 } as DOMRect);
-    vi.spyOn(screen.getByRole("banner", { name: "Window" }), "getBoundingClientRect").mockReturnValue({ bottom: 42 } as DOMRect);
+    vi.spyOn(screen.getByRole("banner", { name: "Window" }), "getBoundingClientRect").mockReturnValue({ bottom: 44 } as DOMRect);
     await userEvent.click(menu);
     expect(menu).toHaveAttribute("aria-expanded", "true");
-    expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "menu", x: 640, y: 42 });
+    expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "menu", x: 640, y: 44 });
     await act(async () => finishMenu(false));
     expect(menu).toHaveAttribute("aria-expanded", "false");
     expect(menu).toHaveFocus();
@@ -108,12 +105,12 @@ describe("Windows navigation-first D titlebar", () => {
     }
     render(<Example />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeDisabled());
-    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Minimize window" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "App menu" })).toBeEnabled();
     runShellNavigation("back");
     expect(app.back).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(app.toggle).not.toHaveBeenCalled();
     const editor = screen.getByRole("textbox", { name: "Task title" });
     await userEvent.click(editor);
@@ -125,11 +122,42 @@ describe("Windows navigation-first D titlebar", () => {
     expect(app.back).toHaveBeenCalledOnce();
   });
 
+  it("gates the published sync controls and page action behind a modal, keeping native controls usable", async () => {
+    registerApp();
+    const retry = vi.fn();
+    const action = vi.fn();
+    const chrome = registerShellChrome({
+      sync: { status: { kind: "error" }, retry, waiting: [] },
+      action: { label: "Add task", icon: "plus", onClick: action },
+    });
+    cleanups.push(chrome.unregister);
+    function Example() {
+      const [open, setOpen] = useState(true);
+      return <><DesktopTitlebar />
+        {open && <Modal label="Existing dialog" onClose={() => setOpen(false)}><button onClick={() => setOpen(false)}>Done</button></Modal>}</>;
+    }
+    render(<Example />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Add task" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    expect(retry).not.toHaveBeenCalled();
+    expect(action).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Minimize window" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "App menu" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(action).toHaveBeenCalledOnce();
+  });
+
   it("drags only empty header space and double-clicks it to maximize", async () => {
     render(<DesktopTitlebar />);
     const header = screen.getByRole("banner", { name: "Window" });
     invoke.mockClear();
-    fireEvent.mouseDown(screen.getByText("Workspace"), { button: 0, detail: 1 });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "App menu" }), { button: 0, detail: 1 });
     fireEvent.mouseDown(header, { button: 2, detail: 1 });
     expect(invoke).not.toHaveBeenCalled();
     fireEvent.mouseDown(header, { button: 0, detail: 1 });

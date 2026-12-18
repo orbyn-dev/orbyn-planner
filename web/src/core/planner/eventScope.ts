@@ -1,7 +1,7 @@
 import { addWall, daysBetween, wallMinutes } from "./wall";
 import type { Occurrence } from "./occurrences";
 import { DAYS, firstOccurrence, newSeries, skip, splitAt, type Day, type Repeat, type Series } from "./repeat";
-import type { CalendarEvent, EventPatch, PlannerStore } from "./types";
+import type { CalendarEvent, EventPatch, EventWriter, PlannerStore } from "./types";
 
 /** Which events an edit or delete reaches: "This event", "This and following", "All events". */
 export type Scope = "this" | "following" | "all";
@@ -56,7 +56,7 @@ function moveBase(event: CalendarEvent, occ: Occurrence, start: string, end: str
 }
 
 /** The events that replace one date of this event ("This event" edits). */
-const overridesOf = (store: PlannerStore, event: CalendarEvent) =>
+const overridesOf = (store: EventWriter, event: CalendarEvent) =>
   store.getState().events.filter((e) => e.overrideOf?.id === event.id && e.deletedAt === null);
 
 /**
@@ -66,7 +66,7 @@ const overridesOf = (store: PlannerStore, event: CalendarEvent) =>
  * one-off copies, stay as they were. Moving the occurrence to another weekday moves the series'
  * weekdays with it. Returns the new event when one was made.
  */
-export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scope, edit: OccurrenceEdit): CalendarEvent | null {
+export function editOccurrence(store: EventWriter, occ: Occurrence, scope: Scope, edit: OccurrenceEdit): CalendarEvent | null {
   const event = occ.event;
   const { repeat: asked, ...fields } = edit;
   const start = fields.start ?? occ.start;
@@ -188,24 +188,34 @@ export function duplicateOccurrence(store: PlannerStore, occ: Occurrence): Calen
 /** The fields an undo puts back on an event. */
 const EVENT_FIELDS = ["title", "calendarId", "allDay", "start", "end", "place", "notes", "profile", "colour", "people", "reminder", "repeat", "overrideOf"] as const;
 
-/**
- * Runs a change to events and returns how to undo it: events it changed go back to what they were
- * (dates, repeat and skipped dates included), and events it made are deleted.
- */
-export function undoableEvents<T>(store: PlannerStore, run: () => T): { result: T; undo: () => void } {
-  const before = new Map(store.getState().events.map((e) => [e.id, e]));
-  const result = run();
-  const now = store.getState().events;
-  const changed = now.filter((e) => before.has(e.id) && JSON.stringify(before.get(e.id)) !== JSON.stringify(e));
-  const made = now.filter((e) => !before.has(e.id));
-  return {
-    result,
-    undo: () => {
-      for (const e of made) store.deleteEvent(e.id);
-      for (const e of changed) {
-        const was = before.get(e.id)!;
-        store.updateEvent(e.id, Object.fromEntries(EVENT_FIELDS.map((f) => [f, f === "profile" ? (was.profile ?? "") : f === "colour" ? (was.colour ?? null) : was[f]])));
-      }
-    },
-  };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Save a whole edit together. A stale Undo must never delete an edited replacement or
+ * rewind someone else's changes. Check every linked record before staging any inverse. */
+export async function undoableEvents<T>(store: PlannerStore, run: (events: EventWriter) => T) {
+  const before = new Map(store.getState().events.map((event) => [event.id, event]));
+  const { result, after } = await store.saveEvents((events) => {
+    const result = run(events);
+    return { result, after: events.getState().events.filter((event) => before.get(event.id) !== event) };
+  });
+  const changes = after.map((event) => {
+    const was = before.get(event.id);
+    const fields = EVENT_FIELDS.filter((key) => !was || !same(was[key], event[key]));
+    return { event, was, fields };
+  });
+  const undo = () => store.saveEvents((events) => {
+    const current = new Map(events.getState().events.map((event) => [event.id, event]));
+    for (const { event, was, fields } of changes) {
+      const now = current.get(event.id);
+      if (!now || now.deletedAt !== null || now.readOnly || now.zone !== event.zone) return false;
+      if (fields.some((key) => !same(now[key], event[key]))) return false;
+      if (!was && events.getState().events.some((item) => item.deletedAt === null && item.overrideOf?.id === event.id && !after.some((saved) => saved.id === item.id))) return false;
+    }
+    for (const { event, was, fields } of changes) {
+      if (!was) events.deleteEvent(event.id);
+      else if (fields.length) events.updateEvent(event.id, Object.fromEntries(fields.map((key) => [key, key === "profile" ? was.profile ?? "" : key === "colour" ? was.colour ?? null : was[key]])));
+    }
+    return true;
+  });
+  return { result, undo };
 }

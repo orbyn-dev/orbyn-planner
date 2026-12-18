@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { addWall, wallMinutes } from "../../core/planner/wall";
 import { parseDue } from "../../core/planner/dates";
-import { instantToWall } from "../../core/planner/zones";
+import { instantToWall, wallToLocal } from "../../core/planner/zones";
 import { CannotMoveSeries, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
 import type { Occurrence } from "../../core/planner/occurrences";
 import type { NewEvent, PlannerStore } from "../../core/planner/types";
@@ -117,7 +117,9 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     if (action === "duplicate" && source) duplicate(source);
   };
 
-  const saveMove = (pending: Move, scope: Scope) => {
+  const saving = useRef(false);
+  const saveMove = async (pending: Move, scope: Scope) => {
+    if (saving.current) return;
     const current = store.getState().events.find((event) => event.id === pending.occ.event.id);
     if (pending.store !== store || !current || current.deletedAt !== null || current.readOnly || current.start !== pending.occ.event.start || current.end !== pending.occ.event.end || current.zone !== pending.occ.event.zone || current.allDay !== pending.occ.event.allDay || JSON.stringify(current.repeat) !== JSON.stringify(pending.occ.event.repeat)) {
       setMove(null);
@@ -129,15 +131,24 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       const start = ownWall(pending.block.start), end = ownWall(pending.block.end);
       const beforeStart = ownWall(pending.occ.start), beforeEnd = ownWall(pending.occ.end);
       if (start === null || end === null || beforeStart === null || beforeEnd === null) throw new Error("Event time zone is unavailable");
+      // A wall time cannot encode both sides of a repeated hour. Never persist a
+      // reversed range or a different instant from the destination that was shown.
+      if (current.zone && !current.allDay && (end <= start || wallToLocal(current.zone, start) !== pending.block.start || wallToLocal(current.zone, end) !== pending.block.end)) {
+        throw new Error("Event time cannot be represented in this zone");
+      }
       const occurrence = { ...pending.occ, event: current, start: beforeStart, end: beforeEnd, date: beforeStart.slice(0, 10) };
-      const { result, undo } = undoableEvents(store, () => editOccurrence(store, occurrence, scope, { start, end }));
+      saving.current = true;
+      const { result, undo } = await undoableEvents(store, (events) => editOccurrence(events, occurrence, scope, { start, end }));
       setMove(null);
       if (pending.keyboard) setKeyboardFocus({ store, daysKey, id: result?.id ?? current.id, date: pending.block.start.slice(0, 10) });
-      ui.showToast("Event moved", undo);
+      ui.showToast("Event moved", async () => {
+        try { if (!await undo()) ui.showToast("This event changed. Open it again before moving it."); }
+        catch { ui.showToast("Couldn’t undo that move."); }
+      });
     } catch (error) {
       setMove(null);
       ui.showToast(error instanceof CannotMoveSeries ? error.message : "Couldn’t move that event.");
-    }
+    } finally { saving.current = false; }
   };
   const requestMove = (occ: Occurrence, block: EventBlock, keyboard = false) => {
     if (occ.event.readOnly || (occ.start === block.start && occ.end === block.end)) return;
@@ -156,7 +167,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     return { day: day!, minute: Number(hour) * 60 };
   };
   const hit = (x: number, y: number): BookingSlot | null => {
-    const columns = Array.from(root.current?.querySelectorAll<HTMLElement>(".dcol[data-day]") ?? []);
+    const columns = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-day]") ?? []);
     const column = columns.find((el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && x >= rect.left && x < rect.right; });
     if (!column) return null;
     const rect = column.getBoundingClientRect();
@@ -250,6 +261,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       // Tauri's native Edit menu may dispatch DOM copy/paste instead of a browser keydown.
       // Handle our local snapshot only; never read or write clipboardData.
       if (event.defaultPrevented || !shortcutAllowed({ target: event.target, altKey: false, isComposing: false }) || blocked()) return;
+      if (event.type === "copy" && document.getSelection()?.isCollapsed === false) return;
       const focused = document.activeElement instanceof Element ? eventFrom(document.activeElement) : undefined;
       const source = menu?.store === store ? menu.source : focused ? snapshotOccurrence(focused) : lastSource.current?.store === store ? lastSource.current.template : null;
       if (event.type === "copy" && source) { event.preventDefault(); closeMenu(true); copy(source); }
@@ -260,7 +272,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       if (event.key === "Escape") { cancel(); closeMenu(true); return; }
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.repeat) return;
       const key = event.key.toLowerCase();
-      if (!["c", "v", "d"].includes(key)) return;
+      if (!["c", "v", "d"].includes(key) || (key === "c" && document.getSelection()?.isCollapsed === false)) return;
       const focused = event.target instanceof Element ? eventFrom(event.target) : undefined;
       const source = (menu?.store === store ? menu.source : null) ?? (focused ? snapshotOccurrence(focused) : lastSource.current?.store === store ? lastSource.current.template : null);
       if (key === "v" ? clipboard?.store !== store || !pasteTarget.current : !source) return;

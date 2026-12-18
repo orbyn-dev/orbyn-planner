@@ -27,7 +27,6 @@ export async function invokeDesktopShell(action: DesktopShellAction, position?: 
 }
 
 export interface ShellNavigationSnapshot {
-  destination: string;
   canGoBack: boolean;
   canGoForward: boolean;
   back: () => void;
@@ -48,7 +47,7 @@ export function registerShellNavigation(initial: ShellNavigationSnapshot): { upd
   return {
     update(next) {
       if (owner !== token) return;
-      if (navigation?.destination === next.destination && navigation.canGoBack === next.canGoBack && navigation.canGoForward === next.canGoForward && navigation.back === next.back && navigation.forward === next.forward) return;
+      if (navigation?.canGoBack === next.canGoBack && navigation.canGoForward === next.canGoForward && navigation.back === next.back && navigation.forward === next.forward) return;
       navigation = next;
       notify();
     },

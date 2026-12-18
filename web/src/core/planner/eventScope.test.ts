@@ -53,15 +53,42 @@ describe("expandEvents", () => {
   });
 });
 
+describe("event move undo", () => {
+  it("keeps the entire split if its replacement has since been edited", async () => {
+    const { store, occ } = await weekly();
+    const moved = await undoableEvents(store, (events) => editOccurrence(events, occ("2026-11-09"), "this", { start: "2026-11-09T11:00", end: "2026-11-09T12:00" }));
+    store.updateEvent(moved.result!.id, { notes: "Keep this change" });
+    await store.flush();
+    const before = store.getState();
+    expect(await moved.undo()).toBe(false);
+    expect(store.getState().events).toEqual(before.events);
+    expect(store.getState().outbox).toEqual(before.outbox);
+    expect(occ("2026-11-09").event.notes).toBe("Keep this change");
+  });
+
+  it("does not rewind a later move when the older Undo is clicked first", async () => {
+    const { store, occ } = await weekly();
+    const moveTo = (hour: number) => undoableEvents(store, (events) => editOccurrence(events, occ("2026-11-09"), "all", {
+      start: "2026-11-09T" + hour + ":00", end: "2026-11-09T" + (hour + 1) + ":00",
+    }));
+    const first = await moveTo(11);
+    const second = await moveTo(12);
+    expect(await first.undo()).toBe(false);
+    expect(occ("2026-11-09").start).toBe("2026-11-09T12:00");
+    expect(await second.undo()).toBe(true);
+    expect(occ("2026-11-09").start).toBe("2026-11-09T11:00");
+  });
+});
+
 describe("event metadata", () => {
   it("survives recurrence splits, duplicate, and undo", async () => {
     const { store, base, occ } = await weekly();
     store.updateEvent(base.id, { profile: " Work ", colour: "c4" });
     const duplicate = duplicateOccurrence(store, occ("2026-11-09"));
     expect(duplicate).toMatchObject({ profile: "Work", colour: "c4", repeat: null });
-    const { result, undo } = undoableEvents(store, () => editOccurrence(store, occ("2026-11-16"), "following", { profile: "Home", colour: "c1" }));
+    const { result, undo } = await undoableEvents(store, (events) => editOccurrence(events, occ("2026-11-16"), "following", { profile: "Home", colour: "c1" }));
     expect(result).toMatchObject({ profile: "Home", colour: "c1" });
-    undo();
+    await undo();
     expect(store.getState().events.find((event) => event.id === base.id)).toMatchObject({ profile: "Work", colour: "c4" });
     expect(store.getState().events.find((event) => event.id === result!.id)?.deletedAt).not.toBeNull();
   });

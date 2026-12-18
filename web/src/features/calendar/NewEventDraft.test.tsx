@@ -15,8 +15,8 @@ function Harness({ draft }: { draft: NewEventDraft }) {
   const ui = useUi();
   return <><button onClick={() => ui.openNewEvents(draft.blocks, draft.template)}>Start draft</button>{ui.newEventDate !== null && <NewEventDialog />}</>;
 }
-async function setup(draft: NewEventDraft = twoBlocks) {
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
+async function setup(draft: NewEventDraft = twoBlocks, persistence = new MemoryPersistence()) {
+  const store = new LocalStore({ persistence, now: () => NOW, broadcast: false });
   await store.ready;
   const view = (selectedStore = store) => <StoreProvider store={selectedStore}><ClockProvider value={() => NOW}><PrefsProvider><UiProvider><Harness draft={draft} /></UiProvider></PrefsProvider></ClockProvider></StoreProvider>;
   const rendered = render(view());
@@ -25,6 +25,26 @@ async function setup(draft: NewEventDraft = twoBlocks) {
 }
 
 describe("calendar event drafts", () => {
+  it("keeps every draft block and persists none when a booking write fails", async () => {
+    const persistence = new MemoryPersistence();
+    const { store } = await setup(twoBlocks, persistence);
+    const apply = persistence.apply.bind(persistence);
+    vi.spyOn(persistence, "apply").mockImplementation(async (batch) => {
+      if (batch.patches.some((p) => p.op === "create" && p.type === "event" && "start" in p.record && p.record.start === "2026-11-18T14:00")) throw new DOMException("Full", "QuotaExceededError");
+      return apply(batch);
+    });
+    await userEvent.type(screen.getByLabelText("Title"), "Batch");
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
+    await store.flush();
+    const reopened = new LocalStore({ persistence, broadcast: false });
+    await reopened.ready;
+    expect(reopened.getState().events).toHaveLength(0);
+    expect(store.getState().events).toHaveLength(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here");
+    expect(screen.getByLabelText("When 2")).toHaveValue("Wed 18 Nov, 14:00 – 15:00");
+    reopened.close();
+  });
+
   it("creates selected blocks with exact half-hours, shared description/profile and independent colours", async () => {
     const { store } = await setup();
     const dialog = screen.getByRole("dialog", { name: "New event" });
@@ -55,18 +75,17 @@ describe("calendar event drafts", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(store.getState().events).toHaveLength(0);
   });
-  it("keeps only unfinished blocks after a partial failure so retry does not duplicate successful events", async () => {
-    const { store } = await setup();
-    const add = store.addEvent.bind(store);
-    let count = 0;
-    const fail = vi.spyOn(store, "addEvent").mockImplementation((input) => { if (++count === 2) throw new Error("unavailable"); return add(input); });
+  it("can retry a rejected booking without duplicating successfully staged blocks", async () => {
+    const persistence = new MemoryPersistence();
+    const { store } = await setup(twoBlocks, persistence);
+    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("unavailable"));
     await userEvent.type(screen.getByLabelText("Title"), "Batch");
     await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Added 1 event");
-    expect(store.getState().events).toHaveLength(1);
-    fail.mockRestore();
-    await userEvent.click(screen.getByRole("button", { name: "Add event" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here");
+    expect(store.getState().events).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
     expect(store.getState().events).toHaveLength(2);
+    expect((await persistence.load()).events).toHaveLength(2);
   });
   it("keeps a surviving block's time editor after removing an earlier block", async () => {
     const { store } = await setup();
@@ -79,18 +98,17 @@ describe("calendar event drafts", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add event" }));
     expect(store.getState().events).toEqual([expect.objectContaining({ start: "2026-11-18T14:00", end: "2026-11-18T15:00" })]);
   });
-  it("keeps the unfinished block's editor state after a partial-failure retry", async () => {
-    const { store } = await setup();
-    const add = store.addEvent.bind(store);
-    let count = 0;
-    vi.spyOn(store, "addEvent").mockImplementation((input) => { if (++count === 2) throw new Error("unavailable"); return add(input); });
+  it("keeps the unfinished block's editor state after a rejected booking", async () => {
+    const persistence = new MemoryPersistence();
+    const { store } = await setup(twoBlocks, persistence);
+    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("unavailable"));
     await userEvent.clear(screen.getByLabelText("When 2"));
     await userEvent.type(screen.getByLabelText("When 2"), "unfinished time edit");
     await userEvent.type(screen.getByLabelText("Title"), "Batch");
     await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Added 1 event");
-    expect(screen.getByLabelText("When")).toHaveValue("unfinished time edit");
-    expect(store.getState().events).toHaveLength(1);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here");
+    expect(screen.getByLabelText("When 2")).toHaveValue("unfinished time edit");
+    expect(store.getState().events).toHaveLength(0);
   });
   it("rejects a draft after its planner store changes", async () => {
     const { store, rerender, view } = await setup();

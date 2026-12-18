@@ -147,13 +147,13 @@ export function repeatSummary(rule: Repeat | null, start: string): string {
 }
 
 /** The common choices; Custom… opens the recurrence dialog (p-row-repeat). */
-export function RepeatRow({ rule, start, disabled, onChange }: { rule: Repeat | null; start: string; disabled?: boolean; onChange: (rule: Repeat | null) => void }) {
+export function RepeatRow({ rule, start, disabled, chevron, onChange }: { rule: Repeat | null; start: string; disabled?: boolean; chevron?: boolean; onChange: (rule: Repeat | null) => void }) {
   const [dialog, setDialog] = useState(false);
   const kind = kindOf(rule);
   const selected: RepeatKind = kind === "weekly-on" && !(rule!.weekdays.length === 1 && rule!.weekdays[0] === dayOf(start)) ? "custom" : kind;
   return (
     <>
-      <PopoverRow label="Repeat" value={repeatSummary(rule, start)} disabled={disabled}>
+      <PopoverRow label="Repeat" value={repeatSummary(rule, start)} disabled={disabled} chevron={chevron}>
         {({ close }) => (
           <OptionMenu
             label="Repeat"
@@ -183,13 +183,13 @@ export function RepeatRow({ rule, start, disabled, onChange }: { rule: Repeat | 
 }
 
 /** The reminder times; Custom… lets you type a time before (p-row-reminder). */
-export function ReminderRow({ value, disabled, onChange }: { value: number | null; disabled?: boolean; onChange: (minutes: number | null) => void }) {
+export function ReminderRow({ value, disabled, chevron, onChange }: { value: number | null; disabled?: boolean; chevron?: boolean; onChange: (minutes: number | null) => void }) {
   const [custom, setCustom] = useState(false);
   const [amount, setAmount] = useState("45");
   const [unit, setUnit] = useState<"1" | "60" | "1440">("1");
   const options: MenuOption<number | null | "custom">[] = [...REMINDER_MENU, { value: "custom", label: "Custom…" }];
   return (
-    <PopoverRow label="Reminder" value={reminderLabel(value)} disabled={disabled}>
+    <PopoverRow label="Reminder" value={reminderLabel(value)} disabled={disabled} chevron={chevron}>
       {({ close }) =>
         custom ? (
           <form

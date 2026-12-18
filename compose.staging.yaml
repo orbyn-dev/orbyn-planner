@@ -1,0 +1,27 @@
+# Standalone staging deployment for Orbyn Planner (planner-staging.orbyn.dev -> planner:8080).
+name: orbyn-planner-staging
+
+services:
+  planner:
+    image: orbyn-planner-web:staging
+    build:
+      context: ./web
+      args:
+        VITE_ENGINE_URL: ${VITE_ENGINE_URL:-https://api-staging.orbyn.dev}
+        VITE_ACCOUNT_URL: ${VITE_ACCOUNT_URL:-https://account-staging.orbyn.dev}
+        GIT_SHA: ${PLANNER_GIT_SHA:-dev}
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:${PLANNER_PORT:-18081}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

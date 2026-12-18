@@ -1,13 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { consumeSettingsTarget, peekSettingsTarget } from "../../state/settingsTarget";
-import { PHONE_MAX_PX } from "../../styles/tokens";
 import { Icon } from "../../ui/primitives/Icon";
 import type { IconName } from "../../ui/primitives/icons";
 
 export const SETTINGS_CATEGORIES = ["Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
 export const SETTINGS_ICONS: Record<SettingsCategory, IconName> = {
-  Account: "user", Planning: "clock", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "hash", Privacy: "shield",
+  Account: "user", Planning: "clock", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
 };
 
 export const filterCategories = (find: string): SettingsCategory[] =>
@@ -21,6 +20,7 @@ interface SettingsNavState {
   category: SettingsCategory;
   setCategory: (category: SettingsCategory) => void;
   inSidebar: boolean;
+  targeted: boolean;
 }
 
 const SettingsNavContext = createContext<SettingsNavState | null>(null);
@@ -39,7 +39,7 @@ export function SettingsNavProvider({ active, inSidebar, children }: { active: b
     }
   }
   useEffect(() => { if (active) consumeSettingsTarget(wanted); }, [active, wanted]);
-  return <SettingsNavContext.Provider value={{ category, setCategory, inSidebar }}>{children}</SettingsNavContext.Provider>;
+  return <SettingsNavContext.Provider value={{ category, setCategory, inSidebar, targeted: !!wanted.category }}>{children}</SettingsNavContext.Provider>;
 }
 
 export function useSettingsNav(): SettingsNavState {
@@ -47,22 +47,7 @@ export function useSettingsNav(): SettingsNavState {
   const [wanted] = useState(peekSettingsTarget);
   const [category, setCategory] = useState<SettingsCategory>(() => shared ? "Planning" : openingCategory(wanted));
   useEffect(() => { if (!shared) consumeSettingsTarget(wanted); }, [shared, wanted]);
-  return shared ?? { category, setCategory, inSidebar: false };
-}
-
-/** Uses the original shell's phone breakpoint, where the sidebar is hidden. */
-export function usePhoneLayout(): boolean {
-  const query = `(max-width: ${PHONE_MAX_PX}px)`;
-  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const media = matchMedia(query);
-    const onChange = () => setPhone(media.matches);
-    onChange();
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, [query]);
-  return phone;
+  return shared ?? { category, setCategory, inSidebar: false, targeted: !!wanted.category };
 }
 
 /** Planner Designs settings-in-sidebar: replaces only the original sidebar's search and Primary navigation. */

@@ -96,7 +96,7 @@ export function CardMenu({ title, lanes, current, done, canMarkDone = true, onOp
                     <button key={l.key} type="button" role="menuitemradio" aria-checked={l.key === current} disabled={l.key === current || (l.key === "done" && !canMarkDone)} className="opt" onClick={() => { close(); onMove(l.key); }}>
                       {l.key === current && (
                         <svg className="ic sm" viewBox="0 0 16 16" aria-hidden="true">
-                          <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                          <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                       )}
                       <span>{l.label}</span>

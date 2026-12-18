@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
-import { PageHeader } from "../../ui/primitives/EmptyState";
 import { Icon } from "../../ui/primitives/Icon";
+import { usePageAction } from "../../ui/product/PageAction";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { addDays, dateKey, dateOf, formatTime, isoWeek, MONTHS, WEEKDAYS, type WeekStart, weekStartOf } from "../../core/planner/dates";
 import { setSettingsTarget } from "../../state/settingsTarget";
@@ -117,6 +117,8 @@ function CalendarGrid() {
   const [view, setView] = useState<View>("week");
   const [anchor, setAnchor] = useState(() => dateKey(now));
   const { week3, dots } = useContentFlags();
+  // With the shared side panel open the page keeps 480 px and Calendar switches to its compact header (nf-cal-event-panel).
+  const compact = week3 || ui.eventKey !== null;
   const threeDays = week3 && view === "week";
   // The day agenda belongs to the narrow month: it goes when the view or the width changes, and with the page.
   const closeDay = useRef(ui.closeDay);
@@ -148,6 +150,11 @@ function CalendarGrid() {
     : view === "week" ? dateKey(weekStartOf(a, prefs.weekStart)) !== dateKey(weekStartOf(dateOf(today), prefs.weekStart))
     : view === "month" ? anchor.slice(0, 7) !== today.slice(0, 7)
     : anchor !== today;
+  // The shell's one primary action: New event opens from the top row, pre-filled from the day view's anchor or today.
+  // A stable callback: a fresh one each render would re-register the action and loop through the shell's state.
+  const openNewEvent = ui.openNewEvent;
+  const startNewEvent = useCallback(() => openNewEvent(view === "day" ? anchor : today), [openNewEvent, view, anchor, today]);
+  usePageAction({ label: "New event", icon: "plus", onClick: startNewEvent, disabled: !fullReady });
 
   // The left and right arrow keys step a week when nothing else has focus (and no dialog is open).
   useEffect(() => {
@@ -164,74 +171,76 @@ function CalendarGrid() {
   }, [view, threeDays]);
 
   const views = (small: boolean) => (
-    <div role="radiogroup" aria-label="View" className="pills">
+    <div role="radiogroup" aria-label="View" className="pills view-pills">
       {VIEWS.map((v) => (
-        <button key={v.id} type="button" role="radio" aria-checked={view === v.id} className={small ? "pill sm" : "pill"} onClick={() => setView(v.id)}>
+        <button key={v.id} type="button" role="radio" aria-checked={view === v.id} className={small ? "pill vpill sm" : "pill vpill"} onClick={() => setView(v.id)}>
           {v.label}
         </button>
       ))}
     </div>
   );
   const range = threeDays || view === "day" || view === "agenda" ? dayRange(days[0]!, days.at(-1)!) : view === "week" ? weekRange(anchor, prefs.weekStart) : "";
+  const loadingLine = loading ? (
+    <div className="cv-loading">
+      <span role="status" className="cv-loading-line"><span className="spin" aria-hidden="true" />{view === "week" ? "Loading this week’s events" : "Loading events"}</span>
+    </div>
+  ) : null;
+  const content = view === "month" ? (
+    <MonthView days={days} anchor={anchor} occurrences={occurrences} today={today} weekStart={prefs.weekStart} onDay={(d) => { setAnchor(d); setView("day"); }} />
+  ) : view === "agenda" ? (
+    <AgendaView days={days} occurrences={occurrences} today={today} compact={compact} />
+  ) : (
+    <TimeGrid days={days} occurrences={occurrences} today={today} now={now} mode={view} side={!threeDays} />
+  );
 
   return (
-    <>
-      {week3 ? (
+    <div className="cv-page">
+      {compact ? (
         <>
-          <PageHeader title={title} sub={sub}>
-            <CalendarsMenu />
-            <button type="button" className="btn keep" disabled={!fullReady} onClick={() => ui.openNewEvent(view === "day" ? anchor : today)}>
-              <Icon name="plus" small />
-              New event
-            </button>
-          </PageHeader>
-          <div className="nwbar">
-            <button type="button" className="ghost icon" aria-label="Previous" onClick={() => setAnchor(shift(view, anchor, -1, threeDays))}>
+          <div className="cv-head compact">
+            <h1>{title}</h1>
+            {sub && <span className="page-sub">{sub}</span>}
+            <div className="cv-ctl"><CalendarsMenu /></div>
+          </div>
+          <div className="cv-nwbar">
+            <button type="button" className="icon-btn" aria-label="Previous" onClick={() => setAnchor(shift(view, anchor, -1, threeDays))}>
               <Icon name="left" small />
             </button>
-            {elsewhere && <button type="button" className="ghost" onClick={() => setAnchor(today)}>Today</button>}
-            {range && <span className="rng">{range}</span>}
-            <button type="button" className="ghost icon" aria-label="Next" onClick={() => setAnchor(shift(view, anchor, 1, threeDays))}>
+            {elsewhere && <button type="button" className="ghost sm" onClick={() => setAnchor(today)}>Today</button>}
+            {range && <span className="cv-range">{range}</span>}
+            <button type="button" className="icon-btn" aria-label="Next" onClick={() => setAnchor(shift(view, anchor, 1, threeDays))}>
               <Icon name="right" small />
             </button>
-            <span className="sp" />
             {views(true)}
           </div>
           {threeDays && <div className="nwhint">Showing 3 days. The full week appears when the page is 760 px wide or more.</div>}
+          {loadingLine}
+          <CalendarSyncErrors />
+          {ready && (view === "month" || view === "agenda" ? content : <div className="cv-body">{content}</div>)}
         </>
       ) : (
-        <PageHeader title={title} sub={sub}>
-          <button type="button" className="ghost icon" aria-label="Previous" onClick={() => setAnchor(shift(view, anchor, -1))}>
-            <Icon name="left" small />
-          </button>
-          {elsewhere && <button type="button" className="ghost" onClick={() => setAnchor(today)}>Today</button>}
-          {view === "week" && <span className="range">{weekRange(anchor, prefs.weekStart)}</span>}
-          {(view === "day" || view === "agenda") && <span className="range">{dayRange(days[0]!, days.at(-1)!)}</span>}
-          <button type="button" className="ghost icon" aria-label="Next" onClick={() => setAnchor(shift(view, anchor, 1))}>
-            <Icon name="right" small />
-          </button>
-          {views(false)}
-          <CalendarsMenu />
-          <button type="button" className="btn keep" disabled={!fullReady} onClick={() => ui.openNewEvent(view === "day" ? anchor : today)}>
-            <Icon name="plus" small />
-            New event
-          </button>
-        </PageHeader>
+        <>
+          <div className="cv-head">
+            <h1>{title}</h1>
+            {sub && <span className="page-sub">{sub}</span>}
+            <div className="cv-ctl">
+              <button type="button" className="icon-btn" aria-label="Previous" onClick={() => setAnchor(shift(view, anchor, -1))}>
+                <Icon name="left" small />
+              </button>
+              {elsewhere && <button type="button" className="ghost sm" onClick={() => setAnchor(today)}>Today</button>}
+              {range && <span className="cv-range">{range}</span>}
+              <button type="button" className="icon-btn" aria-label="Next" onClick={() => setAnchor(shift(view, anchor, 1))}>
+                <Icon name="right" small />
+              </button>
+              {views(false)}
+              <CalendarsMenu />
+            </div>
+          </div>
+          {loadingLine}
+          <CalendarSyncErrors />
+          {ready && <div className={`cv-body${view === "month" ? " month" : view === "agenda" ? " solo" : ""}${threeDays ? " single" : ""}`}>{content}</div>}
+        </>
       )}
-
-      {loading && (
-        <div className="cal-loading">
-          <span role="status" className="t3 cal-loading-line"><span className="spin" aria-hidden="true" />{view === "week" ? "Loading this week’s events" : "Loading events"}</span>
-        </div>
-      )}
-      <CalendarSyncErrors />
-      {ready && (view === "month" ? (
-        <MonthView days={days} anchor={anchor} occurrences={occurrences} today={today} weekStart={prefs.weekStart} onDay={(d) => { setAnchor(d); setView("day"); }} />
-      ) : view === "agenda" ? (
-        <AgendaView days={days} occurrences={occurrences} today={today} />
-      ) : (
-        <TimeGrid days={days} occurrences={occurrences} today={today} now={now} mode={view} side={!threeDays} />
-      ))}
-    </>
+    </div>
   );
 }

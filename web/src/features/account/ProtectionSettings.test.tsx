@@ -27,7 +27,10 @@ beforeEach(() => {
   read.mockReset();
   confirm.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 const card = () => screen.findByLabelText("Protection");
 /**
@@ -41,11 +44,20 @@ const verifiedText = async () => {
 };
 
 describe("the protection card", () => {
+  it("discloses copies in old backups before confirming Advanced", async () => {
+    read.mockResolvedValue(report({ state: "provisional", seq: 0, level: "advanced", head: { ...link(1, 123), level: "advanced" } }));
+    render(<ProtectionSettings />);
+    const dialog = await screen.findByRole("dialog", { name: "Confirm your protection level" });
+    expect(dialog).toHaveTextContent("server backups made before the switch may still contain your keys");
+    expect(dialog).toHaveTextContent("Key rotation is Planned");
+    expect(dialog).not.toHaveTextContent("only your devices hold the keys");
+  });
+
   it("a setting this device has not confirmed asks once; Not now is remembered, and Confirm signs that setting", async () => {
     read.mockResolvedValue(report({ state: "provisional", seq: 0 }));
     const first = render(<ProtectionSettings />);
     const dialog = await screen.findByRole("dialog", { name: "Confirm your protection level" });
-    expect(dialog).toHaveTextContent("Your account uses Standard protection: data is encrypted on your devices, and only your trusted devices hold the keys; Standard’s recovery copy is Planned.");
+    expect(dialog).toHaveTextContent("Your account uses Standard protection. Your trusted devices hold the keys. A recovery copy of your keys and account recovery are Planned.");
     expect(within(dialog).getByText("Set on").parentElement).toHaveTextContent("A device in your list · 3 Nov");
     // Focus moves in when the dialog's effects have run, which is just after it appears: wait for it, not for the first paint.
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Not now" })).toHaveFocus()); // the safe choice has focus
@@ -260,7 +272,8 @@ describe("loading, errors and busy buttons", () => {
     render(<ProtectionSettings />);
     await userEvent.click(await within(await card()).findByRole("button", { name: "Choose" }));
     const dialog = screen.getByRole("dialog", { name: "Confirm your protection level" });
-    expect(dialog).toHaveTextContent("No device has set a protection level for this account yet. Confirming sets Standard protection.");
+    expect(dialog).toHaveTextContent("No device has set a protection level for this account yet. Confirming sets Standard protection. A recovery copy of your keys and account recovery are Planned.");
+    expect(await card()).toHaveTextContent("Until one does, your data uses Standard protection. A recovery copy of your keys and account recovery are Planned.");
     expect(within(dialog).queryByText("Set on")).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Set Standard protection" })).toBeInTheDocument();
   });
@@ -311,5 +324,29 @@ describe("a signer the account doesn't list", () => {
     expect(details).toHaveTextContent("The device has no name because this account doesn’t list it. If you don’t recognise it, review your devices.");
     await userEvent.click(within(details).getByRole("button", { name: "Review devices" })); // the primary
     expect(review).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Orbyn Account protection handoff (#settings-privacy)", () => {
+  it("shows Read-only summary and links Manage protection in Orbyn Account ↗ to account.orbyn.dev/protection", async () => {
+    read.mockResolvedValue(report({}));
+    render(<ProtectionSettings />);
+    await verifiedText();
+    expect(screen.getByText("Read-only summary")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Manage protection in Orbyn Account ↗" });
+    expect(link).toHaveAttribute("href", "https://account.orbyn.dev/protection");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("uses VITE_ACCOUNT_URL when overridden", async () => {
+    vi.stubEnv("VITE_ACCOUNT_URL", "https://account-staging.orbyn.dev/");
+    read.mockResolvedValue(report({}));
+    render(<ProtectionSettings />);
+    await verifiedText();
+    const link = screen.getByRole("link", { name: "Manage protection in Orbyn Account ↗" });
+    expect(link).toHaveAttribute("href", "https://account-staging.orbyn.dev/protection");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 });

@@ -45,24 +45,27 @@ beforeEach(() => {
   openTask.mockReset();
   tasks = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 describe("Notifications", () => {
   it("all caught up is centred near the top of the page, inside the page's padding (Planner Designs p-notif-empty)", async () => {
     ui();
-    const empty = (await screen.findByText("You’re all caught up")).closest(".empty")!;
-    expect(empty).toHaveClass("notif-empty");
-    expect(empty.parentElement).toHaveClass("pad");
+    const empty = (await screen.findByText("No notifications")).closest(".empty")!;
+    expect(empty).toHaveClass("ntf-empty");
+    expect(empty.closest(".pg")).not.toBeNull();
     const nodeFs = "node:fs";
     const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string, encoding: "utf8"): string };
     const css = fs.readFileSync(`${(globalThis as { process?: { cwd(): string } }).process!.cwd()}/src/styles/app.css`, "utf8");
-    expect(css).toMatch(/\.notif-empty \{ align-items: center; justify-content: flex-start; text-align: center; padding-top: var\(--sp-80\); \}/);
+    expect(css).toMatch(/\.ntf-empty \{[^}]*padding: var\(--sp-80\) var\(--sp-24\) 0;[^}]*text-align: center;/);
   });
 
   it("is calm when there is nothing, with a way to the notification settings", async () => {
     ui();
-    expect(await screen.findByText("You’re all caught up")).toBeInTheDocument();
-    expect(screen.getByText("Reminders and changes to shared lists appear here.")).toBeInTheDocument();
+    expect(await screen.findByText("No notifications")).toBeInTheDocument();
+    expect(screen.queryByText(/appear here/i)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Notification settings" }));
     expect(navigate).toHaveBeenCalledWith("/settings");
     expect(takeSettingsTarget()).toBe("Notifications");
@@ -115,20 +118,40 @@ describe("Notifications", () => {
   it("a reminder that has not come due is not listed", async () => {
     tasks = [task({ due: "2026-11-07T15:00" })];
     ui();
-    expect(await screen.findByText("You’re all caught up")).toBeInTheDocument();
+    expect(await screen.findByText("No notifications")).toBeInTheDocument();
   });
 
-  it("shows a protection change another device made, with its time and an unread dot; selecting it opens Privacy in Settings", async () => {
+  it("shows a protection change under Account (1) above Reminders, links to account.orbyn.dev/protection, and marks it read on click (p-notif-protection-changed)", async () => {
+    tasks = [task({})];
     read.mockResolvedValue(changed);
     ui();
-    const row = await screen.findByText(/Protection was changed to Standard on another device/);
-    const item = row.closest("li")!;
-    expect(item).toHaveTextContent("Opens Data protection in your account");
-    expect(item).toHaveTextContent("09:41");
+    const title = await screen.findByText("Data protection changed");
+    const item = title.closest("li")!;
+    expect(item).toHaveTextContent("Data protection changed — Your account protection was updated.");
     expect(within(item).getByLabelText("Unread")).toBeInTheDocument();
-    await userEvent.click(row);
-    expect(navigate).toHaveBeenCalledWith("/settings");
-    expect(takeSettingsTarget()).toBe("Privacy");
+
+    const accountHeading = screen.getByText("Account").closest(".ntf-grp")!;
+    expect(accountHeading).toHaveTextContent("Account1");
+    const remindersHeading = screen.getByText("Reminders").closest(".ntf-grp")!;
+    expect(accountHeading.compareDocumentPosition(remindersHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const link = within(item).getByRole("link", { name: "Review in Orbyn Account ↗" });
+    expect(link).toHaveAttribute("href", "https://account.orbyn.dev/protection");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+
+    await userEvent.click(link);
+    expect(navigate).not.toHaveBeenCalled();
     expect(within(item).queryByLabelText("Unread")).toBeNull();
+  });
+
+  it("uses VITE_ACCOUNT_URL for the protection-changed handoff link", async () => {
+    vi.stubEnv("VITE_ACCOUNT_URL", "https://account-staging.orbyn.dev/");
+    read.mockResolvedValue(changed);
+    ui();
+    const link = await screen.findByRole("link", { name: "Review in Orbyn Account ↗" });
+    expect(link).toHaveAttribute("href", "https://account-staging.orbyn.dev/protection");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 });

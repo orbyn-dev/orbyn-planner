@@ -44,7 +44,7 @@ describe("t3 text is readable in light, dark and Dim", () => {
   const blend = (ink: number[], a: number, under: number[]) => ink.map((v, i) => v * a + under[i]! * (1 - a));
   const ratio = (a: number[], b: number[]) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   const hex = (h: string) => {
-    const full = h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h; // #fff or #f6f6f6
+    const full = h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h; // #fff or #f9f9fa
     return [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16));
   };
   const rgba = (v: string) => v.match(/rgba\((\d+),(\d+),(\d+),([.\d]+)\)/)!.slice(1).map(Number) as [number, number, number, number];
@@ -60,6 +60,50 @@ describe("t3 text is readable in light, dark and Dim", () => {
       const ink = [r, g, b];
       const raised = blend(ink, aRaise, main);
       for (const surface of [bg, main, raised]) expect(ratio(blend(ink, a3, surface), surface)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
+/** The native StatusPill's soft fills: neutral on --raise, amber on --amber-bg, red on --red-bg, over the sheet (--main). */
+describe("StatusPill text is readable on its soft fill in light, dark and Dim", () => {
+  const css = fs.readFileSync(path.join(SRC, "styles/tokens.css"), "utf8");
+  const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const lum = (c: number[]) => 0.2126 * lin(c[0]!) + 0.7152 * lin(c[1]!) + 0.0722 * lin(c[2]!);
+  const blend = (ink: number[], a: number, under: number[]) => ink.map((v, i) => v * a + under[i]! * (1 - a));
+  const ratio = (a: number[], b: number[]) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const colour = (value: string): [number, number, number, number] => {
+    const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+    if (h) {
+      const full = value.length === 4 ? `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}` : value;
+      return [...[1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16)), 1] as [number, number, number, number];
+    }
+    const rgb = /^rgba?\((\d+),(\d+),(\d+)(?:,([.\d]+))?\)$/.exec(value);
+    if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
+    const hsl = /^hsl\(([\d.]+) ([\d.]+)% ([\d.]+)%(?: \/ ([.\d]+))?\)$/.exec(value);
+    if (hsl) {
+      const hue = Number(hsl[1]); const sat = Number(hsl[2]) / 100; const light = Number(hsl[3]) / 100;
+      const a = sat * Math.min(light, 1 - light);
+      const channel = (n: number) => 255 * (light - a * Math.max(-1, Math.min(((n + hue / 30) % 12) - 3, 9 - ((n + hue / 30) % 12), 1)));
+      return [channel(0), channel(8), channel(4), hsl[4] === undefined ? 1 : Number(hsl[4])];
+    }
+    throw new Error(`unsupported colour ${value}`);
+  };
+  for (const theme of ["light", "dark", "dim"]) {
+    it(`${theme}: neutral, amber and red pill text are at least 4.5:1 on the sheet`, () => {
+      const start = theme === "light" ? css.indexOf(":root,\n:root[data-theme=\"light\"]") : css.indexOf(`:root[data-theme="${theme}"]`);
+      const block = css.slice(start, css.indexOf("\n}", start)).replace(/\/\*[\s\S]*?\*\//g, "");
+      const get = (name: string) => block.match(new RegExp(`--${name}:\\s*([^;]+);`))![1]!.trim();
+      const sheet = colour(get("main"));
+      const overlay = (fg: string, base: number[]) => { const c = colour(fg); return blend(c.slice(0, 3), c[3], base); };
+      const cases = [
+        { name: "neutral", text: "t2", fill: "raise" },
+        { name: "amber", text: "amber-text", fill: "amber-bg" },
+        { name: "red", text: "red", fill: "red-bg" },
+      ];
+      for (const c of cases) {
+        const surface = overlay(get(c.fill), sheet);
+        expect(ratio(overlay(get(c.text), surface), surface), `${theme} ${c.name} on ${c.fill}`).toBeGreaterThanOrEqual(4.5);
+      }
     });
   }
 });

@@ -281,6 +281,9 @@ export type ListPatch = Partial<Pick<TaskList, "name" | "colour">>;
 
 export const RESTORE_DAYS = 30;
 
+/** A synchronous view of one calendar operation. Its writes are staged until the operation returns. */
+export type EventWriter = Pick<PlannerStore, "getState" | "addEvent" | "updateEvent" | "deleteEvent">;
+
 /** What the UI talks to. The Rust engine will implement the same shape. */
 export interface PlannerStore {
   subscribe(listener: () => void): () => void;
@@ -329,6 +332,8 @@ export interface PlannerStore {
   /** Removes the section; its tasks go to "No section". */
   deleteSection(projectId: string, sectionId: string): void;
 
+  /** One record-and-outbox transaction. Rejects before publishing any failed changes. */
+  saveEvents<T>(stage: (events: EventWriter) => T): Promise<T>;
   addEvent(input: NewEvent): CalendarEvent;
   updateEvent(id: string, patch: EventPatch): void;
   /** Soft delete, like a task: it can be put back for 30 days. */

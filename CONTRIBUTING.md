@@ -1,5 +1,9 @@
 # Contributing
 
+## Docs and designs
+
+Product-line setup and cross-repo architecture live in [orbyn-doc](https://github.com/orbyn-dev/orbyn-doc). The UI designs live in the open-source [orbyn-designs](https://github.com/orbyn-dev/orbyn-designs) library; see [docs/match-kit.md](docs/match-kit.md) to compare screens locally.
+
 ## Titles
 
 Pull request and issue titles use the Conventional Commits form `type(scope): summary`.

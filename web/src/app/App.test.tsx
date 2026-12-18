@@ -32,18 +32,19 @@ describe("navigation", () => {
     expect(await screen.findByRole("navigation", { name: "Your lists" })).toBeInTheDocument();
   });
 
-  it("keeps every primary destination, Settings included, in one navigation", () => {
+  it("keeps every primary destination in one navigation and pins Settings in the sidebar footer", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications", "Settings",
+      "Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications",
     ]);
+    expect(within(screen.getByRole("complementary")).getByRole("link", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("replaces primary navigation in Settings and returns to the previous planner page", async () => {
     window.history.replaceState(null, "", "/calendar");
     render(<App />);
-    await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Settings" }));
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(window.location.pathname).toBe("/settings");
     expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument();
     const sidebar = screen.getByRole("navigation", { name: "Settings" });
@@ -60,7 +61,7 @@ describe("navigation", () => {
     window.history.replaceState(null, "", "/calendar");
     render(<App />);
     setSettingsTarget("Calendars");
-    await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Settings" }));
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(await screen.findByRole("heading", { name: "Calendars" })).toBeInTheDocument();
     const sidebar = screen.getByRole("navigation", { name: "Settings" });
     expect(within(sidebar).getByRole("button", { name: "Calendars" })).toHaveAttribute("aria-current", "true");

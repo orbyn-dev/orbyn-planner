@@ -1,4 +1,4 @@
-import { filterCategories, usePhoneLayout, useSettingsNav } from "./SettingsNav";
+import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
 import { ProtectionSettings } from "../account";
 import { useState } from "react";
 import { applyChoice, chooseTheme, readDarkTheme, readStoredChoice, setDarkTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
@@ -11,6 +11,7 @@ import { NotificationsSettings } from "../notifications";
 import { DeleteAccountRow } from "../account";
 import { ExportSettings } from "../export";
 import { TagsSettings } from "../tasks";
+import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { OptionMenu, type MenuOption } from "../../ui/primitives/OptionMenu";
 import { PopoverRow } from "../../ui/primitives/PopoverRow";
 import type { WeekStart } from "../../core/planner/dates";
@@ -27,36 +28,44 @@ const themeValue = (choice: ThemeChoice) => (choice === "dark" || choice === "di
 /** A settings row is the design's 44px row with a divider under it (Planner Designs settings). */
 const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" } as const;
 
-
 export function SettingsPage() {
-  const { category, setCategory, inSidebar } = useSettingsNav();
+  const { category, setCategory, inSidebar, targeted } = useSettingsNav();
   const [find, setFind] = useState("");
   const [choice, setChoice] = useState<ThemeChoice>(readStoredChoice);
   const [darkTheme, setDark] = useState<DarkTheme>(readDarkTheme);
   const { prefs, setPrefs } = usePrefs();
   const shown = filterCategories(find);
-  const phone = usePhoneLayout();
-  const compact = phone || !inSidebar;
-  const [listOpen, setListOpen] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const tight = !inSidebar || phone;
+  const [listOpen, setListOpen] = useState(() => phone && !targeted);
 
-  if (compact && listOpen) {
+  if (tight && listOpen) {
     return (
-      <div className="split one">
-        <div className="r">
-          <h1 className="sr-only">Settings</h1>
-          <div className="ph"><h2>Settings</h2></div>
-          <div className="pad">
-            <label className="search">
-              <Icon name="search" small />
-              <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(event) => setFind(event.target.value)} />
-            </label>
-            <div className="catlist">
-              {shown.map((name) => (
-                <button key={name} type="button" className={name === category ? "nav on" : "nav"} aria-current={name === category ? "true" : undefined} onClick={() => { setCategory(name); setFind(""); setListOpen(false); }}>
-                  <span>{name}</span><Icon name="right" small />
-                </button>
-              ))}
-            </div>
+      <div className="pg">
+        <div className="ps-list" role="region" aria-label="Settings">
+          <h1 className="ps-title">Settings</h1>
+          <label className="search ps-search">
+            <Icon name="search" small />
+            <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(e) => setFind(e.target.value)} />
+          </label>
+          <div className="catlist ps-cats">
+            {shown.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={c === category ? "ps-cat on" : "ps-cat"}
+                aria-current={c === category ? "true" : undefined}
+                onClick={() => {
+                  setCategory(c);
+                  setFind("");
+                  setListOpen(false);
+                }}
+              >
+                <Icon name={SETTINGS_ICONS[c]} small />
+                <span className="lbl">{c}</span>
+                <Icon name="right" small />
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -64,16 +73,22 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="split one">
-      <div className="r">
+    <div className="pg">
+      <div className="st-split tight">
+      <div className={tight ? "r st-main tight" : "r st-main"}>
         <h1 className="sr-only">Settings</h1>
-        <div className="ph">
-          <h2>{category}</h2>
+        <div className="ph st-ph">
+          <h2 className="st-title">{phone ? "Settings" : category}</h2>
         </div>
-        <div className="pad">
-          {compact && <button type="button" className="field catrow" aria-haspopup="true" onClick={() => setListOpen(true)}>
-            <span className="t3">Category</span><span>{category}<Icon name="right" small /></span>
-          </button>}
+        <div className="pad st-pad">
+          {tight && (
+            <button type="button" className="ps-catrow" aria-haspopup="true" onClick={() => setListOpen(true)}>
+              <span className="lbl">Category</span>
+              <span className="val">
+                {category} <Icon name="right" small />
+              </span>
+            </button>
+          )}
           {category === "Planning" ? (
             <>
               <div className="bh"><b>Your week</b><span></span></div>
@@ -141,7 +156,7 @@ export function SettingsPage() {
               <InstallHint />
             </>
           ) : category === "Account" ? (
-            <AccountSettings onOpenPrivacy={() => setCategory("Privacy")} />
+            <AccountSettings />
           ) : category === "Notifications" ? (
             <NotificationsSettings />
           ) : category === "Calendars" ? (
@@ -169,6 +184,7 @@ export function SettingsPage() {
             <p className="quiet">Nothing to set here yet.</p>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

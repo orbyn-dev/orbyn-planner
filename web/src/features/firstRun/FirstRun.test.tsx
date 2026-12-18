@@ -161,9 +161,11 @@ describe("First run", () => {
     await open();
     await start();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("region", { name: "First run, step 1 of 3" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    const second = screen.getByRole("region", { name: "First run, step 2 of 3" });
+    await userEvent.click(within(second).getByRole("button", { name: "Back" }));
+    const first = screen.getByRole("region", { name: "First run, step 1 of 3" });
+    expect(first).toBeInTheDocument();
+    await userEvent.click(within(first).getByRole("button", { name: "Back" }));
     expect(await welcome()).toBeInTheDocument();
   });
 
@@ -239,6 +241,15 @@ describe("First run, as the frames draw it (Planner Designs fr-week, fr-calendar
     expect(planned).toHaveAttribute("aria-disabled", "true");
     expect(within(planned as HTMLElement).getByText("Planned")).toBeInTheDocument();
     expect(within(planned as HTMLElement).queryByRole("radio")).toBeNull();
+  });
+
+  it("sits inside the shell with Today active, no counts, sync only and no page action", async () => {
+    await open();
+    await welcome();
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+    expect(document.querySelector(".sidebar .n")).toBeNull(); // no due or unread counts
+    expect(document.querySelector(".topbar")).not.toBeNull(); // the shell top row stays
+    expect(document.querySelector(".topbar .btn")).toBeNull(); // no page action
   });
 
   it("the tab bar is not shown under first run, and comes back once it is done", async () => {

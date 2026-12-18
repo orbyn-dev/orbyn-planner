@@ -10,6 +10,16 @@ import { groupBySection, projectStats } from "./stats";
 // Saturday 7 November 2026, 10:00.
 const NOW = new Date(2026, 10, 7, 10, 0);
 
+/** A realistic matchMedia for a 390 px phone (max-width: 767px matches, min-width: 768px does not). */
+function matchMediaAt(width: number) {
+  return (query: string) => {
+    const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+    const max = /\(max-width:\s*(\d+)px\)/.exec(query);
+    const matches = min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false;
+    return { matches, media: query, addEventListener: () => undefined, removeEventListener: () => undefined };
+  };
+}
+
 async function open(path = "/projects", seed?: (s: LocalStore) => { projectId: string } | void) {
   window.history.replaceState(null, "", path);
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
@@ -74,7 +84,8 @@ describe("stats", () => {
 describe("Projects page", () => {
   it("starts empty with a New project action", async () => {
     await open();
-    expect(screen.getByRole("heading", { name: "No projects yet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No projects" })).toBeInTheDocument();
+    expect(screen.queryByText(/groups tasks/i)).toBeNull();
   });
 
   it("lists projects with their next task, due date and progress, and filters Active and Done", async () => {
@@ -212,6 +223,44 @@ describe("Project page", () => {
     await userEvent.type(within(dialog).getByLabelText("Title"), "Call the electrician");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add task" }));
     await waitFor(() => expect(store.getState().tasks.find((t) => t.title === "Call the electrician")!.projectId).toBe(store.getState().projects[0]!.id));
+  });
+
+  it("keeps Add task on the project page at 390 px, where the shell top row is not drawn", async () => {
+    vi.stubGlobal("matchMedia", matchMediaAt(390));
+    const { store } = await openHome();
+    expect(document.querySelector(".topbar")).toBeNull();
+    const add = within(document.querySelector(".pp-head") as HTMLElement).getByRole("button", { name: "Add task" });
+    await userEvent.click(add);
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    expect(within(dialog).getByLabelText("Project")).toHaveValue(store.getState().projects[0]!.id);
+  });
+
+  it("owns New project in the shell top row and keeps Add task there on a project page", async () => {
+    await open("/projects", (s) => seedHome(s));
+    const topbar = document.querySelector(".topbar")!;
+    expect(within(topbar as HTMLElement).getByRole("button", { name: "New project" })).toBeInTheDocument();
+    expect(document.querySelector(".pg-head")!.querySelector("button")).toBeNull(); // the page heading carries no action
+    expect(screen.queryByRole("button", { name: "Add task" })).toBeNull(); // not on Projects
+    await userEvent.click(screen.getByRole("button", { name: "Home renovation" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /Home renovation/ })).toBeInTheDocument();
+    expect(within(document.querySelector(".topbar") as HTMLElement).getByRole("button", { name: "Add task" })).toBeInTheDocument();
+    expect(within(document.querySelector(".pp-head") as HTMLElement).queryByRole("button", { name: "Add task" })).toBeNull();
+  });
+
+  it("keeps an archived project editable: Reopen, Edit and the task controls stay, with no read-only banner", async () => {
+    const { store } = await openHome();
+    await userEvent.click(screen.getByRole("button", { name: "Mark done" }));
+    expect(store.getState().projects[0]!.archived).toBe(true);
+    expect(screen.getByRole("button", { name: "Reopen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.getByText(/· Done/)).toBeInTheDocument();
+    expect(screen.queryByText(/read only/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore project" })).toBeNull();
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes.every((b) => !(b as HTMLInputElement).disabled)).toBe(true);
+    expect(screen.getByRole("button", { name: "Add task" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Choose kitchen tiles" }));
+    expect(await screen.findByRole("complementary", { name: "Task" })).toBeInTheDocument();
   });
 
   it("says when the project is not there", async () => {

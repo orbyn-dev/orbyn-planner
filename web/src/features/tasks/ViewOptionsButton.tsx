@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "../../state/router";
 import { Toggle } from "../../ui/primitives/Toggle";
 import { usePopover } from "../../ui/primitives/usePopover";
+import { Icon } from "../../ui/primitives/Icon";
 import type { ViewOptions } from "./viewOptions";
 
 type Choice<T extends string> = { id: T; label: string };
@@ -47,9 +48,9 @@ export function ViewOptionsButton({ view, options, onChange }: { view: "list" | 
   const set = (patch: Partial<ViewOptions>) => onChange({ ...options, ...patch });
   return (
     <div className="sync-wrap vo-wrap">
-      <button ref={anchor} type="button" className="ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>View options</button>
+      <button ref={anchor} type="button" className={open ? "ghost sm vo-btn on" : "ghost sm vo-btn"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>View options <Icon name="down" small /></button>
       {open && (
-        <div ref={popover} className="card popover view-options" role="dialog" aria-label="View options">
+        <div ref={popover} className="card popover view-options vo-menu" role="dialog" aria-label="View options">
           {view === "list" ? (
             <>
               <Group label="Group by" value={options.groupBy} choices={GROUPS} onChange={(groupBy) => set({ groupBy })} />
@@ -70,7 +71,8 @@ export function ViewOptionsButton({ view, options, onChange }: { view: "list" | 
               <div className="kv"><span>Show completed tasks</span><Toggle label="Show completed tasks" on={options.showCompleted} onChange={(showCompleted) => set({ showCompleted })} /></div>
             </>
           )}
-          <Link to="/completed" className="kv vo-link" onClick={() => setOpen(false)}><span>Completed and deleted</span><span aria-hidden="true">›</span></Link>
+          <div className="vo-sep" role="separator" />
+          <Link to="/completed" className="kv vo-link" onClick={() => setOpen(false)}><span>Completed and deleted</span><Icon name="right" small /></Link>
         </div>
       )}
     </div>

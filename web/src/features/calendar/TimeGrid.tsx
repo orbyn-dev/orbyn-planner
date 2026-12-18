@@ -5,8 +5,7 @@ import { lastDayOf, touchesDay, wallMinutes } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
 import type { Occurrence } from "../../core/planner/occurrences";
 import type { Task } from "../../core/planner/types";
-import { dueText, isOpen, needsAction, sortByDue } from "../tasks";
-import { TodayRow, useTaskActions } from "../tasks";
+import { Check, dueText, isOpen, needsAction, sortByDue, useTaskActions } from "../tasks";
 import { HOUR_PX } from "../../styles/tokens";
 import { isAllDayLike, layoutDay } from "./layout";
 import { VirtualList } from "../../ui/primitives/VirtualList";
@@ -28,6 +27,12 @@ function range(occ: Occurrence): string {
   return b.getTime() - a.getTime() <= 3_600_000 ? formatTime(a) : `${formatTime(a)} to ${formatTime(b)}`;
 }
 
+/** A week block writes its start time without a leading zero ("9:00"), as the week frame does. */
+function weekTime(occ: Occurrence): string {
+  const d = parseDue(occ.start).date;
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 /** The line under a task in the side column: "1 day late" for an overdue one, otherwise its due text ("Today 12:00"). */
 function cardDue(task: Task, now: Date): string {
   if (task.due !== null && !task.done && isOverdue(task.due, now)) {
@@ -37,13 +42,28 @@ function cardDue(task: Task, now: Date): string {
   return dueText(task, now);
 }
 
+/** A due task in the week side column. */
 function TaskCard({ task, now }: { task: Task; now: Date }) {
   const { open } = useTaskActions(task);
   return (
-    <li className="tcard" data-done={task.done}>
-      <button type="button" className="tt link-btn" onClick={open}>{task.title}</button>
-      <span className="m" style={needsAction(task, now) ? { color: "var(--amber-text)" } : undefined}>{cardDue(task, now)}</span>
+    <li className="cv-card">
+      <button type="button" className="t link-btn" onClick={open}>{task.title}</button>
+      <span className={needsAction(task, now) ? "m amber" : "m"}>{cardDue(task, now)}</span>
     </li>
+  );
+}
+
+/** A task due the shown day, in the Day side column: check, title, then its time, Any, or Done. */
+function SideTaskRow({ task }: { task: Task }) {
+  const { open } = useTaskActions(task);
+  const parsed = task.due ? parseDue(task.due) : null;
+  const when = task.done ? "Done" : parsed?.hasTime ? formatTime(parsed.date) : "Any";
+  return (
+    <div className={task.done ? "cv-trow done" : "cv-trow"}>
+      <Check task={task} />
+      <button type="button" className="what link-btn" onClick={open}>{task.title}</button>
+      <span className="when">{when}</span>
+    </div>
   );
 }
 
@@ -191,49 +211,50 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
     }
   };
 
-  const columns = `var(--sp-44) repeat(${days.length}, minmax(0, 1fr))`;
+  const columns = `var(--sp-38) repeat(${days.length}, minmax(0, 1fr))`;
   const first = days[0]!;
   const last = days.at(-1)!;
   const dueTasks = sortByDue(tasks.filter((t) => isOpen(t) && t.due !== null && t.due.slice(0, 10) >= first && t.due.slice(0, 10) <= last));
   const todayTasks = tasks.filter((t) => t.deletedAt === null && t.due !== null && t.due.slice(0, 10) === first);
 
   return (
-    <div className={`calwrap${mode === "day" ? " day" : ""}${side ? "" : " single"}`}>
-      <div className="calmain" ref={attachRoot} data-booking="" {...handlers}>
+    <>
+      <div className="cv-grid" ref={attachRoot} data-booking="" {...handlers}>
         <div className="booking-status" role="status"><span>{selection.length > 0 ? `${selection.length} ${selection.length === 1 ? "block" : "blocks"} selected · Release Ctrl / ⌘ to create` : "Drag to select a time · Ctrl / ⌘ adds more blocks"}</span>{selection.length > 0 && <button type="button" onClick={cancel}>Clear selection</button>}</div>
-        <div className="cal" style={{ gridTemplateColumns: columns }}>
-          <div />
+        <div className={mode === "day" ? "cv-ghead day" : "cv-ghead"} style={{ gridTemplateColumns: columns }}>
+          <span />
           {days.map((d) => {
             const date = dateOf(d);
             return (
-              <div key={d} className={d === today ? "dh today" : "dh"}>
-                {WEEKDAYS[date.getDay()]!.slice(0, 3)} <b>{date.getDate()}</b>
+              <div key={d} className={d === today ? "cv-dh today" : "cv-dh"}>
+                <span>{WEEKDAYS[date.getDay()]!.slice(0, 3)}</span>
+                <b>{date.getDate()}</b>
               </div>
             );
           })}
-          {mode === "week" && allDay.length > 0 && (
-            <>
-              <div className="adl" style={{ gridRow: `2 / span ${bars.length + (singles.length > 0 ? 1 : 0)}` }}>All day</div>
-              {bars.map((b, k) => (
-                <div key={`${b.occ.event.id}-${b.occ.date}`} className="adb" style={{ gridColumn: `${b.start + 2} / span ${b.len}`, gridRow: 2 + k }}>
-                  <button type="button" className="chipx allday" data-row-id={b.occ.event.id} data-event-date={b.occ.date} onFocus={() => focusEvent(b.occ)} onContextMenu={(event) => contextEvent(event, b.occ)} onKeyDown={(event) => onEventKey(event, b.occ)} style={{ borderLeft: `var(--bw-3) solid ${colourOf(calendars, b.occ.event)}` }} onClick={() => ui.openEvent(b.occ.event.id, b.occ.date)}>
-                    {b.occ.event.title} · {dayWord(b.from)} to {dayWord(b.to)}
-                  </button>
-                </div>
-              ))}
-              {singles.length > 0 && days.map((d, i) => (
-                <div key={d} className="adc" style={{ gridColumn: i + 2, gridRow: 2 + bars.length }}>
-                  {byDay.get(d)!.filter((o) => singles.includes(o)).map((o) => (
-                    <button key={`${o.event.id}-${o.date}`} type="button" className="chipx allday" data-row-id={o.event.id} data-event-date={o.date} onFocus={() => focusEvent(o)} onContextMenu={(event) => contextEvent(event, o)} onKeyDown={(event) => onEventKey(event, o)} style={{ borderLeft: `var(--bw-3) solid ${colourOf(calendars, o.event)}` }} onClick={() => ui.openEvent(o.event.id, o.date)}>
-                      {o.event.title}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </>
-          )}
         </div>
-        <div className="calscroll" ref={scroller} onKeyDownCapture={onGridTab} onFocusCapture={(event) => {
+        {mode === "week" && allDay.length > 0 && (
+          <div className="cv-allday" style={{ gridTemplateColumns: columns }}>
+            <span className="cv-adl" style={{ gridRow: `1 / span ${Math.max(2, bars.length + (singles.length > 0 ? 1 : 0))}` }}>All day</span>
+            {bars.map((b, k) => (
+              <div key={`${b.occ.event.id}-${b.occ.date}`} className="cv-adb adb" style={{ gridColumn: `${b.start + 2} / span ${b.len}`, gridRow: 1 + k }}>
+                <button type="button" className="cv-chipbar" data-row-id={b.occ.event.id} data-event-date={b.occ.date} onFocus={() => focusEvent(b.occ)} onContextMenu={(event) => contextEvent(event, b.occ)} onKeyDown={(event) => onEventKey(event, b.occ)} style={{ borderLeftColor: colourOf(calendars, b.occ.event) }} onClick={() => ui.openEvent(b.occ.event.id, b.occ.date)}>
+                  {b.occ.event.title} · {dayWord(b.from)} to {dayWord(b.to)}
+                </button>
+              </div>
+            ))}
+            {singles.length > 0 && days.map((d, i) => (
+              <div key={d} className="cv-adc adc" style={{ gridColumn: i + 2, gridRow: 1 + bars.length }}>
+                {byDay.get(d)!.filter((o) => singles.includes(o)).map((o) => (
+                  <button key={`${o.event.id}-${o.date}`} type="button" className="cv-chipbar" data-row-id={o.event.id} data-event-date={o.date} onFocus={() => focusEvent(o)} onContextMenu={(event) => contextEvent(event, o)} onKeyDown={(event) => onEventKey(event, o)} style={{ borderLeftColor: colourOf(calendars, o.event) }} onClick={() => ui.openEvent(o.event.id, o.date)}>
+                    {o.event.title}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="cv-gbody calscroll" ref={scroller} onKeyDownCapture={onGridTab} onFocusCapture={(event) => {
           const direction = tabEntry.current;
           tabEntry.current = null;
           if (!event.currentTarget.contains(event.relatedTarget) && direction && !pendingFocus) {
@@ -251,17 +272,17 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
         }} onBlurCapture={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) { setFocusedEvent(null); setPendingFocus(null); }
         }}>
-          <div className="cal" style={{ gridTemplateColumns: columns }}>
-            <div>
+          <div className={mode === "day" ? "cv-cols day" : "cv-cols"} style={{ gridTemplateColumns: columns }}>
+            <div className="cv-hours">
               {Array.from({ length: 24 }, (_, h) => (
-                <div className="hr" key={h}>{h === 0 ? "" : `${h}:00`}</div>
+                <div className="cv-hr" key={h}>{h === 0 ? "" : `${h}:00`}</div>
               ))}
             </div>
             {days.map((d) => (
-              <div className={d === today ? "dcol today" : "dcol"} key={d} data-day={d}>
+              <div className={d === today ? "cv-dcol today" : "cv-dcol"} key={d} data-day={d}>
                 {Array.from({ length: 24 }, (_, h) => (
                   <div
-                    className="slot"
+                    className="cv-slot"
                     key={h}
                     role="button"
                     data-slot={`${d}T${h}`}
@@ -276,7 +297,9 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                 {placed.get(d)!.filter((p) => !viewport || pendingFocus?.key === eventKey(d, p.occ) || p.occ.event.id === focusedEvent || ui.eventKey?.id === p.occ.event.id || px(p.top + p.height) >= viewport.top - HOUR_PX && px(p.top) <= viewport.bottom + HOUR_PX).map((p) => {
                   const o = p.occ;
                   const width = 100 / p.columns;
-                  const label = mode === "day" ? `${range(o)}${o.event.place ? ` · ${o.event.place}` : ""}` : formatTime(parseDue(o.start).date);
+                  // A 30-minute block (or less) reads its title alone, as the week frame draws Launch stand-up; a longer one carries its start time, or in Day its range and place.
+                  const short = p.height < 60;
+                  const label = mode === "day" ? `${range(o)}${o.event.place ? ` · ${o.event.place}` : ""}` : weekTime(o);
                   return (
                     <button
                       key={`${o.event.id}-${o.date}`}
@@ -285,7 +308,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                       data-event-key={eventKey(d, o)}
                       data-event-date={o.date}
                       data-readonly={o.event.readOnly}
-                      className={p.overlaps ? "ev clash" : "ev"}
+                      className={`cv-ev${p.overlaps ? " clash" : ""}${short ? " short" : ""}`}
                       aria-current={ui.eventKey?.id === o.event.id && ui.eventKey.date === o.date ? "true" : undefined}
                       style={{
                         top: px(p.top),
@@ -299,69 +322,67 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                       onContextMenu={(event) => contextEvent(event, o)}
                       onKeyDown={(event) => onEventKey(event, o)}
                     >
-                      {o.event.title}
-                      <small>
-                        {label}
-                        {p.overlaps && <span className="amber"> · overlaps</span>}
-                      </small>
+                      <span className="et">{o.event.title}</span>
                       {o.event.profile && <small className="event-profile">{o.event.profile}</small>}
+                      {!short && (
+                        <span className="es">
+                          {label}
+                          {p.overlaps && <span className="amber"> · overlaps</span>}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
                 {selection.map((block, index) => <BookingPreview key={index} block={block} day={d} />)}
                 {preview && <BookingPreview block={preview} day={d} moving />}
-                {d === today && <div className="now" style={{ top: px(nowMinutes) }} data-testid="now" />}
+                {d === today && <div className="cv-now" style={{ top: px(nowMinutes) }} data-testid="now" />}
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {side && <aside className="cal-side" aria-label={mode === "day" ? "Tasks today" : "This week"}>
-        {!ready ? <p role="status" className="quiet">Loading page…</p> : mode === "week" ? (
-          <>
-            <div className="bh"><b>This week</b></div>
-            <div className="kv"><span>Events</span><b>{occurrences.length}</b></div>
-            <div className="bh"><b>Due this week</b></div>
-            {dueTasks.length === 0 ? (
-              <p className="quiet">No tasks due.</p>
-            ) : (
-              <VirtualList className="cards" items={dueTasks} getKey={(task) => task.id}>
-                {(task) => <TaskCard task={task} now={now} />}
-              </VirtualList>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="bh"><b>Tasks today</b><span>{todayTasks.length}</span></div>
-            {todayTasks.length === 0 ? (
-              <p className="quiet">No tasks for this day.</p>
-            ) : (
-              <VirtualList items={sortByDue(todayTasks)} getKey={(task) => task.id}>
-                {(task) => <TodayRow task={task} compact />}
-              </VirtualList>
-            )}
-            {allDay.length > 0 && (
-              <>
-                <div className="bh"><b>All day</b></div>
-                <ul className="cards">
+      {side && (
+        <aside className="cv-side" aria-label={mode === "day" ? "Tasks today" : "This week"}>
+          {!ready ? <p role="status" className="quiet">Loading page…</p> : mode === "week" ? (
+            <>
+              <div className="cv-sh">This week</div>
+              <div className="cv-kv"><span>Events</span><b>{occurrences.length}</b></div>
+              <div className="cv-subh">Due this week</div>
+              {dueTasks.length === 0 ? (
+                <p className="cv-quiet">No tasks due.</p>
+              ) : (
+                <VirtualList className="cv-cards" items={dueTasks} getKey={(task) => task.id}>
+                  {(task) => <TaskCard task={task} now={now} />}
+                </VirtualList>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="cv-sh">Tasks today<span>{todayTasks.length}</span></div>
+              {todayTasks.length === 0 ? (
+                <p className="cv-quiet">No tasks for this day.</p>
+              ) : (
+                sortByDue(todayTasks).map((task) => <SideTaskRow task={task} key={task.id} />)
+              )}
+              {allDay.length > 0 && (
+                <>
+                  <div className="cv-subh">All day</div>
                   {allDay.map((o) => (
-                    <li className="tcard" key={`${o.event.id}-${o.date}`}>
-                      <button type="button" className="tt link-btn" onClick={() => ui.openEvent(o.event.id, o.date)}>{o.event.title}</button>
-                      <span className="m">
-                        <span className="sw" style={{ background: colourOf(calendars, o.event) }} />
-                        {calendars.find((c) => c.id === o.event.calendarId)?.name}
-                      </span>
-                    </li>
+                    <div className="cv-aday" key={`${o.event.id}-${o.date}`}>
+                      <span className="dot" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
+                      <button type="button" className="what link-btn" onClick={() => ui.openEvent(o.event.id, o.date)}>{o.event.title}</button>
+                      <span className="meta">{calendars.find((c) => c.id === o.event.calendarId)?.name}</span>
+                    </div>
                   ))}
-                </ul>
-              </>
-            )}
-          </>
-        )}
-      </aside>}
+                </>
+              )}
+            </>
+          )}
+        </aside>
+      )}
       {overlays}
-    </div>
+    </>
   );
 }
 
