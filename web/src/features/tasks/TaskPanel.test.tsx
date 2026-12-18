@@ -109,10 +109,10 @@ describe("after Delete", () => {
 describe("toast", () => {
   it("keeps its live region mounted and changes only the text", async () => {
     await open();
-    const region = screen.getByRole("status");
+    const region = document.querySelector<HTMLElement>(".toast-live")!;
     expect(region).toBeEmptyDOMElement();
     await userEvent.click(within(screen.getByRole("complementary", { name: "Task" })).getByRole("button", { name: "Delete" }));
-    expect(screen.getByRole("status")).toBe(region);
+    expect(document.querySelector(".toast-live")).toBe(region);
     expect(region).toHaveTextContent("deleted. Kept for 30 days.");
   });
 

@@ -54,12 +54,12 @@ describe("Notifications", () => {
   it("all caught up is centred near the top of the page, inside the page's padding (Planner Designs p-notif-empty)", async () => {
     ui();
     const empty = (await screen.findByText("No notifications")).closest(".empty")!;
-    expect(empty).toHaveClass("notif-empty");
-    expect(empty.parentElement).toHaveClass("pad");
+    expect(empty).toHaveClass("ntf-empty");
+    expect(empty.closest(".pg")).not.toBeNull();
     const nodeFs = "node:fs";
     const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string, encoding: "utf8"): string };
     const css = fs.readFileSync(`${(globalThis as { process?: { cwd(): string } }).process!.cwd()}/src/styles/app.css`, "utf8");
-    expect(css).toMatch(/\.notif-empty \{ align-items: center; justify-content: flex-start; text-align: center; padding-top: var\(--sp-80\); \}/);
+    expect(css).toMatch(/\.ntf-empty \{[^}]*padding: var\(--sp-80\) var\(--sp-24\) 0;[^}]*text-align: center;/);
   });
 
   it("is calm when there is nothing, with a way to the notification settings", async () => {
@@ -130,9 +130,9 @@ describe("Notifications", () => {
     expect(item).toHaveTextContent("Data protection changed — Your account protection was updated.");
     expect(within(item).getByLabelText("Unread")).toBeInTheDocument();
 
-    const accountHeading = screen.getByText("Account").closest(".bh")!;
+    const accountHeading = screen.getByText("Account").closest(".ntf-grp")!;
     expect(accountHeading).toHaveTextContent("Account1");
-    const remindersHeading = screen.getByText("Reminders").closest(".bh")!;
+    const remindersHeading = screen.getByText("Reminders").closest(".ntf-grp")!;
     expect(accountHeading.compareDocumentPosition(remindersHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     const link = within(item).getByRole("link", { name: "Review in Orbyn Account ↗" });

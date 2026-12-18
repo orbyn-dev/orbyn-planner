@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { usePopover } from "../../ui/primitives/usePopover";
 import { LIST_COLOURS, type Tag } from "../../core/planner/types";
+import { Icon } from "../../ui/primitives/Icon";
 import { TagChip, tagLabels } from "./TagChips";
 
 /**
@@ -46,20 +47,23 @@ export function TagsRow({ tags, taskTags, max, onToggle, onCreate }: { tags: rea
         </button>
         {open && (
           <div ref={pop} className="card popover row-pop tags-pop" role="dialog" aria-label="Tags">
-            <input
-              className="field"
-              aria-label="Search tags"
-              placeholder="Search tags"
-              value={find}
-              autoFocus
-              onChange={(e) => setFind(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && canCreate) {
-                  e.preventDefault();
-                  create();
-                }
-              }}
-            />
+            <div className="tag-search">
+              <Icon name="search" small />
+              <input
+                className="field"
+                aria-label="Search tags"
+                placeholder="Search tags"
+                value={find}
+                autoFocus
+                onChange={(e) => setFind(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && canCreate) {
+                    e.preventDefault();
+                    create();
+                  }
+                }}
+              />
+            </div>
             <div className="opt-menu" role="group" aria-label="Tags">
               {shown.map((t) => {
                 const on = taskTags.includes(t.id);

@@ -11,7 +11,14 @@ import { pairedBrowsers, until, engineUrl, type Browser } from "./testing/suppor
 const DELAYS = { debounceMs: 30, pollMs: 5_000, retryMs: [100, 1000] as [number, number], socketMs: [100, 1000] as [number, number] };
 
 function run(b: Browser, online = { on: true }) {
-  const c = new SyncController(b.services, b.store, { baseUrl: engineUrl, delays: DELAYS, online: () => online.on });
+  // Node exposes a single lock manager to both simulated browser profiles. Only tabs on the same device compete.
+  const locks = globalThis.navigator?.locks;
+  const c = new SyncController(b.services, b.store, {
+    baseUrl: engineUrl,
+    delays: DELAYS,
+    online: () => online.on,
+    ...(locks && { lock: (hold: () => Promise<void>) => locks.request(`orbyn-e2e-${b.session.deviceId}`, hold) }),
+  });
   c.start();
   return c;
 }

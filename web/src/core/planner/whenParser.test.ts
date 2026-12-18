@@ -180,5 +180,8 @@ describe("formatWhen", () => {
     expect(formatWhen(w("2027-01-04", "09:00", "2027-01-04", "10:00"), NOW, "event")).toBe("Mon 4 Jan 2027, 09:00 – 10:00");
     expect(formatWhen(w("2026-11-13", "17:00", "2026-11-13", ""), NOW, "task")).toBe("Fri 13 Nov, 17:00");
     expect(formatWhen(w("2026-11-13", "", "2026-11-13", ""), NOW, "task")).toBe("Fri 13 Nov");
+    // A task reads Today and Tomorrow like its row, with the time after a space (Pass 619 nf-new-task-due).
+    expect(formatWhen(w("2026-11-07", "17:00", "2026-11-07", ""), NOW, "task")).toBe("Today 17:00");
+    expect(formatWhen(w("2026-11-08", "", "2026-11-08", ""), NOW, "task")).toBe("Tomorrow");
   });
 });

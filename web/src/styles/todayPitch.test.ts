@@ -9,24 +9,37 @@ const rule = (selector: string) => {
   return css.slice(i, css.indexOf("}", i));
 };
 
-describe("Today pitch (Planner Designs v49)", () => {
-  it("a Today row is 38 px and a week list row 26 px, and the lists add the 2 px gap, so the rows are 40 px and 28 px apart", () => {
+/** Today pitch and geometry after Pass 619 (nf-today, nf-today-all-day, nf-today-long). The phone keeps the 38 px base row. */
+describe("Today pitch (Planner Designs Pass 619)", () => {
+  it("desktop rows are 44 px apart with no extra gap, and the week list rows are 32 px", () => {
+    expect(rule(".today-list .row {")).toContain("min-height: var(--sp-44)");
+    expect(rule(".today-list .row {")).toContain("padding: 0 var(--sp-2)");
+    expect(css).toContain(".today-list { gap: 0; }");
+    expect(css).toContain(".kv.wk { height: var(--sp-32); }");
+    // The base rules stay for the phone Today.
     expect(rule(".row {")).toContain("min-height: var(--sp-38)");
-    expect(rule(".kv.wk")).toContain("height: var(--sp-26)");
-    expect(rule(".blk {")).toContain("gap: var(--sp-2)");
-    const lists = rule(".blk ul");
-    expect(lists).toContain("display: flex");
-    expect(lists).toContain("gap: var(--sp-2)");
+    expect(rule(".kv.wk {")).toContain("height: var(--sp-26)");
   });
 
-  it("the groups of Today's list are one column with the same 2 px between rows and headers", () => {
-    const list = rule(".today-list {");
-    expect(list).toContain("flex-direction: column");
-    expect(list).toContain("gap: var(--sp-2)");
+  it("the Today column is 280 px beside the day, with a 32 px gap and 24 px sides", () => {
+    expect(css).toContain(".today-cols { grid-template-columns: minmax(0, 1fr) var(--sp-280); gap: var(--sp-32); padding: 0 var(--sp-24) var(--sp-24); }");
+    expect(rule(".today-cols .bh {")).toContain("padding: 0 var(--sp-2) var(--sp-8)");
   });
 
-  it("the empty state's heading sits 71 px under its header and the Add a task button is 6 px further down", () => {
-    expect(rule(".blk .empty {")).toContain("calc(var(--sp-20) + var(--sp-48) + var(--sp-3)) 0 var(--sp-20)");
-    expect(rule(".blk .empty .btn")).toContain("margin-top: var(--sp-6)");
+  it("All day and Until 06:00 widen the time column to 76 px for the whole day", () => {
+    expect(rule(".today-cols.wide-time .row {")).toContain("var(--sp-76) var(--sp-16) minmax(0, 1fr) auto");
+  });
+
+  it("a long day scrolls inside the day column, with a 30 px bottom fade and no scrollbar", () => {
+    expect(rule(".today-cols.scrolly {")).toContain("overflow: hidden");
+    const blk = rule(".today-cols.scrolly > .blk:first-child {");
+    expect(blk).toContain("overflow: auto");
+    expect(blk).toContain("mask-image: linear-gradient(to bottom, var(--btn) calc(100% - var(--sp-30)), transparent)");
+    expect(blk).toContain("scrollbar-width: none");
+  });
+
+  it("the empty state sits under its header with the Add a task button 6 px below", () => {
+    expect(rule(".today-cols .blk .empty {")).toContain("padding: var(--sp-20) var(--sp-2) var(--sp-6)");
+    expect(rule(".today-cols .blk .empty .ghost {")).toContain("margin-top: var(--sp-6)");
   });
 });

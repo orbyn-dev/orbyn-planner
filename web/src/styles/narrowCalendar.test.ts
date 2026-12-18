@@ -15,9 +15,9 @@ describe("narrow Calendar", () => {
     expect(rule(".sheet-main[data-narrow] .ph:has(.pills) .acts {")).toContain("flex-wrap: wrap");
   });
 
-  it("the side column goes under the grid, and the toolbar bar and month dots are styled", () => {
-    expect(rule(".sheet-main[data-narrow] .calwrap, .sheet-main[data-narrow] .calwrap.day {")).toContain("grid-template-columns: minmax(0, 1fr)");
-    expect(rule(".nwbar {")).toContain("display: flex");
+  it("the native 3-day grid drops the side column and keeps the narrow bar and month dots styled", () => {
+    expect(rule(".cv-body.month, .cv-body.solo, .cv-body.single {")).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(rule(".cv-nwbar {")).toContain("display: flex");
     expect(rule(".dots i {")).toContain("border-radius: var(--r-round)");
   });
 });

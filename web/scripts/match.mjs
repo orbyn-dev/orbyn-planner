@@ -109,6 +109,14 @@ function designHtml() {
   return execFileSync("git", ["-C", dir, "show", "origin/main:artifacts/planner-designs.html"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
+/** The focused native-feel gallery. Until it is on origin/main, point ORBYN_NATIVE_DESIGN_FILE at the file. */
+function nativeHtml() {
+  if (process.env.ORBYN_NATIVE_DESIGN_FILE) return readFileSync(process.env.ORBYN_NATIVE_DESIGN_FILE, "utf8");
+  const dir = process.env.ORBYN_DESIGNS_DIR;
+  if (!dir) fail("Set ORBYN_DESIGNS_DIR to your clone of orbyn-designs (or ORBYN_NATIVE_DESIGN_FILE for the native-feel gallery).");
+  return execFileSync("git", ["-C", dir, "show", "origin/main:artifacts/planner-native-feel.html"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
 function branchName() {
   try {
     return execFileSync("git", ["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim().replace(/[^\w.-]+/g, "-");
@@ -135,6 +143,7 @@ mkdirSync(outDir, { recursive: true });
 const wrapHtml = (h) => h.replace("<head>", `<head><meta charset="utf-8"><style>${FONT_CSS}</style>`);
 const html = options.oursOnly ? "" : wrapHtml(designHtml());
 const accountPage = options.oursOnly ? "" : wrapHtml(accountHtml());
+const nativePage = !options.oursOnly && options.frames.some((id) => frames[id].designPage === "native") ? wrapHtml(nativeHtml()) : "";
 const { chromium } = loadPlaywright();
 
 const server = await createServer({
@@ -154,6 +163,10 @@ const server = await createServer({
           res.setHeader("content-type", "text/html; charset=utf-8");
           res.end(html);
         });
+        s.middlewares.use("/__match/native.html", (_req, res) => {
+          res.setHeader("content-type", "text/html; charset=utf-8");
+          res.end(nativePage);
+        });
       },
     },
   ],
@@ -171,8 +184,11 @@ async function guardNetwork(context, label, strict = true) {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin !== origin && frame.feedHost && url.hostname === frame.feedHost) {
-      // A calendar feed the frame subscribes to: answered here (never reaches a real host).
+      // A calendar feed the frame subscribes to: answered here (never reaches a real host). `feed: "empty"` is a healthy feed with no events.
       if (frame.feed === "hang") return;
+      if (frame.feed === "empty") return route.fulfill({ status: 200, contentType: "text/calendar", body: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Orbyn match//EN\r\nEND:VCALENDAR\r\n" });
+      // `feed: "settings"`: the healthy Public holidays feed is read; the failed School holidays feed stays a 404, so its seeded error stands.
+      if (frame.feed === "settings" && url.pathname.includes("public")) return route.fulfill({ status: 200, contentType: "text/calendar", body: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Orbyn match//EN\r\nEND:VCALENDAR\r\n" });
       return route.fulfill({ status: 404, contentType: "text/plain", body: "not found" });
     }
     if (url.origin !== origin) {
@@ -229,7 +245,7 @@ async function ours(theme, size = sizeOf(), suffix = "") {
   // The sidebar's width (180 to 420 px) is kept on the device; a narrow-content frame sets it.
   if (frame.window?.side) await page.addInitScript((w) => localStorage.setItem("orbyn-planner.sidebar-width", String(w)), frame.window.side);
   if (frame.prefs) await page.addInitScript((prefs) => localStorage.setItem("orbyn-planner.prefs", JSON.stringify(prefs)), frame.prefs);
-  const query = new URLSearchParams({ scenario: frame.scenario, route: frame.route, theme, ...(frame.now ? { now: frame.now } : {}), ...(frame.page ? { page: frame.page } : {}), ...(frame.loading ? { loading: "1" } : {}), ...(frame.account === false ? { account: "0" } : frame.account === "out" ? { account: "out" } : {}) });
+  const query = new URLSearchParams({ scenario: frame.scenario, route: frame.route, theme, ...(frame.now ? { now: frame.now } : {}), ...(frame.page ? { page: frame.page } : {}), ...(frame.loading ? { loading: "1" } : {}), ...(frame.task ? { task: frame.task } : {}), ...(frame.persist ? { persist: frame.persist } : {}), ...(frame.protection ? { protection: "1" } : {}), ...(frame.readReminder ? { read: frame.readReminder } : {}), ...(frame.permission ? { permission: frame.permission } : {}), ...(frame.deleted ? { deleted: "1" } : {}), ...(frame.deviceData ? { deviceData: frame.deviceData } : {}), ...(frame.pendingProtection === false ? { pending: "0" } : {}), ...(frame.preview ? { preview: frame.preview } : {}), ...(frame.account === false ? { account: "0" } : frame.account === "out" ? { account: "out" } : {}) });
   await page.goto(`${origin}/tools/match/index.html?${query}${frame.hash ? `#${frame.hash}` : ""}`);
   await page.waitForSelector(".app, .authcard, h1", { timeout: 20000 });
   if (frame.offline) await context.setOffline(true);
@@ -260,7 +276,7 @@ async function design(theme) {
   const context = await browser.newContext({ viewport: { width: 1300, height: 1500 }, locale: LOCALE, timezoneId: TIME_ZONE, deviceScaleFactor: 1 });
   await guardNetwork(context, "design", false);
   const page = await context.newPage();
-  await page.goto(`${origin}/__match/${frame.designPage === "account" ? "account" : "design"}.html`);
+  await page.goto(`${origin}/__match/${frame.designPage === "native" ? "native" : frame.designPage === "account" ? "account" : "design"}.html`);
   await page.evaluate(() => document.fonts.ready);
   const handle = await page.evaluateHandle(([id, index]) => document.querySelectorAll(`#${id} .app`)[index], [frame.design, frame.app ?? 0]);
   const app = handle.asElement();

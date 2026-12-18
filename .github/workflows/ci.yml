@@ -448,7 +448,11 @@ jobs:
       # them (a no-op in effect on a hosted image, where the next step installs the same stable toolchain anyway).
       - if: env.RUN == 'true'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - if: env.RUN == 'true'
+      # The Windows image does not provide the unzip command required by install-action's release archive.
+      - name: Install cargo-audit (Windows)
+        if: env.RUN == 'true' && runner.os == 'Windows'
+        run: cargo install cargo-audit --version '=0.23.0' --locked
+      - if: env.RUN == 'true' && runner.os != 'Windows'
         uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-audit

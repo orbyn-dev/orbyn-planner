@@ -1,8 +1,7 @@
 import { browserStorage } from "../../lib/browserStorage";
-import { compareDue } from "../../core/planner/dates";
 import type { Priority, Task, TaskList } from "../../core/planner/types";
 import { LANES, LANE_LABELS, laneOf, type Lane } from "../../core/planner/taskStatus";
-import { groupTasks, sortByDue, type TaskGroup } from "./selectors";
+import { compareDueTimedFirst, groupTasks, sortByDue, type TaskGroup } from "./selectors";
 
 /** How the Tasks list and board are arranged. Kept on this device only, as a convenience. */
 export interface ViewOptions {
@@ -55,8 +54,9 @@ const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2, none: 3 };
 /** Orders tasks by `by`; a task without a date comes last, and `descending` reverses the whole order. */
 export function sortTasks(tasks: readonly Task[], by: "due" | "priority" | "created" | "name", descending = false): Task[] {
   const compare = (a: Task, b: Task): number => {
-    if (by === "due") return compareDue(a.due, b.due) || a.createdAt.localeCompare(b.createdAt);
-    if (by === "priority") return RANK[a.priority] - RANK[b.priority] || compareDue(a.due, b.due) || a.createdAt.localeCompare(b.createdAt);
+    // A time on the day comes before the day alone (the same order Today and the old work-list use).
+    if (by === "due") return compareDueTimedFirst(a.due, b.due) || a.createdAt.localeCompare(b.createdAt);
+    if (by === "priority") return RANK[a.priority] - RANK[b.priority] || compareDueTimedFirst(a.due, b.due) || a.createdAt.localeCompare(b.createdAt);
     if (by === "created") return a.createdAt.localeCompare(b.createdAt);
     return a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.createdAt.localeCompare(b.createdAt);
   };

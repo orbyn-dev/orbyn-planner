@@ -11,9 +11,9 @@ import { createMockEngine } from "../../src/testing/MockEngine";
 import { ACCOUNT } from "./fixture";
 
 /** Services of a trusted device of an account with two more trusted devices, named Sam Arden. */
-export async function pretendAccount(): Promise<AuthServices> {
+export async function pretendAccount(options: { protection?: boolean } = {}): Promise<AuthServices> {
   registerAuthCrypto(realAuthCrypto()); // the planner syncs only when its crypto module is there
-  const rig = await createSyncRig({ third: true });
+  const rig = await createSyncRig({ third: true, protectionChange: options.protection });
   await rig.a.services.tokens.set({ ...rig.a.session, name: ACCOUNT.name, email: ACCOUNT.email });
   // The keys belong to the email the person is signed in with, so a password sign-in again ("Confirm it’s you") is the same account, not another one.
   await rig.a.keys.saveIdentity({ accountId: rig.a.session.accountId, deviceId: rig.a.session.deviceId, email: ACCOUNT.email });

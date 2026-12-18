@@ -64,6 +64,22 @@ describe("SyncLine", () => {
     }
   });
 
+  it("leaves Retry and the offline list out of action while a dialog holds the background", async () => {
+    const onRetry = vi.fn();
+    const one = [{ id: "t1", label: "Pick up dry cleaning", at: "2026-11-07T09:41:00" }];
+    const { unmount } = render(<SyncLine status={{ kind: "error" }} onRetry={onRetry} disabled />);
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toBeDisabled();
+    await userEvent.click(retry);
+    expect(onRetry).not.toHaveBeenCalled();
+    unmount();
+    render(<SyncLine status={{ kind: "offline", waiting: 1 }} waiting={one} disabled />);
+    const pill = screen.getByRole("button", { name: /Offline/ });
+    expect(pill).toBeDisabled();
+    await userEvent.click(pill);
+    expect(screen.queryByRole("region", { name: "Waiting to sync" })).toBeNull();
+  });
+
   it("calls onRetry", async () => {
     const onRetry = vi.fn();
     render(<SyncLine status={{ kind: "error" }} onRetry={onRetry} />);

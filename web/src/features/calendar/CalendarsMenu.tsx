@@ -33,13 +33,14 @@ export function CalendarsMenu() {
   };
 
   return (
-    <div className="sync-wrap">
-      <button ref={anchor} type="button" className="ghost cal-btn" aria-label="Calendars" title="Calendars" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="sync-wrap cv-calwrap">
+      <button ref={anchor} type="button" className={`ghost sm cal-btn cv-calbtn${open ? " on" : ""}`} aria-label="Calendars" title="Calendars" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="cal" small />
         <span className="lbl">Calendars</span>
+        <span className="chev" aria-hidden="true"><Icon name="down" small /></span>
       </button>
       {open && (
-        <div ref={menu} className="card popover cal-menu" role="menu" aria-label="Calendars" onKeyDown={onKey}>
+        <div ref={menu} className="card popover cal-menu cv-menu" role="menu" aria-label="Calendars" onKeyDown={onKey}>
           <div className="grp">Calendars</div>
           {calendars.map((c) => (
             <button
@@ -48,7 +49,7 @@ export function CalendarsMenu() {
               role="menuitemcheckbox"
               aria-checked={c.visible}
               disabled={!ready}
-              className="mi"
+              className="mi cv-mi"
               onClick={() => store.updateCalendar(c.id, { visible: !c.visible })}
             >
               <span className={c.visible ? "check done" : "check"} aria-hidden="true" />
@@ -61,7 +62,7 @@ export function CalendarsMenu() {
           <button
             type="button"
             role="menuitem"
-            className="mi"
+            className="mi manage"
             onClick={() => {
               setOpen(false);
               setSettingsTarget("Calendars");

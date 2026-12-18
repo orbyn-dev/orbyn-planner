@@ -133,7 +133,7 @@ function Panel({ task }: { task: Task }) {
   const panel = (
     <aside
       ref={ref}
-      className="task-panel"
+      className={phone ? "task-panel pn-panel" : "task-panel"}
       role={phone ? "dialog" : "complementary"}
       aria-modal={phone ? "true" : undefined}
       aria-label="Task"
@@ -165,57 +165,61 @@ function Panel({ task }: { task: Task }) {
         </button>
       </div>
 
-      <DueRow due={task.due} now={now} weekStart={prefs.weekStart} style={needsAction(task, now) ? { color: "var(--amber-text)" } : undefined} onChange={setDue} />
-      <ListRow lists={lists} value={task.listId} onChange={(listId) => store.updateTask(task.id, { listId })} onCreate={(name, colour) => store.addList(name, colour as ListColour).id} />
-      <TagsRow tags={tags} taskTags={task.tags} max={MAX_TAGS_PER_TASK} onToggle={(id, on) => store.setTaskTag(task.id, id, on)} onCreate={(name, colour) => {
-        // An existing tag of that name is used, not made twice.
-        return tags.find((t) => t.deletedAt === null && t.name.toLowerCase() === name.toLowerCase()) ?? store.addTag(name, colour);
-      }} />
-      <PriorityRow value={task.priority} onChange={(priority) => store.updateTask(task.id, { priority })} />
-      <RepeatRow rule={task.repeat?.repeat ?? null} start={dayValue || today} onChange={(rule) => edit({ repeat: rule })} />
-      <ReminderRow value={task.reminder} onChange={(reminder) => store.updateTask(task.id, { reminder })} />
-      <StatusRow task={task} onChange={(status) => store.updateTask(task.id, { status })} />
-      {task.reminder !== null && !task.due && <p className="t3 hint">Set a due date to get this reminder.</p>}
-      {projects.length > 0 && (
-        <>
-          <div className="kv">
-            <span>Project</span>
-            <b className="ctl">
-              <select
-                className="inp"
-                aria-label="Project"
-                value={task.projectId ?? ""}
-                onChange={(e) => store.updateTask(task.id, { projectId: e.target.value || null, sectionId: null })}
-              >
-                <option value="">None</option>
-                {projects.filter((p) => !p.archived || p.id === task.projectId).map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </b>
-          </div>
-          {project && project.sections.length > 0 && (
+      <div className="tp-props">
+        <DueRow due={task.due} now={now} weekStart={prefs.weekStart} style={needsAction(task, now) ? { color: "var(--amber-text)" } : undefined} onChange={setDue} />
+        <ListRow lists={lists} value={task.listId} onChange={(listId) => store.updateTask(task.id, { listId })} onCreate={(name, colour) => store.addList(name, colour as ListColour).id} />
+        <TagsRow tags={tags} taskTags={task.tags} max={MAX_TAGS_PER_TASK} onToggle={(id, on) => store.setTaskTag(task.id, id, on)} onCreate={(name, colour) => {
+          // An existing tag of that name is used, not made twice.
+          return tags.find((t) => t.deletedAt === null && t.name.toLowerCase() === name.toLowerCase()) ?? store.addTag(name, colour);
+        }} />
+        <PriorityRow value={task.priority} onChange={(priority) => store.updateTask(task.id, { priority })} />
+        <RepeatRow rule={task.repeat?.repeat ?? null} start={dayValue || today} onChange={(rule) => edit({ repeat: rule })} />
+        <ReminderRow value={task.reminder} onChange={(reminder) => store.updateTask(task.id, { reminder })} />
+        <StatusRow task={task} onChange={(status) => store.updateTask(task.id, { status })} />
+        {task.reminder !== null && !task.due && <p className="t3 hint">Set a due date to get this reminder.</p>}
+        {projects.length > 0 && (
+          <>
             <div className="kv">
-              <span>Section</span>
+              <span>Project</span>
               <b className="ctl">
                 <select
-                  className="inp"
-                  aria-label="Section"
-                  value={task.sectionId ?? ""}
-                  onChange={(e) => store.updateTask(task.id, { sectionId: e.target.value || null })}
+                  className="inp rowval"
+                  aria-label="Project"
+                  value={task.projectId ?? ""}
+                  onChange={(e) => store.updateTask(task.id, { projectId: e.target.value || null, sectionId: null })}
                 >
-                  <option value="">No section</option>
-                  {inOrder(project.sections).map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
+                  <option value="">None</option>
+                  {projects.filter((p) => !p.archived || p.id === task.projectId).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
+                <Icon name="down" small />
               </b>
             </div>
-          )}
-        </>
-      )}
+            {project && project.sections.length > 0 && (
+              <div className="kv">
+                <span>Section</span>
+                <b className="ctl">
+                  <select
+                    className="inp rowval"
+                    aria-label="Section"
+                    value={task.sectionId ?? ""}
+                    onChange={(e) => store.updateTask(task.id, { sectionId: e.target.value || null })}
+                  >
+                    <option value="">No section</option>
+                    {inOrder(project.sections).map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                  <Icon name="down" small />
+                </b>
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
-      <div className="bh">
+      <div className="bh tp-sec">
         <b>Checklist</b>
         <span>{task.checklist.length > 0 ? `${doneSteps} of ${task.checklist.length}` : ""}</span>
       </div>
@@ -252,10 +256,11 @@ function Panel({ task }: { task: Task }) {
           addStep();
         }}
       >
+        <Icon name="plus" small />
         <input className="field" aria-label="Add a step" placeholder="Add a step" value={step} onChange={(e) => setStep(e.target.value)} />
       </form>
 
-      <div className="bh"><b>Notes</b><span></span></div>
+      <div className="bh tp-sec"><b>Notes</b><span></span></div>
       <textarea
         className="field notes"
         aria-label="Notes"
@@ -305,25 +310,30 @@ export function TaskPanelState({ taskId, ready }: { taskId: string; ready: boole
           <span className="check" aria-hidden="true" />
           <span className="skel" style={{ width: "var(--sp-220)", height: "var(--sp-16)" }} />
         </div>
-        <span role="status" className="t3 line"><span className="spin" aria-hidden="true" />Loading this task</span>
-        {["Due", "List", "Priority", "Repeat", "Reminder"].map((label) => (
-          <div className="kv" key={label}>
-            <span>{label}</span>
-            <span className="skel" style={{ width: "var(--sp-90)" }} />
-          </div>
-        ))}
+        <div className="tp-loading" role="status"><span className="spin" aria-hidden="true" />Loading this task</div>
+        <div className="tp-props">
+          {["Due", "List", "Priority", "Repeat", "Reminder"].map((label) => (
+            <div className="kv" key={label}>
+              <span>{label}</span>
+              <span className="skel" style={{ width: "var(--sp-90)" }} />
+            </div>
+          ))}
+        </div>
       </aside>
     );
   }
   return (
     <aside className="task-panel" role="complementary" aria-label="Task" data-for={taskId}>
-      <div className="card red-ring" role="alert">
-        <span className="line"><span className="pv-red"><Icon name="alert" small /></span><b>Couldn’t open this task</b></span>
-        <span className="t3">It may have been deleted on another device, or your connection dropped. Your other tasks are fine.</span>
-        <span className="line">
-          <button type="button" className="ghost" onClick={ui.closeTask}>Close</button>
-          <button type="button" className="btn" onClick={() => again((n) => n + 1)}>Try again</button>
-        </span>
+      <div className="error-card" role="alert">
+        <span className="error-icon" aria-hidden="true"><Icon name="alert" /></span>
+        <div className="error-copy">
+          <b>Couldn’t open this task</b>
+          <p>It may have been deleted on another device, or your connection dropped. Your other tasks are fine.</p>
+          <div className="error-actions">
+            <button type="button" className="ghost" onClick={ui.closeTask}>Close</button>
+            <button type="button" className="btn" onClick={() => again((n) => n + 1)}>Try again</button>
+          </div>
+        </div>
       </div>
     </aside>
   );
