@@ -52,16 +52,19 @@ export function systemTheme(): Theme {
   return dark ? "dark" : "light";
 }
 
-/** The dark theme the person chose; a stored "Dim" choice from before this setting counts as Dim. */
-export function readDarkTheme(): DarkTheme {
+function explicitDarkTheme(): DarkTheme | null {
   if (unsavedDark) return unsavedDark;
   try {
     const value = localStorage.getItem(DARK_KEY);
-    if (value === "dark" || value === "dim") return value;
-    return localStorage.getItem(THEME_KEY) === "dim" ? "dim" : "dark";
+    return value === "dark" || value === "dim" ? value : null;
   } catch {
-    return "dark";
+    return null;
   }
+}
+
+/** A Dim choice made before the dark-variant setting existed also counts as Dim. */
+export function readDarkTheme(): DarkTheme {
+  return explicitDarkTheme() ?? (currentChoice() === "dim" ? "dim" : "dark");
 }
 
 export function setDarkTheme(theme: DarkTheme): void {
@@ -84,6 +87,10 @@ export function applyChoice(choice: ThemeChoice): void {
 }
 
 export function chooseTheme(choice: ThemeChoice): void {
+  // Preserve the only record of a legacy Dim preference before replacing the active choice.
+  if ((choice === "light" || choice === "system") && currentChoice() === "dim" && !explicitDarkTheme()) {
+    setDarkTheme("dim");
+  }
   storeChoice(choice);
   applyChoice(choice);
   notify();
