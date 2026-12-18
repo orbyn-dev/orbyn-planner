@@ -3,9 +3,10 @@ import { useNow } from "../../state/clock";
 import { useUi } from "../../ui/product/UiProvider";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { describeParse, parseQuickAdd } from "./quickAdd";
+import { Icon } from "../../ui/primitives/Icon";
 
 /** `listId` is where a task goes when the words name no list of their own (the open list on the Lists page). */
-export function QuickAddField({ listId, example = "Call Sam tomorrow 3pm #work !high" }: { listId?: string; example?: string } = {}) {
+export function QuickAddField({ listId, example = "Call Sam tomorrow 3pm #work !high", className, withIcon = false }: { listId?: string; example?: string; className?: string; /** The Lists pilot's quick add: the plus and the pill field. */ withIcon?: boolean } = {}) {
   const store = useStore();
   const lists = usePlannerSelector((state) => state.lists);
   const ready = usePlannerSelector((state) => state.ready);
@@ -21,8 +22,9 @@ export function QuickAddField({ listId, example = "Call Sam tomorrow 3pm #work !
   const preview = keep ? "" : describeParse(parsed, lists, now);
 
   return (
-    <div className="addbar">
+    <div className={className ? `addbar ${className}` : "addbar"}>
     <form
+      className={withIcon ? "quick-add-form" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         if (!typed) return;
@@ -31,6 +33,7 @@ export function QuickAddField({ listId, example = "Call Sam tomorrow 3pm #work !
         setText("");
       }}
     >
+      {withIcon && <Icon name="plus" small />}
       <input
         className="field"
         aria-label="Add a task"

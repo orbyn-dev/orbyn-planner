@@ -13,6 +13,7 @@ import type { Repeat } from "../../core/planner/repeat";
 import { PRIORITIES, type Priority } from "../../core/planner/types";
 import { RepeatPicker } from "./RepeatPicker";
 import { TASK_REMINDERS } from "./reminder";
+import { Icon } from "../../ui/primitives/Icon";
 
 /** The "New task" card: a title, and the details a person can fill in right away. */
 export function NewTaskDialog() {
@@ -68,7 +69,7 @@ export function NewTaskDialog() {
   return (
     <Portal>
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && ui.closeNewTask()}>
-      <div ref={ref} className="authcard" style={{ width: "var(--sp-480)" }} role="dialog" aria-modal="true" aria-label="New task" tabIndex={-1}>
+      <div ref={ref} className="authcard nt-dialog" role="dialog" aria-modal="true" aria-label="New task" tabIndex={-1}>
         <b className="card-title">New task</b>
         <form
           className="form"
@@ -81,15 +82,20 @@ export function NewTaskDialog() {
           <input id="nt-title" className="field" data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} />
           <WhenField label="Due" kind="task" value={due} now={now} weekStart={prefs.weekStart} onChange={setDue} />
           <label htmlFor="nt-list">List</label>
+          <div className="nt-select">
           <select id="nt-list" className="field" value={listId} onChange={(e) => setListId(e.target.value)}>
             {lists.map((l) => (
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
           </select>
+          <Icon name="down" small />
+          </div>
+          <div className="nt-rows">
           <div className="kv">
             <label htmlFor="nt-repeat-slot">Repeat</label>
             <b className="ctl" id="nt-repeat-slot">
               <RepeatPicker value={repeat} start={day || dateKey(now)} onChange={setRepeat} />
+              <Icon name="down" small />
             </b>
           </div>
           <div className="kv">
@@ -100,6 +106,7 @@ export function NewTaskDialog() {
                   <option key={r.label} value={r.value ?? ""}>{r.label}</option>
                 ))}
               </select>
+              <Icon name="down" small />
             </b>
           </div>
           <div className="kv">
@@ -110,11 +117,14 @@ export function NewTaskDialog() {
                   <option key={p} value={p}>{p === "none" ? "None" : p[0]!.toUpperCase() + p.slice(1)}</option>
                 ))}
               </select>
+              <Icon name="down" small />
             </b>
+          </div>
           </div>
           {projects.some((p) => !p.archived) && (
             <>
               <label htmlFor="nt-project">Project</label>
+              <div className="nt-select">
               <select
                 id="nt-project"
                 className="field"
@@ -129,15 +139,20 @@ export function NewTaskDialog() {
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
+              <Icon name="down" small />
+              </div>
               {project && project.sections.length > 0 && (
                 <>
                   <label htmlFor="nt-section">Section</label>
+                  <div className="nt-select">
                   <select id="nt-section" className="field" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
                     <option value="">No section</option>
                     {inOrder(project.sections).map((sec) => (
                       <option key={sec.id} value={sec.id}>{sec.name}</option>
                     ))}
                   </select>
+                  <Icon name="down" small />
+                  </div>
                 </>
               )}
             </>

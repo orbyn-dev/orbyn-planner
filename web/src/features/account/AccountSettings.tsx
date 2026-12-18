@@ -38,7 +38,7 @@ function SignOutDialog({ onClose }: { onClose: () => void }) {
     void auth.signOut({ removePlanner, keepDevice: !removePlanner });
   };
   return (
-    <Modal label="Sign out" onClose={onClose}>
+    <Modal label="Sign out" className="sign-out-dialog" onClose={onClose}>
       <b className="card-title">Sign out</b>
       <p>Remove this account’s planner from this browser?</p>
       <p className="t3 small">Remove deletes its lists, tasks and any changes not yet sent from this browser; your other devices keep theirs. Keep leaves them here, and they open again only when this same account signs in. It stays on this browser unencrypted.</p>
@@ -57,7 +57,7 @@ export function AddDeviceSteps() {
   return (
     <ol className="steps">
       <li>On the new device, open Orbyn Planner and sign in with your email and password.</li>
-      <li>It will say it is waiting for approval. Come back here and choose Approve next to it.</li>
+      <li>In Orbyn Account, open Devices. Choose Approve for a pending device or Connect encrypted data for a signed-in device.</li>
       <li>Both devices show the same 6 digits. If they match, choose They match on each.</li>
     </ol>
   );

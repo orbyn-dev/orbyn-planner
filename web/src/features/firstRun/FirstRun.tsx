@@ -105,30 +105,33 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
 
   if (step === 0) {
     return (
-      <div className="first-run" role="region" aria-label="Welcome to Orbyn Planner">
-        <h1 className="fr-title">Welcome to Orbyn Planner</h1>
-        <p className="t3">Set up your week in a minute. You can change all of this later in Settings.</p>
-        <ol className="fr-tiles">
-          {["When your week starts", "Add a calendar", "Make your first list"].map((label, i) => (
-            <li key={label} className="stat"><small>Step {i + 1}</small><b>{label}</b></li>
-          ))}
-        </ol>
-        <div className="fr-actions fr-welcome-actions">
-          <button type="button" className="ghost" onClick={skip}>Skip for now</button>
-          <button type="button" className="btn" onClick={() => setStep(1)}>Start</button>
+      <div className="fr-wrap" role="region" aria-label="Welcome to Orbyn Planner">
+        <div className="fr-inner">
+          <h1 className="fr-title">Welcome to Orbyn Planner</h1>
+          <p className="fr-sub">Set up your week in a minute. You can change all of this later in Settings.</p>
+          <ol className="fr-tiles">
+            {["When your week starts", "Add a calendar", "Make your first list"].map((label, i) => (
+              <li key={label} className="fr-tile"><small>Step {i + 1}</small><b>{label}</b></li>
+            ))}
+          </ol>
+          <div className="fr-actions fr-welcome-actions">
+            <button type="button" className="btn ghost" onClick={skip}>Skip for now</button>
+            <button type="button" className="btn" onClick={() => setStep(1)}>Start</button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="first-run fr-steps" role="region" aria-label={`First run, step ${step} of 3`}>
+    <div className="fr-wrap" role="region" aria-label={`First run, step ${step} of 3`}>
+      <div className="fr-inner steps">
       <div className="fr-step">
         <div className="fr-progress">
           <span className="fr-bars" aria-hidden="true">
-            {[1, 2, 3].map((n) => <i key={n} data-on={n <= step} />)}
+            {[1, 2, 3].map((n) => <i key={n} data-on={String(n <= step)} className={n <= step ? "on" : undefined} />)}
           </span>
-          <span className="t3 small">Step {step} of 3</span>
+          <span className="fr-small">Step {step} of 3</span>
         </div>
         {step === 1 && (
           <>
@@ -136,19 +139,21 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
             <p className="t3 fr-lede fr-more">This sets the first column of your calendar and the week in Today.</p>
             <div role="radiogroup" aria-label="Week starts on" className="fr-choices">
               {WEEK_STARTS.map((w) => (
-                <button key={w.id} type="button" role="radio" aria-checked={weekStart === w.id} className="fr-choice fr-pick-card" onClick={() => setWeekStart(w.id)}>
-                  <span className="fr-radio" aria-hidden="true" />
-                  <span className="fr-text">
-                    <b>{w.label}</b>
-                    <small className={w.id === suggested ? undefined : "fr-more"}>{w.id === suggested ? "Suggested for your region" : w.note}</small>
+                <button key={w.id} type="button" role="radio" aria-checked={weekStart === w.id} className={weekStart === w.id ? "fr-choice fr-pick-card on" : "fr-choice fr-pick-card"} onClick={() => setWeekStart(w.id)}>
+                  <span className="fr-pick">
+                    <span className="fr-radio" aria-hidden="true" />
+                    <span className="fr-text">
+                      <b>{w.label}</b>
+                      <small className={w.id === suggested ? undefined : "fr-more"}>{w.id === suggested ? "Suggested for your region" : w.note}</small>
+                    </span>
                   </span>
                 </button>
               ))}
             </div>
             <span id="fr-days-label" className="fr-label">Days shown</span>
-            <div role="radiogroup" aria-labelledby="fr-days-label" className="seg">
+            <div role="radiogroup" aria-labelledby="fr-days-label" className="seg fr-days">
               {([7, 5] as const).map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={weekDays === n} className="seg-btn" onClick={() => setWeekDays(n)}>
+                <button key={n} type="button" role="radio" aria-checked={weekDays === n} className={weekDays === n ? "seg-btn fr-day on" : "seg-btn fr-day"} onClick={() => setWeekDays(n)}>
                   {n === 7 ? "All 7 days" : "Weekdays only"}
                 </button>
               ))}
@@ -161,8 +166,8 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
             <h1 className="fr-title fr-step-title">Add a calendar</h1>
             <p className="t3 fr-lede">Start with one calendar. You can add more later.</p>
             <div role="radiogroup" aria-label="How to add it" className="fr-choices">
-              <div className="fr-choice" data-selected={source === "create"}>
-                <button type="button" role="radio" aria-checked={source === "create"} aria-labelledby="fr-create-l" aria-describedby="fr-create-h" className="fr-head" onClick={() => setSource("create")}>
+              <div className={source === "create" ? "fr-choice on" : "fr-choice"} data-selected={source === "create"}>
+                <button type="button" role="radio" aria-checked={source === "create"} aria-labelledby="fr-create-l" aria-describedby="fr-create-h" className="fr-pick fr-head" onClick={() => setSource("create")}>
                   <span className="fr-radio" aria-hidden="true" />
                   <span className="fr-text">
                     <b id="fr-create-l">Create a calendar</b>
@@ -178,8 +183,8 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
                   </>
                 )}
               </div>
-              <div className="fr-choice" data-selected={source === "subscribe"}>
-                <button type="button" role="radio" aria-checked={source === "subscribe"} aria-labelledby="fr-sub-l" aria-describedby="fr-sub-h" className="fr-head" disabled={!subscribeOk} onClick={() => setSource("subscribe")}>
+              <div className={source === "subscribe" ? "fr-choice on" : "fr-choice"} data-selected={source === "subscribe"}>
+                <button type="button" role="radio" aria-checked={source === "subscribe"} aria-labelledby="fr-sub-l" aria-describedby="fr-sub-h" className="fr-pick fr-head" disabled={!subscribeOk} onClick={() => setSource("subscribe")}>
                   <span className="fr-radio" aria-hidden="true" />
                   <span className="fr-text">
                     <b id="fr-sub-l">Subscribe to a calendar feed</b>
@@ -197,10 +202,12 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
                 )}
               </div>
               <div className="fr-choice fr-planned" aria-disabled="true">
+                <span className="fr-pick">
                 <span className="fr-radio" aria-hidden="true" />
                 <span className="fr-text">
                   <b>Connect Google or Outlook</b>
                   <small><span className="fr-more">Two-way sync with a calendar you already use. </span><Planned /> <NotAvailable /></small>
+                </span>
                 </span>
               </div>
             </div>
@@ -217,16 +224,19 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
           </>
         )}
         <div className="fr-actions">
-          <button type="button" className="ghost fr-back" onClick={back}>Back</button>
-          {step === 3 && listName.trim() === "" ? (
-            <button type="button" className="link-btn quiet-link fr-skip" onClick={() => finish(false)}>I’ll make lists later</button>
-          ) : (
-            <button type="button" className="link-btn quiet-link fr-skip" onClick={skipOn}>Skip for now</button>
-          )}
-          {step === 1 && <button type="button" className="btn fr-go" onClick={() => { applyWeek(); setStep(2); }}>Continue</button>}
-          {step === 2 && <button type="button" className="btn fr-go" disabled={checking} onClick={() => void continueCalendar()}>Continue</button>}
-          {step === 3 && <button type="button" className="btn fr-go" onClick={() => finish(true)}>Start planning</button>}
+          <button type="button" className="btn ghost fr-back" onClick={back}>Back</button>
+          <div className="right">
+            {step === 3 && listName.trim() === "" ? (
+              <button type="button" className="link-btn quiet-link fr-skip" onClick={() => finish(false)}>I’ll make lists later</button>
+            ) : (
+              <button type="button" className="link-btn quiet-link fr-skip" onClick={skipOn}>Skip for now</button>
+            )}
+            {step === 1 && <button type="button" className="btn fr-go" onClick={() => { applyWeek(); setStep(2); }}>Continue</button>}
+            {step === 2 && <button type="button" className="btn fr-go" disabled={checking} onClick={() => void continueCalendar()}>Continue</button>}
+            {step === 3 && <button type="button" className="btn fr-go" onClick={() => finish(true)}>Start planning</button>}
+          </div>
         </div>
+      </div>
       </div>
     </div>
   );

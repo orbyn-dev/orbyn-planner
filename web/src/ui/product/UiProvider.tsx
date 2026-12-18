@@ -81,8 +81,8 @@ const UiContext = createContext<Ui | null>(null);
 const ToastContext = createContext<{ toasts: ToastState[]; dismissToast: (id: number) => void } | null>(null);
 let toastCounter = 0;
 
-export function UiProvider({ children }: { children: ReactNode }) {
-  const [taskId, setTaskId] = useState<string | null>(null);
+export function UiProvider({ children, initialTaskId = null }: { children: ReactNode; /** Open this task with the panel at first paint (the match kit's panel states). */ initialTaskId?: string | null }) {
+  const [taskId, setTaskId] = useState<string | null>(initialTaskId);
   const [eventKey, setEventKey] = useState<EventKey | null>(null);
   const [dayKey, setDayKey] = useState<string | null>(null);
   const [newEventDate, setNewEventDate] = useState<string | null>(null);
