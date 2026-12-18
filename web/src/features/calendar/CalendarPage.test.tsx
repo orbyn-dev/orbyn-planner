@@ -66,7 +66,7 @@ describe("Week view", () => {
     await open({ seed: seedWeek });
     expect(screen.getByRole("heading", { level: 1, name: "November 2026" })).toBeInTheDocument();
     expect(screen.getByText("Week 45")).toBeInTheDocument();
-    expect(Array.from(document.querySelectorAll(".dh")).map((d) => d.textContent)).toEqual(["Mon 2", "Tue 3", "Wed 4", "Thu 5", "Fri 6", "Sat 7", "Sun 8"]);
+    expect(Array.from(document.querySelectorAll(".cv-dh")).map((d) => d.textContent)).toEqual(["Mon2", "Tue3", "Wed4", "Thu5", "Fri6", "Sat7", "Sun8"]);
 
     const planning = screen.getByRole("button", { name: /Team planning/ });
     const club = screen.getByRole("button", { name: /Book club/ });
@@ -84,6 +84,21 @@ describe("Week view", () => {
     expect(within(side).queryByText("Overlaps")).toBeNull(); // the frame has Events only (Planner Designs v49 calendar-week)
     expect(within(side).getByText("Prepare the launch slides")).toBeInTheDocument();
     expect(within(side).queryByText("Book the dentist")).not.toBeInTheDocument();
+  });
+
+  it("a short event reads its title alone, while an hour or more carries its start time", async () => {
+    await open({
+      seed: (s) => {
+        s.addEvent({ title: "Stand-up", start: "2026-11-06T09:00", end: "2026-11-06T09:30" });
+        s.addEvent({ title: "Planning", start: "2026-11-06T09:30", end: "2026-11-06T10:30" });
+      },
+    });
+    const short = screen.getByRole("button", { name: /Stand-up/ });
+    expect(short).toHaveClass("cv-ev", "short");
+    expect(short).toHaveTextContent(/^Stand-up$/);
+    const long = screen.getByRole("button", { name: /Planning/ });
+    expect(long).not.toHaveClass("short");
+    expect(long).toHaveTextContent("9:30");
   });
 
   it("Due this week lists the late tasks and today's, and says \"1 day late\" for a late one", async () => {
@@ -104,7 +119,7 @@ describe("Week view", () => {
 
   it("the Day and Agenda toolbars have the range between the arrows, as Week does", async () => {
     await open({ seed: seedWeek });
-    const range = () => document.querySelector(".ph .range")?.textContent;
+    const range = () => document.querySelector(".cv-ctl .cv-range")?.textContent;
     expect(range()).toBe("2 – 8 Nov");
     await userEvent.click(screen.getByRole("radio", { name: "Day" }));
     expect(range()).toBe("Fri 6 Nov");
@@ -125,7 +140,7 @@ describe("Week view", () => {
     });
     await userEvent.click(screen.getByRole("radio", { name: "Day" }));
     const side = screen.getByRole("complementary", { name: "Tasks today" });
-    expect(Array.from(side.querySelectorAll(".row .what")).map((e) => e.textContent)).toEqual(["Noon", "Evening", "Date only"]);
+    expect(Array.from(side.querySelectorAll(".cv-trow .what")).map((e) => e.textContent)).toEqual(["Noon", "Evening", "Date only"]);
   });
 
   it("shows an all-day row and the red current-time line in today's column only", async () => {
@@ -167,11 +182,11 @@ describe("Week view", () => {
 
   it("shows the whole week by default, and Monday to Friday when asked", async () => {
     await open({ seed: seedWeek });
-    expect(document.querySelectorAll(".dh")).toHaveLength(7);
+    expect(document.querySelectorAll(".cv-dh")).toHaveLength(7);
     document.getElementById("root")?.remove();
     localStorage.setItem("orbyn-planner.prefs", JSON.stringify({ weekStart: "mon", weekDays: 5 }));
     await open({ seed: seedWeek });
-    expect(Array.from(document.querySelectorAll(".dh")).map((d) => d.textContent)).toEqual(["Mon 2", "Tue 3", "Wed 4", "Thu 5", "Fri 6"]);
+    expect(Array.from(document.querySelectorAll(".cv-dh")).map((d) => d.textContent)).toEqual(["Mon2", "Tue3", "Wed4", "Thu5", "Fri6"]);
   });
 });
 
@@ -206,7 +221,7 @@ describe("Day, Month and Agenda", () => {
     expect(document.querySelector('[data-day="2026-10-26"] .n')?.textContent).toBe("26");
     expect(document.querySelector('[data-day="2026-11-30"] .n')?.textContent).toBe("30");
     expect(document.querySelector('[data-day="2026-12-01"]')).toBeNull();
-    const after = Array.from(document.querySelectorAll(".md.after"));
+    const after = Array.from(document.querySelectorAll(".cv-md.after"));
     expect(after).toHaveLength(6);
     for (const cell of after) {
       expect(cell.textContent).toBe("");
@@ -263,7 +278,7 @@ describe("Day, Month and Agenda", () => {
   it("Agenda says when nothing is coming up", async () => {
     await open();
     await userEvent.click(screen.getByRole("radio", { name: "Agenda" }));
-    expect(screen.getByRole("heading", { name: "Nothing coming up" })).toBeInTheDocument();
+    expect(screen.getByText("Nothing coming up", { selector: "b" })).toBeInTheDocument();
     expect(screen.queryByText(/will appear here/i)).toBeNull();
   });
 });
@@ -381,6 +396,20 @@ describe("Event panel", () => {
     expect(store.getState().events.find((e) => e.title === "Stand-up")!.deletedAt).toBeNull();
   });
 
+  it("with the panel open, Calendar keeps its compact header beside the shared 420 px panel", async () => {
+    await open({ seed: seedWeek });
+    await userEvent.click(screen.getByRole("radio", { name: "Agenda" }));
+    await userEvent.click(screen.getByRole("button", { name: /Team planning/ }));
+    const panel = screen.getByRole("complementary", { name: "Event" });
+    expect(document.querySelector(".cv-head.compact")).not.toBeNull();
+    expect(document.querySelector(".cv-nwbar")).not.toBeNull();
+    expect(document.querySelector(".cv-agenda.compact")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "New event" })).toBeEnabled(); // the top-row action stays
+    await userEvent.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(document.querySelector(".cv-head.compact")).toBeNull();
+    expect(document.querySelector(".cv-agenda.compact")).toBeNull();
+  });
+
   it("duplicates an event", async () => {
     const store = await open({ seed: seedWeek });
     await userEvent.click(screen.getByRole("button", { name: /Lunch with Maya/ }));
@@ -440,10 +469,12 @@ describe("Calendar toolbar (Planner Designs v47)", () => {
     for (const view of ["Month", "Week", "Day", "Agenda"]) {
       await userEvent.click(screen.getByRole("radio", { name: view }));
       expect(screen.getByRole("radio", { name: view })).toBeChecked();
-      const acts = document.querySelector(".ph .acts")!;
+      const acts = document.querySelector(".cv-ctl")!;
       const order = [...acts.querySelectorAll("button, [role=radiogroup]")].filter((e) => !e.closest("[role=radiogroup]") || e.getAttribute("role") === "radiogroup").map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim());
-      expect(order.filter((x) => x !== "Today"), view).toEqual(["Previous", "Next", "View", "Calendars", "New event"]);
+      expect(order.filter((x) => x !== "Today"), view).toEqual(["Previous", "Next", "View", "Calendars"]);
       expect(within(acts as HTMLElement).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Month", "Week", "Day", "Agenda"]);
+      // New event is the shell top-row action now, in every view.
+      expect(screen.getByRole("button", { name: "New event" }).closest(".topbar")).not.toBeNull();
     }
   });
 
@@ -451,7 +482,7 @@ describe("Calendar toolbar (Planner Designs v47)", () => {
     await open();
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    const buttons = [...document.querySelectorAll(".ph .acts > button")].map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+    const buttons = [...document.querySelectorAll(".cv-ctl > button")].map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
     expect(buttons.slice(0, 3)).toEqual(["Previous", "Today", "Next"]);
     await userEvent.click(screen.getByRole("button", { name: "Today" }));
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -662,23 +693,23 @@ describe("the week header, today's column and the arrow keys", () => {
     await screen.findByRole("heading", { level: 1, name: /2026/ });
   };
   const saturday = new Date(2026, 10, 7, 10, 0);
-  const dh = () => Array.from(document.querySelectorAll(".dh")).map((d) => d.textContent);
+  const dh = () => Array.from(document.querySelectorAll(".cv-dh")).map((d) => d.textContent);
 
   it("seven columns Mon 2 to Sun 8, today has the pill and a soft fill, the range is beside the arrows, and no Today button on the current week", async () => {
     await openAt(saturday);
-    expect(dh()).toEqual(["Mon 2", "Tue 3", "Wed 4", "Thu 5", "Fri 6", "Sat 7", "Sun 8"]);
-    expect(document.querySelector(".dh.today")).toHaveTextContent("Sat 7");
-    expect(document.querySelector('.dcol.today')).toHaveAttribute("data-day", "2026-11-07");
-    expect(document.querySelectorAll(".dcol.today")).toHaveLength(1);
+    expect(dh()).toEqual(["Mon2", "Tue3", "Wed4", "Thu5", "Fri6", "Sat7", "Sun8"]);
+    expect(document.querySelector(".cv-dh.today")).toHaveTextContent("Sat7");
+    expect(document.querySelector('.cv-dcol.today')).toHaveAttribute("data-day", "2026-11-07");
+    expect(document.querySelectorAll(".cv-dcol.today")).toHaveLength(1);
     expect(screen.getByText("2 – 8 Nov")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
   });
 
   it("weekdays only: Mon to Fri, no column marked, no current-time line, no Today button (this is the current week)", async () => {
     await openAt(saturday, { weekStart: "mon", weekDays: 5 });
-    expect(dh()).toEqual(["Mon 2", "Tue 3", "Wed 4", "Thu 5", "Fri 6"]);
-    expect(document.querySelector(".dh.today")).toBeNull();
-    expect(document.querySelector(".dcol.today")).toBeNull();
+    expect(dh()).toEqual(["Mon2", "Tue3", "Wed4", "Thu5", "Fri6"]);
+    expect(document.querySelector(".cv-dh.today")).toBeNull();
+    expect(document.querySelector(".cv-dcol.today")).toBeNull();
     expect(screen.queryByTestId("now")).toBeNull();
     expect(screen.getByText("2 – 8 Nov")).toBeInTheDocument(); // the range is the whole week
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -687,10 +718,10 @@ describe("the week header, today's column and the arrow keys", () => {
   it("another week: the arrows step a week, Today appears and jumps back, and nothing is marked as today", async () => {
     await openAt(saturday);
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(dh()).toEqual(["Mon 9", "Tue 10", "Wed 11", "Thu 12", "Fri 13", "Sat 14", "Sun 15"]);
+    expect(dh()).toEqual(["Mon9", "Tue10", "Wed11", "Thu12", "Fri13", "Sat14", "Sun15"]);
     expect(screen.getByText("9 – 15 Nov")).toBeInTheDocument();
     expect(screen.getByText("Week 46")).toBeInTheDocument();
-    expect(document.querySelector(".dh.today")).toBeNull();
+    expect(document.querySelector(".cv-dh.today")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Today" }));
     expect(screen.getByText("2 – 8 Nov")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -862,8 +893,7 @@ it("guards event actions while historical records are still loading", async () =
   const reopened = screen.getByRole("dialog", { name: "New event" });
   await userEvent.type(within(reopened).getByLabelText("Title"), "New meeting");
   await act(async () => { release(); await store.ready; });
-  expect(within(reopened).getByRole("button", { name: "Add event" })).toBeEnabled();
-  expect(within(panel).getByRole("button", { name: "Duplicate" })).toBeEnabled();
+  expect(within(reopened).getByRole("button", { name: "Add event" })).toBeEnabled();  expect(within(panel).getByRole("button", { name: "Duplicate" })).toBeEnabled();
   expect(store.getState().events).toHaveLength(1);
   store.close(); globalThis.indexedDB = original;
 });

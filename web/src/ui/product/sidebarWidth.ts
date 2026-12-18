@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 
-/** The sidebar's width, as in Engineering: 180 to 420 px, 224 until it is dragged, kept on this device. */
+/** The sidebar's width: 180 to 420 px, 260 until it is dragged, kept on this device. */
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 420;
-export const SIDEBAR_DEFAULT = 224;
+export const SIDEBAR_DEFAULT = 260;
 export const SIDEBAR_STEP = 16;
 const KEY = "orbyn-planner.sidebar-width";
 

@@ -52,18 +52,21 @@ describe.skipIf(!engineUrl)("a real engine, the real module", () => {
     expect((await a.services.api.protectionChain(1)).links).toEqual([]);
     expect(await signStandardProtection(a.services, first)).toBe(true);
 
-    // Device D signs in with the same password and is pending.
+    // Signing in enrolls D for account access. Key trust still requires the comparison.
     const second = await signIn(d.services, { email, password });
-    expect(second.deviceState).toBe("pending");
+    expect(second.deviceState).toBe("trusted");
     expect(second.deviceId).not.toBe(first.deviceId);
 
-    // A starts the approval for the pending device it finds in its list.
+    // A starts a signed comparison for the enrolled peer in its list.
     const list = await a.services.api.devices();
-    const pending = list.devices.find((x) => x.id === second.deviceId)!;
-    expect(pending.state).toBe("pending");
-    const approver = new ApproverController(a.services, first, pending);
-    const device = new DeviceController(d.services, second);
+    const peer = list.devices.find((x) => x.id === second.deviceId)!;
+    expect(peer).toMatchObject({ state: "trusted", approved_by: null, approval_signature: null });
+    expect(await a.services.engine.run(first, (e) => e.verifyDevices(list))).toEqual([first.deviceId]);
+    expect(await d.services.engine.run(second, (e) => e.verifyDevices(list))).toEqual([second.deviceId]);
+    const approver = new ApproverController(a.services, first, peer);
+    const device = new DeviceController(d.services, second, true);
     void approver.start();
+    await until("the signed pairing request", () => approver.getState().phase === "waiting");
     void device.run();
 
     // Both screens reach the digits, and they are the same six.
@@ -75,10 +78,10 @@ describe.skipIf(!engineUrl)("a real engine, the real module", () => {
     expect(onD.sas).toBe(onA.sas);
     expect(onA.fingerprint).toMatch(/\S/);
 
-    // The person confirms on each. Nothing is trusted until both have.
+    // The person confirms on each. The peer receipt appears only after both have confirmed.
     void approver.confirm();
     await until("the approver to wait for the new device", () => approver.getState().phase === "finishing");
-    expect((await a.services.api.devices()).devices.find((x) => x.id === second.deviceId)!.state).toBe("pending");
+    expect((await a.services.api.devices()).devices.find((x) => x.id === second.deviceId)).toMatchObject({ state: "trusted", approved_by: null, approval_signature: null });
     device.confirm();
     await until("both to finish", () => approver.getState().phase === "done" && device.getState().phase === "trusted");
 
@@ -86,7 +89,9 @@ describe.skipIf(!engineUrl)("a real engine, the real module", () => {
     const after = await a.services.api.devices();
     expect(after.devices.map((x) => x.state).sort()).toEqual(["trusted", "trusted"]);
     const current = await d.services.api.currentDevice();
-    expect(current.device.state).toBe("trusted");
+    expect(current.device).toMatchObject({
+      state: "trusted", approved_by: first.deviceId, approval_signature: expect.any(String), approval_id: expect.any(String),
+    });
     const seenByD = new Set(await d.services.engine.run(second, (e) => e.verifyDevices(after)));
     expect(seenByD.has(first.deviceId)).toBe(true); // D pinned A through the digits, not through the server's word
     expect(seenByD.has(second.deviceId)).toBe(true);
@@ -101,10 +106,10 @@ describe.skipIf(!engineUrl)("a real engine, the real module", () => {
     const chain = await a.services.api.protectionChain(1);
     expect(chain.links.map((l) => [l.seq, l.level, l.signer_device_id])).toEqual([[1, "standard", first.deviceId]]);
     expect(await readProtection(a.services, first)).toMatchObject({ state: "verified", level: "standard", seq: 1, stopped: null, problem: null });
-    expect(await readProtection(d.services, { ...second, deviceState: "trusted" })).toMatchObject({ state: "verified", level: "standard", seq: 1, stopped: null, problem: null });
+    expect(await readProtection(d.services, second)).toMatchObject({ state: "verified", level: "standard", seq: 1, stopped: null, problem: null });
 
     // A removes D with a signed removal; the server lists the removal with its sequence.
-    await removeDevice(a.services, first, pending);
+    await removeDevice(a.services, first, peer);
     const removed = await a.services.api.devices();
     expect(removed.devices.map((x) => x.id)).not.toContain(second.deviceId);
     expect(removed.removals.map((r) => r.device_id)).toContain(second.deviceId);
@@ -120,18 +125,22 @@ describe.skipIf(!engineUrl)("a real engine, the real module", () => {
     const d = browser();
     const first = await signUpVerified(a.services, { name: "Sam", email: mail, password });
     const second = await signIn(d.services, { email: mail, password });
-    const pending = (await a.services.api.devices()).devices.find((x) => x.id === second.deviceId)!;
-    const approver = new ApproverController(a.services, first, pending);
-    const device = new DeviceController(d.services, second);
+    const peer = (await a.services.api.devices()).devices.find((x) => x.id === second.deviceId)!;
+    const approver = new ApproverController(a.services, first, peer);
+    const device = new DeviceController(d.services, second, true);
     void approver.start();
+    await until("the signed pairing request", () => approver.getState().phase === "waiting");
     void device.run();
     await until("the digits", () => approver.getState().phase === "compare" && device.getState().phase === "compare");
     await approver.cancel();
     await until("the new device to see it closed", () => device.getState().phase === "closed");
-    expect((await d.services.api.currentDevice()).device.state).toBe("pending");
+    expect(await d.services.api.currentDevice()).toMatchObject({
+      device: { state: "trusted", approval_signature: null, approved_by: null }, approval: null,
+    });
     // A new approval, started clean, goes through.
-    const again = new ApproverController(a.services, first, pending);
+    const again = new ApproverController(a.services, first, peer);
     void again.start();
+    await until("the replacement pairing request", () => again.getState().phase === "waiting");
     device.startAgain();
     await until("the new digits", () => again.getState().phase === "compare" && device.getState().phase === "compare");
     again.dispose();

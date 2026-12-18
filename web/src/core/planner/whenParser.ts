@@ -279,8 +279,17 @@ const shortDay = (day: string, now: Date) => {
 
 /** How a When reads on its line and in the live preview: "Fri 13 Nov, 14:00 – 15:00", "Sat 14 Nov, all day", "Fri 13 Nov, 23:00 – Sat 14 Nov, 01:00". */
 export function formatWhen(w: When, now: Date, kind: WhenKind): string {
+  // A task due on the day reads like the task rows: "Today 17:00", "Tomorrow"; a later day keeps the calendar words, "Fri 13 Nov, 17:00".
+  if (kind === "task") {
+    const today = dateKey(now);
+    if (w.startDay === today || w.startDay === dateKey(addDays(now, 1))) {
+      const rel = w.startDay === today ? "Today" : "Tomorrow";
+      return w.startTime ? `${rel} ${w.startTime}` : rel;
+    }
+    const first = shortDay(w.startDay, now);
+    return w.startTime ? `${first}, ${w.startTime}` : first;
+  }
   const first = shortDay(w.startDay, now);
-  if (kind === "task") return w.startTime ? `${first}, ${w.startTime}` : first;
   if (w.allDay) return w.endDay === w.startDay ? `${first}, all day` : `${first} – ${shortDay(w.endDay, now)}, all day`;
   if (w.endDay !== w.startDay) return `${first}, ${w.startTime} – ${shortDay(w.endDay, now)}, ${w.endTime}`;
   return `${first}, ${w.startTime} – ${w.endTime}`;

@@ -23,74 +23,41 @@ beforeEach(() => {
   });
   setDesktop = (value) => {
     desktop = value;
-    for (const { query, handlers } of queries) {
-      for (const handler of handlers) handler({ matches: matches(query), media: query } as MediaQueryListEvent);
-    }
+    for (const { query, handlers } of queries) for (const handler of handlers) handler({ matches: matches(query), media: query } as MediaQueryListEvent);
   };
 });
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const pin = () => screen.getByRole("button", { name: "Pin sidebar open" });
+/** The one sidebar toggle in the top row; its label follows the pinned state. */
+const toggle = () => screen.getByRole("button", { name: /^(Collapse|Expand) sidebar$/ });
 async function collapse() {
-  await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-  const side = screen.getByRole("complementary");
-  act(() => screen.getByRole("main").focus());
-  fireEvent.pointerLeave(side);
-  return side;
+  await userEvent.click(toggle());
+  return screen.getByRole("complementary");
 }
 
-describe("desktop sidebar rail", () => {
-  it("reveals on fresh pointer entry after a collapse click leaves focus on the toggle", async () => {
+describe("desktop shell: top-row toggle and 48 px rail", () => {
+  it("moves the sidebar toggle out of the sidebar into the top row and collapses persistently", async () => {
     render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(pin()).toHaveFocus();
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
+    const header = screen.getByRole("banner", { name: "Window" });
+    expect(within(header).getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
     const side = screen.getByRole("complementary");
-    fireEvent.pointerLeave(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
+    expect(within(side).queryByRole("button", { name: /sidebar/i })).toBeNull();
+    await userEvent.click(toggle());
+    expect(side).toHaveAttribute("data-pinned", "false");
+    expect(side).toHaveAttribute("data-expanded", "false");
+    expect(toggle()).toHaveAccessibleName("Expand sidebar");
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("separator", { name: "Resize sidebar" })).toBeNull();
+    // Hovering the collapsed rail does not expand it: it is a 48 px rail, not a peek overlay.
     fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
+    expect(side).toHaveAttribute("data-expanded", "false");
+    await userEvent.click(toggle());
+    expect(side).toHaveAttribute("data-pinned", "true");
+    expect(toggle()).toHaveAccessibleName("Collapse sidebar");
   });
 
-  it("reveals when keyboard moves from a just-collapsed toggle to another sidebar control", async () => {
-    render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    await userEvent.tab();
-    expect(screen.getByRole("button", { name: "Search or add" })).toHaveFocus();
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("keeps Escape suppression through pointer re-entry until pointer and focus both leave", async () => {
-    render(<App />);
-    const side = await collapse();
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    await userEvent.keyboard("{Escape}");
-    expect(pin()).toHaveFocus();
-    fireEvent.pointerLeave(side, { pointerType: "mouse" });
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    act(() => screen.getByRole("main").focus());
-    fireEvent.pointerLeave(side, { pointerType: "mouse" });
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("keeps resize capture cleanup attached when the sidebar is collapsed mid-drag", () => {
-    render(<App />);
-    const rail = screen.getByRole("separator", { name: "Resize sidebar" });
-    Object.defineProperty(rail, "setPointerCapture", { value: vi.fn() });
-    fireEvent.pointerDown(rail, { pointerId: 1 });
-    expect(document.documentElement).toHaveClass("resizing");
-    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(rail).toBeInTheDocument();
-    expect(rail).toHaveAttribute("hidden");
-    fireEvent.lostPointerCapture(rail, { pointerId: 1 });
-    expect(document.documentElement).not.toHaveClass("resizing");
-  });
-
-  it("keeps the saved expanded resize width across collapse, peek and pin", async () => {
+  it("keeps the saved expanded resize width across collapse and expand", async () => {
     localStorage.setItem("orbyn-planner.sidebar-width", "320");
     render(<App />);
     const rail = screen.getByRole("separator", { name: "Resize sidebar" });
@@ -99,143 +66,108 @@ describe("desktop sidebar rail", () => {
     expect(rail).toHaveAttribute("aria-valuenow", "336");
     expect(localStorage.getItem("orbyn-planner.sidebar-width")).toBe("336");
     expect(screen.getByRole("main").closest(".app")?.getAttribute("style")).toContain("--side-w: 336px");
-    const side = await collapse();
+    await collapse();
     expect(screen.queryByRole("separator", { name: "Resize sidebar" })).toBeNull();
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(pin());
+    await userEvent.click(toggle());
     expect(screen.getByRole("separator", { name: "Resize sidebar" })).toHaveAttribute("aria-valuenow", "336");
   });
 
-  it("uses one pin state for the macOS title row and the sidebar toggle", async () => {
+  it("keeps resize capture cleanup attached when the sidebar is collapsed mid-drag", () => {
+    render(<App />);
+    const rail = screen.getByRole("separator", { name: "Resize sidebar" });
+    Object.defineProperty(rail, "setPointerCapture", { value: vi.fn() });
+    fireEvent.pointerDown(rail, { pointerId: 1 });
+    expect(document.documentElement).toHaveClass("resizing");
+    fireEvent.click(toggle());
+    expect(rail).toBeInTheDocument();
+    expect(rail).toHaveAttribute("hidden");
+    fireEvent.lostPointerCapture(rail, { pointerId: 1 });
+    expect(document.documentElement).not.toHaveClass("resizing");
+  });
+
+  it("uses one pin state for the top-row toggle and external controls", async () => {
+    render(<App />);
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });
+    act(() => getSidebarSnapshot()?.toggle());
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: false, expanded: false });
+    expect(toggle()).toHaveAccessibleName("Expand sidebar");
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(toggle());
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });
+    act(() => getSidebarSnapshot()?.toggle());
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: false, expanded: false });
+  });
+
+  it("applies rapid external toggles against the latest pinned state", () => {
+    render(<App />);
+    const flip = getSidebarSnapshot()!.toggle;
+    act(() => { flip(); flip(); });
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });
+  });
+
+  it("reserves the 64 px traffic-light lane in the macOS shell without moving the toggle out of the row", () => {
     vi.spyOn(titlebar, "isMacShell").mockReturnValue(true);
     render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Hide sidebar" }));
-    expect(pin()).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
-    await userEvent.click(pin());
-    expect(screen.getByRole("button", { name: "Hide sidebar" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
+    const header = screen.getByRole("banner", { name: "Window" });
+    expect(header.querySelector(".bar-lights")).not.toBeNull();
+    expect(within(header).getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
+    expect(screen.queryByText("Orbyn Planner")).toBeNull();
   });
 
   it("retains the former title-row hidden preference until a pin choice replaces it", async () => {
     localStorage.setItem("orbyn-planner.sidebar-hidden", "1");
     const app = render(<App />);
-    expect(pin()).toHaveAttribute("aria-pressed", "false");
-    await userEvent.click(pin());
+    expect(toggle()).toHaveAccessibleName("Expand sidebar");
+    await userEvent.click(toggle());
     app.unmount();
     render(<App />);
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("shares pin state with external header controls and permits a fresh rail entry", () => {
-    const app = render(<App />);
-    expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });
-    act(() => screen.getByRole("main").focus());
-    act(() => getSidebarSnapshot()?.toggle());
-    expect(getSidebarSnapshot()).toMatchObject({ pinned: false, expanded: false });
-    fireEvent.pointerEnter(screen.getByRole("complementary"), { pointerType: "mouse" });
-    expect(getSidebarSnapshot()).toMatchObject({ pinned: false, expanded: true });
-    act(() => getSidebarSnapshot()?.toggle());
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
-    app.unmount();
-    expect(getSidebarSnapshot()).toBeNull();
-  });
-
-  it("applies rapid external toggles against the latest pinned state", () => {
-    render(<App />);
-    const toggle = getSidebarSnapshot()!.toggle;
-    act(() => { toggle(); toggle(); });
-    expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });
-  });
-
-  it("withdraws external controls on phone widths and restores them at desktop width", () => {
-    render(<App />);
-    expect(getSidebarSnapshot()).not.toBeNull();
-    act(() => setDesktop(false));
-    expect(getSidebarSnapshot()).toBeNull();
-    act(() => setDesktop(true));
-    expect(getSidebarSnapshot()).toMatchObject({ pinned: true, expanded: true });
-  });
-
-  it("starts pinned and retains every named destination when collapsed", async () => {
-    render(<App />);
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
-    await collapse();
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    expect(pin()).toHaveAttribute("aria-pressed", "false");
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    for (const name of ["Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications", "Settings"]) {
-      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
-    }
-    expect(within(nav).getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("button", { name: /Search or add/ })).toBeEnabled();
-  });
-
-  it("peeks without persisting, and retains labels while focus remains inside", async () => {
-    render(<App />);
-    const side = await collapse();
-    const writes = vi.spyOn(Storage.prototype, "setItem");
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    act(() => within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" }).focus());
-    fireEvent.pointerLeave(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    act(() => screen.getByRole("main").focus());
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    expect(writes).not.toHaveBeenCalled();
-  });
-
-  it("Escape dismisses a peek and restores toggle focus without immediately reopening", async () => {
-    render(<App />);
-    const side = await collapse();
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    act(() => within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" }).focus());
-    await userEvent.keyboard("{Escape}");
-    expect(pin()).toHaveFocus();
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    fireEvent.pointerMove(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    fireEvent.pointerLeave(side, { pointerType: "mouse" });
-    act(() => screen.getByRole("main").focus());
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("Escape dismisses a pointer-only peek even while focus stays in the content", async () => {
-    render(<App />);
-    const side = await collapse();
-    expect(screen.getByRole("main")).toHaveFocus();
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    await userEvent.keyboard("{Escape}");
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    expect(pin()).toHaveFocus();
-  });
-
-  it("keyboard focus alone reveals labels without requiring a pointer", async () => {
-    render(<App />);
-    await collapse();
-    act(() => within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" }).focus());
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    expect(pin()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAccessibleName("Collapse sidebar");
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: true });
   });
 
   it("defaults to pinned for malformed saved preferences", () => {
     localStorage.setItem("orbyn-planner.sidebar", "unexpected");
     render(<App />);
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAccessibleName("Collapse sidebar");
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: true });
   });
 
-  it("restores explicit collapse after remount and can pin from a peek", async () => {
+  it("restores explicit collapse after remount", async () => {
     const app = render(<App />);
     await collapse();
     app.unmount();
     render(<App />);
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    fireEvent.pointerEnter(screen.getByRole("complementary"), { pointerType: "mouse" });
-    await userEvent.click(pin());
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAccessibleName("Expand sidebar");
+    expect(screen.getByRole("complementary")).toHaveAttribute("data-expanded", "false");
+  });
+
+  it("starts pinned and keeps every named destination when collapsed; Settings is pinned in the footer", async () => {
+    render(<App />);
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    expect(within(nav).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications"]);
+    const side = screen.getByRole("complementary");
+    expect(within(side).getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    await collapse();
+    for (const name of ["Today", "Tasks", "Calendar", "Lists", "Projects", "Notifications"]) {
+      const link = within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name });
+      expect(link).toHaveAttribute("title", name);
+    }
+    expect(within(screen.getByRole("complementary")).getByRole("link", { name: "Settings" })).toHaveAttribute("title", "Settings");
+    expect(screen.getByRole("button", { name: /Search or add/ })).toBeEnabled();
+  });
+
+  it("withdraws the top-row controls on phone widths and restores the pinned choice at desktop width", async () => {
+    render(<App />);
+    await collapse();
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: false });
+    act(() => setDesktop(false));
+    expect(screen.queryByRole("button", { name: /Collapse sidebar|Expand sidebar/ })).toBeNull();
+    expect(screen.queryByRole("banner", { name: "Window" })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Tabs" })).toBeInTheDocument();
+    act(() => setDesktop(true));
+    expect(toggle()).toHaveAccessibleName("Expand sidebar");
+    await userEvent.click(toggle());
+    expect(getSidebarSnapshot()).toMatchObject({ pinned: true });
   });
 
   it("keeps the in-memory preference functional when storage is refused", async () => {
@@ -243,9 +175,9 @@ describe("desktop sidebar rail", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     render(<App />);
     await collapse();
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(pin());
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAccessibleName("Expand sidebar");
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAccessibleName("Collapse sidebar");
   });
 
   it("does not write a sidebar preference to disk in memory-only mode", async () => {
@@ -256,24 +188,5 @@ describe("desktop sidebar rail", () => {
       await collapse();
       expect(writes).not.toHaveBeenCalled();
     } finally { release(); }
-  });
-
-  it("drops transient expansion on phone widths and restores only the pinned choice", async () => {
-    render(<App />);
-    const side = await collapse();
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    act(() => setDesktop(false));
-    expect(screen.queryByRole("button", { name: /Collapse sidebar|Pin sidebar open/ })).toBeNull();
-    expect(screen.getByRole("navigation", { name: "Tabs" })).toBeInTheDocument();
-    act(() => setDesktop(true));
-    expect(pin()).toHaveAttribute("aria-expanded", "false");
-    fireEvent.pointerEnter(side, { pointerType: "mouse" });
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
-    fireEvent.pointerLeave(side, { pointerType: "mouse" });
-    act(() => setDesktop(false));
-    act(() => setDesktop(true));
-    act(() => within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" }).focus());
-    expect(pin()).toHaveAttribute("aria-expanded", "true");
   });
 });

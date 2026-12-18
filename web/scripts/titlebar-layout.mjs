@@ -95,6 +95,7 @@ try {
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     await send("Page.enable", {}, sessionId);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, sessionId);
     let timer, handler;
     const loaded = new Promise((done, reject) => {
       timer = setTimeout(() => reject(new Error("Account fixture navigation timed out")), 15000);
@@ -104,7 +105,8 @@ try {
     try { await Promise.all([loaded, send("Page.navigate", { url: `${origin}/__public` }, sessionId)]); }
     finally { clearTimeout(timer); events.delete(handler); }
     const account = await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(document.readyState!=='complete'||!document.querySelector('.public-page')){if(Date.now()>deadline)throw Error('Account fixture did not load');await new Promise(requestAnimationFrame);}return{bodyPadding:getComputedStyle(document.body).paddingTop,pagePadding:getComputedStyle(document.querySelector('.public-page')).paddingTop,top:document.querySelector('.public-page').getBoundingClientRect().top};})()`);
-    assert.equal(account.bodyPadding, "0px"); assert.equal(account.pagePadding, "66px"); assert.equal(account.top, 0);
+    // The account page is a desktop viewport: 24 px page padding plus the 44 px Windows titlebar.
+    assert.equal(account.bodyPadding, "0px"); assert.equal(account.pagePadding, "68px"); assert.equal(account.top, 0);
     results.push({ accountFixture: account });
   } finally { await send("Target.disposeBrowserContext", { browserContextId }); }
   await send("Browser.close");

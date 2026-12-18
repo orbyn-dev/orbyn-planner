@@ -10,7 +10,7 @@ import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
 import { StoreProvider, usePlannerSelector } from "../state/store";
-import type { PlannerStore } from "../core/planner/types";
+import type { PlannerState, PlannerStore } from "../core/planner/types";
 import { Toast } from "../ui/primitives/Toast";
 import { useNow } from "../state/clock";
 import { SyncProvider } from "../state/sync";
@@ -27,13 +27,16 @@ import { browserStorage } from "../lib/browserStorage";
 import { initialsOf } from "../lib/initials";
 import { getSidebarSnapshot, registerSidebarControls, subscribeSidebar } from "./sidebarControls";
 import { NAV, PHONE_MENU, SETTINGS, TABS, type NavItem } from "./nav";
-import { SyncLine, useSyncStatus, withPersistence } from "../features/sync";
+import { SyncLine, useSyncStatus, withPersistence, type WaitingChange } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { Link, RouterProvider, useRouter } from "../state/router";
 import { registerShellNavigation } from "./desktopShell";
-import { TitleRow } from "../ui/product/TitleRow";
+import { TopBar } from "../ui/product/TopBar";
+import { PageActionButton, PageActionContext, type PageAction } from "../ui/product/PageAction";
+import { registerShellChrome } from "./shellChrome";
 import { SidebarRail } from "../ui/product/SidebarRail";
 import { useSidebarWidth } from "../ui/product/sidebarWidth";
+import { PHONE_QUERY, useMediaQuery } from "../ui/primitives/useMediaQuery";
 import { isMacShell } from "./titlebar";
 import { endBoot } from "./bootSplash";
 import { ContentWidthContext, useContentWidth, useSheetOverlay } from "../lib/contentWidth";
@@ -61,9 +64,11 @@ const PAGES: Record<string, () => ReactNode> = {
   "/completed": () => <LazyRoute key="loadCompleted" load={loadCompleted} pageProps={{}} />,
 };
 
-function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = false }: { item: NavItem; className?: string; onNavigate?: () => void; badge?: string; amberBadge?: boolean }) {
+function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = false, collapsed = false }: { item: NavItem; className?: string; onNavigate?: () => void; badge?: string; amberBadge?: boolean; collapsed?: boolean }) {
+  const unread = item.path === "/notifications";
+  const name = badge ? `${item.label}, ${badge}${unread ? " unread" : ""}` : item.label;
   return (
-    <Link to={item.path} className={className} onClick={onNavigate} data-badge={badge ? "true" : undefined} aria-label={badge ? `${item.label}, ${badge}${item.path === "/notifications" ? " unread" : ""}` : item.label}>
+    <Link to={item.path} className={className} onClick={onNavigate} data-badge={badge ? "true" : undefined} data-due={amberBadge && badge ? "true" : undefined} data-count={!amberBadge && badge ? badge : undefined} title={collapsed ? name : undefined} aria-label={name}>
       <Icon name={item.icon} />
       <span className="lbl side-label">{item.label}</span>
       {badge && <span className={amberBadge ? "n amber side-label" : "n side-label"}>{badge}</span>}
@@ -72,7 +77,7 @@ function NavLink({ item, className = "nav", onNavigate, badge, amberBadge = fals
 }
 
 /** The sidebar's search-or-add field: opens the dialog, also from Ctrl+K or Cmd+K. */
-function QuickFind() {
+function QuickFind({ collapsed = false }: { collapsed?: boolean }) {
   const ui = useUi();
   const searchHint = /Mac/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl+K";
   const { searchOpen, openSearch, closeSearch } = ui;
@@ -88,7 +93,7 @@ function QuickFind() {
     return () => window.removeEventListener("keydown", onKey);
   }, [searchOpen, openSearch, closeSearch]);
   return (
-    <button type="button" className="search" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" aria-label="Search or add">
+    <button type="button" className="search" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" aria-label="Search or add" title={collapsed ? `Search or add (${searchHint})` : undefined}>
       <Icon name="search" small />
       <span>Search or add</span>
       <kbd>{searchHint}</kbd>
@@ -102,12 +107,12 @@ function PhoneMenu({ onClose, unread }: { onClose: () => void; unread: number })
   useDialog(ref, onClose);
   const auth = useAuth();
   const session = auth?.session ?? null;
-  const outbox = usePlannerSelector((state) => state.outbox);
+  const pending = usePlannerSelector((state) => state.outbox.length);
   const persistence = usePlannerSelector((state) => state.persistence);
   const sync = useSyncState();
   const controller = useSyncController();
   const syncNow = useCallback(() => controller?.syncNow(), [controller]);
-  const { status, retry } = useSyncStatus(outbox.length, sync, syncNow);
+  const { status, retry } = useSyncStatus(pending, sync, syncNow);
   return (
     <Portal>
       <button type="button" className="more-backdrop" aria-label="Close" tabIndex={-1} onClick={onClose} />
@@ -155,58 +160,27 @@ function Sidebar({ unread, width, onWidthChange }: { unread: number; width: numb
   const [pinned, setPinned] = useState(readSidebarPinned);
   const pinnedRef = useRef(pinned);
   const registration = useRef<ReturnType<typeof registerSidebarControls> | null>(null);
-  const [peek, setPeek] = useState(false);
   const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(`(max-width: ${PHONE_MAX_PX}px)`).matches);
-  const sidebar = useRef<HTMLElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const pointer = useRef(false);
-  const suppression = useRef<"transition" | "escape" | null>(null);
-
-  const refresh = useCallback(() => {
-    const focused = sidebar.current?.contains(document.activeElement) ?? false;
-    if (!pointer.current && !focused) suppression.current = null;
-    setPeek(suppression.current === null && (pointer.current || focused));
-  }, []);
 
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
     const query = matchMedia(`(max-width: ${PHONE_MAX_PX}px)`);
-    const onChange = () => {
-      setPhone(query.matches);
-      pointer.current = false;
-      suppression.current = sidebar.current?.contains(document.activeElement) ? "transition" : null;
-      setPeek(false);
-    };
+    const onChange = () => setPhone(query.matches);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
-
-  useEffect(() => {
-    if (pinned || !peek) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      suppression.current = "escape";
-      setPeek(false);
-      (toggle.current ?? document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]"))?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [pinned, peek]);
 
   const changePinned = useCallback(() => {
     const next = !pinnedRef.current;
     pinnedRef.current = next;
     setPinned(next);
-    suppression.current = !next && (pointer.current || sidebar.current?.contains(document.activeElement)) ? "transition" : null;
-    setPeek(false);
     try { browserStorage.set(SIDEBAR_KEY, next ? "expanded" : "collapsed"); } catch { /* Preference remains in memory. */ }
   }, []);
 
-  const currentSnapshot = useRef({ pinned, expanded: pinned || peek, toggle: changePinned });
+  const currentSnapshot = useRef({ pinned, expanded: pinned, toggle: changePinned });
   useLayoutEffect(() => {
-    currentSnapshot.current = { pinned, expanded: pinned || peek, toggle: changePinned };
-  }, [pinned, peek, changePinned]);
+    currentSnapshot.current = { pinned, expanded: pinned, toggle: changePinned };
+  }, [pinned, changePinned]);
 
   useLayoutEffect(() => {
     if (phone) return;
@@ -219,48 +193,28 @@ function Sidebar({ unread, width, onWidthChange }: { unread: number; width: numb
   }, [phone, changePinned]);
 
   useLayoutEffect(() => {
-    registration.current?.update({ pinned, expanded: pinned || peek, toggle: changePinned });
-  }, [pinned, peek, changePinned]);
-
-  // The Windows title bar has its own sidebar toggle, so the sidebar shows none of its own there.
-  const titlebarToggle = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
+    registration.current?.update({ pinned, expanded: pinned, toggle: changePinned });
+  }, [pinned, changePinned]);
 
   return (
-    <aside ref={sidebar} className="side" data-pinned={pinned} data-expanded={pinned || peek}
-      onPointerEnter={(event) => {
-        if (event.pointerType !== "touch") {
-          pointer.current = true;
-          if (suppression.current === "transition") suppression.current = null;
-          refresh();
-        }
-      }}
-      onPointerLeave={() => { pointer.current = false; refresh(); }}
-      onFocus={(event) => {
-        if (suppression.current === "transition" && event.target !== toggle.current) suppression.current = null;
-        refresh();
-      }}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { if (!pointer.current) suppression.current = null; setPeek(suppression.current === null && pointer.current); } }}>
+    <aside className="side" data-pinned={pinned} data-expanded={pinned}>
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
-      {!phone && !titlebarToggle && <button ref={toggle} type="button" className="side-toggle" aria-label={pinned ? "Collapse sidebar" : "Pin sidebar open"}
-        aria-controls="primary-navigation" aria-expanded={pinned || peek} aria-pressed={pinned} onClick={changePinned}>
-        <svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
-        <span className="side-label">{pinned ? "Collapse sidebar" : "Pin sidebar open"}</span>
-      </button>}
-      <QuickFind />
+      <QuickFind collapsed={!pinned} />
+      <div className="side-sep" aria-hidden="true" />
       <nav id="primary-navigation" aria-label="Primary" className="primary">
         {NAV.map((item) => (
-          item.path === "/tasks" ? <DueNavLink key={item.path} item={item} /> : <NavLink key={item.path} item={item} badge={item.path === "/notifications" && unread > 0 ? String(unread) : undefined} />
+          item.path === "/tasks" ? <DueNavLink key={item.path} item={item} collapsed={!pinned} /> : <NavLink key={item.path} item={item} badge={item.path === "/notifications" && unread > 0 ? String(unread) : undefined} collapsed={!pinned} />
         ))}
-        <NavLink item={SETTINGS} className="nav bottom" />
       </nav>
+      <div className="sb-foot"><NavLink item={SETTINGS} collapsed={!pinned} /></div>
     </aside>
   );
 }
 
-function DueNavLink({ item }: { item: NavItem }) {
+function DueNavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const now = useNow();
   const due = usePlannerSelector((state) => dueCount(state.tasks, now));
-  return <NavLink item={item} badge={due > 0 ? `${due} due` : undefined} amberBadge />;
+  return <NavLink item={item} badge={due > 0 ? `${due} due` : undefined} amberBadge collapsed={collapsed} />;
 }
 
 /** Store subscriptions for background work must not make the whole shell render. */
@@ -279,9 +233,23 @@ function FullPlannerPage({ children }: { children: ReactNode }) {
   return children;
 }
 
+/** The changes the offline/error popover lists: latest outbox edit per task, labelled with the task title. */
+function waitingChanges(state: PlannerState): WaitingChange[] {
+  const latest = new Map<string, string>();
+  for (const e of state.outbox) if (e.type === "task") latest.set(e.id, e.updatedAt);
+  return [...latest].flatMap(([id, at]) => {
+    const task = state.tasks.find((t) => t.id === id);
+    return task ? [{ id, label: task.title, at }] : [];
+  });
+}
+function sameWaiting(a: WaitingChange[], b: WaitingChange[]): boolean {
+  return a.length === b.length && a.every((w, i) => w.id === b[i]!.id && w.label === b[i]!.label && w.at === b[i]!.at);
+}
+
 function Shell() {
   const { path, canGoBack, canGoForward, back, forward } = useRouter();
   const mac = useMemo(() => isMacShell(), []);
+  const phone = useMediaQuery(PHONE_QUERY);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
   const [sideWidth, setSideWidth] = useSidebarWidth();
   const main = useRef<HTMLElement>(null);
@@ -290,13 +258,34 @@ function Shell() {
   const widthFlags = useContentWidth(sheetGrid, sheetMain);
   useSheetOverlay(sheetGrid);
   const ui = useUi();
-  const destination = path === "/completed" ? "Completed" : ([...NAV, SETTINGS].find((item) => path === item.path || path.startsWith(`${item.path}/`)) ?? NAV[0]!).label;
-  const currentNavigation = useRef({ destination, canGoBack, canGoForward, back, forward });
+  const windowsTitlebar = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
+  // The global sync state belongs to the shell top row on every desktop page; phone keeps its current rule.
+  // Select only what the top row draws: the pending count and the waiting list (retained when its content is unchanged), not the whole
+  // tasks list and outbox, so an ordinary task edit does not re-render the shell.
+  const pending = usePlannerSelector((state) => state.outbox.length);
+  const persistence = usePlannerSelector((state) => state.persistence);
+  const waiting = usePlannerSelector(waitingChanges, sameWaiting);
+  const sync = useSyncState();
+  const controller = useSyncController();
+  const syncNow = useCallback(() => controller?.syncNow(), [controller]);
+  const { status: health, retry } = useSyncStatus(pending, sync, syncNow);
+  const syncStatus = withPersistence(health, persistence);
+  // The page-action slot: a page registers one descriptor; the shell draws it in the top row (or the Windows title row).
+  const [pageAction, setPageActionState] = useState<{ path: string; action: PageAction } | null>(null);
+  const setPageAction = useCallback((action: PageAction | null) => setPageActionState(action ? { path, action } : null), [path]);
+  const activePageAction = pageAction?.path === path ? pageAction.action : null;
+  // The Windows title row lives outside the planner providers, so the shell publishes its sync state and action for it.
+  useLayoutEffect(() => {
+    if (!windowsTitlebar || phone) return;
+    const entry = registerShellChrome({ sync: { status: syncStatus, retry, waiting }, action: activePageAction });
+    return () => entry.unregister();
+  }, [windowsTitlebar, phone, syncStatus, retry, waiting, activePageAction]);
+  const currentNavigation = useRef({ canGoBack, canGoForward, back, forward });
   const navigationRegistration = useRef<ReturnType<typeof registerShellNavigation> | null>(null);
   useLayoutEffect(() => {
-    currentNavigation.current = { destination, canGoBack, canGoForward, back, forward };
+    currentNavigation.current = { canGoBack, canGoForward, back, forward };
     navigationRegistration.current?.update(currentNavigation.current);
-  }, [destination, canGoBack, canGoForward, back, forward]);
+  }, [canGoBack, canGoForward, back, forward]);
   useLayoutEffect(() => {
     const entry = registerShellNavigation(currentNavigation.current);
     navigationRegistration.current = entry;
@@ -315,7 +304,6 @@ function Shell() {
   return (
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
-      {mac && <TitleRow sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} />}
       <a
         className="skip"
         href="#content"
@@ -326,11 +314,25 @@ function Shell() {
       >
         Skip to content
       </a>
+      {!phone && !windowsTitlebar && (
+        <TopBar
+          mac={mac}
+          sideHidden={sidebar?.pinned === false}
+          onToggle={() => sidebar?.toggle()}
+          canBack={canGoBack}
+          canForward={canGoForward}
+          onBack={back}
+          onForward={forward}
+        >
+          <SyncLine status={syncStatus} onRetry={retry} waiting={waiting} />
+          {activePageAction && <PageActionButton action={activePageAction} />}
+        </TopBar>
+      )}
       <Sidebar unread={unread} width={sideWidth} onWidthChange={setSideWidth} />
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
-          <div ref={sheetMain} className="sheet-main"><ContentWidthContext.Provider value={widthFlags}>{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : ["/", "/today", "/tasks", "/calendar", "/lists"].includes(path) ? page() : <FullPlannerPage>{page()}</FullPlannerPage>}</ContentWidthContext.Provider></div>
+          <div ref={sheetMain} className="sheet-main"><ContentWidthContext.Provider value={widthFlags}><PageActionContext.Provider value={setPageAction}>{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : ["/", "/today", "/tasks", "/calendar", "/lists"].includes(path) ? page() : <FullPlannerPage>{page()}</FullPlannerPage>}</PageActionContext.Provider></ContentWidthContext.Provider></div>
           <DayPanel />
           <IncomingTaskLink />
           <TaskPanel />
@@ -385,10 +387,10 @@ function BootSplash() {
 }
 
 /** `auth` turns accounts on: signed out, the public pages show first. Without it the planner runs on this device alone. */
-export function App({ store, auth }: { store?: PlannerStore; auth?: AuthServices }) {
+export function App({ store, auth, initialTaskId = null }: { store?: PlannerStore; auth?: AuthServices; /** Open this task with the panel at first paint (the match kit's panel states). */ initialTaskId?: string | null }) {
   useExternalLinks();
   return (
-    <UiProvider>
+    <UiProvider initialTaskId={initialTaskId}>
       <PrefsProvider>
         <AuthProvider services={auth ?? null}>
           <BootSplash />

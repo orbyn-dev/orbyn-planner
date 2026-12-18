@@ -43,7 +43,7 @@ describe("the Calendar on a phone", () => {
     expect(screen.getByText("Week 45 · Today")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "November" }).querySelector("svg")).not.toBeNull(); // the month title has its chevron
     expect(screen.getByText("Sat 7", { selector: "b" }).nextElementSibling).toHaveTextContent("1 event · 1 task");
-    expect(Array.from(document.querySelectorAll(".row")).map((r) => r.textContent)).toEqual(["09:00Team planningRoom 3", "AnyPick up dry cleaning"]);
+    expect(Array.from(document.querySelectorAll(".p-cal-row")).map((r) => r.textContent)).toEqual(["09:00Team planningRoom 3", "AnyPick up dry cleaning"]);
   });
 
   it("rule 1: five days with the chosen one in the middle; the chosen day is filled and today has a dot", async () => {
@@ -54,7 +54,7 @@ describe("the Calendar on a phone", () => {
     await userEvent.click(screen.getByRole("button", { name: "Wed 4" }));
     expect(strip()).toEqual(["Mon 2", "Tue 3", "Wed 4", "Thu 5", "Fri 6"]); // Wed 4 in the middle
     expect(screen.getByRole("button", { name: "Wed 4" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Wed 4" })).toHaveClass("on");
+    expect(screen.getByRole("button", { name: "Wed 4" })).toHaveClass("p-day", "on");
     // A ring marks today (not selected), the filled pill is the selected day.
     await userEvent.click(screen.getByRole("button", { name: "Fri 6" }));
     const today = screen.getByRole("button", { name: "Sat 7" });
@@ -174,7 +174,7 @@ describe("rule 3: an event row shows the place, else the length, never both", ()
       s.addEvent({ title: "Launch stand-up", start: "2026-11-07T11:00", end: "2026-11-07T11:30" });
       s.addEvent({ title: "Maya’s birthday", allDay: true, start: "2026-11-07", end: "2026-11-07" });
     });
-    const rows = Array.from(document.querySelectorAll(".row")).map((r) => r.textContent);
+    const rows = Array.from(document.querySelectorAll(".p-cal-row")).map((r) => r.textContent);
     expect(rows).toEqual(["All dayMaya’s birthday", "09:00Team planningRoom 3", "11:00Launch stand-up30 min"]);
   });
 });

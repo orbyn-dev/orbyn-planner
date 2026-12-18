@@ -1,5 +1,13 @@
 # Design inventory: Planner against the designs
 
+## Current native-feel set (Passes 618–622, 16 December 2026)
+
+- **Design source:** [orbyn-designs](https://github.com/orbyn-dev/orbyn-designs) branch `feat/planner-native-feel`, design commits through `bb08c693` (current `origin/main` merged in at `9696b3ee`); the focused Planner native-feel gallery (`artifacts/planner-native-feel.html`) has **97 frames** in five passes.
+- **Frame-level source:** `briefs/planner-native-feel/BRIEF.md` — the Pass 618 shell/controls/Lists/Today, Pass 619 Tasks/Today states, Pass 620 Calendar, Pass 621 Projects/Completed/Notifications/Search/First run/phone, and Pass 622 Settings/account/auth frame tables and mandatory-vs-illustrative notes. That brief is the authority for the native-feel set; this page does not duplicate its frame-by-frame rows.
+- **Implementation:** all five slices are implemented on Planner branch `feat/planner-native-feel`; the final screen slice is `b32b34d` and the final repository checks were green at that head (`npm run check`, `npm test` 1575 passes, `npm run build`). The known differences and flagged design-vs-code choices are in the Pass 618–622 brief and in the architecture/match-kit notes.
+- **Match kit:** 94 of the 97 frame ids have a `tools/match/frames.json` mapping. The intentional exceptions are `nf-controls` (a control specimen, not a route), `nf-lists-error` (the missing-list state is covered by tests but has no seeded match scenario), and `nf-auth-approve-device` (needs an untrusted session with a second trusted approver; its PendingScreen shares the restyled public/authcard rules and is not visually matched yet).
+- **After this pass:** use the Pass 618–622 brief for design matching; the older Planner Designs and Account Designs inventory below is kept as history, not as the current parity measure. Sign-up keeps the shipped four bars and `of 4` at steps 1–3; the real mismatch with the three rendered screens is flagged separately.
+
 - **Designs commit:** `59546b4` ([orbyn-designs](https://github.com/orbyn-dev/orbyn-designs) `origin/main`), Planner Designs and Account Designs of 2026-11-09; the fifth match pass (Search, Notifications, Settings, event panels, sign-in screens) read both pages from it. Earlier rows were read from older commits.
 - **Sixth match pass (sign-up, verify, sign-in, start over):** planner main at `c6f9dfa` plus the kit commit on `docs/match-pass-6`, Planner Designs v57 and Account Designs v62 to v64 as given by the coordinator (not verified here; the design HTML read from `origin/main` carries no version). Rows below for these screens cite that pass. The kit now crops the sign-in frames (they were slivers before) and draws the start-over page.
 - **Page versions:** Planner Designs v50 and Account Designs v60, as given by the coordinator. The HTML files carry no version marker (the version lives on the artifact server), so these are taken from the brief and not verified here.
@@ -10,7 +18,7 @@
 - **Status words.** *matched*: layout, copy, sizes and colours agree in all three themes and I looked at it. *partial*: built, with the listed differences. *not built*: no code for it (the cell says how that was established). *gated*: the frame’s own note says it is not shown today or is Planned. *in progress*: built on a branch that has not merged (none at the last refresh). *not checked yet*: not compared; the component is only a pointer from reading the code.
 - **Left out of every “differs” cell** because they hold for all frames and need things this device-only run cannot provide: (G1) the design sidebar has a Booking item and a Notifications count, the build has neither (nav.ts:11; booking and sharing are not built); (G2) the sync pill reads “Synced · 3 devices” in the design and “On this device” in the local build, since real sync needs an account and engine; (G3, closed by Planner Designs v73) the greeting is a plain “Good morning” for every account, as the build says; (G4) the design draws a window title bar, the web build has none.
 
-## Counts
+## Historical counts (pre-native-feel, 9 November 2026)
 
 | Page / area | Frames | matched | partial | not built | gated | in progress | not checked yet |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -47,7 +55,7 @@
 
 Deep pass (Today, calendar, tasks) was complete at the first run; the refresh above adds what merged after it. Everything else is marked *not checked yet* unless the code shows the feature is absent or the frame note says it is gated. Frames outside this repository (account site, email, witness, key service, launcher) are listed with the owner and not compared.
 
-## Planner Designs (v47)
+## Historical Planner Designs (v47)
 
 ### Getting started
 
@@ -295,7 +303,7 @@ Deep pass (Today, calendar, tasks) was complete at the first run; the refresh ab
 | `p-phone-day-nav` Phone · Day navigation | `features/calendar/PhoneCalendar.tsx:149-164` | partial | `p-phone-day-nav-{light,dark,dim}-side.png` (+ -1440) | the sync pill "On this device" still shows under the title (TodayPage.tsx:296, PhoneCalendar.tsx:160) where the frame has none, which pushes everything 30px down; no dot under Tue 3 (a day with events); the "Today" button sits 2px left and 4px lower than the frame's |
 | `p-phone-month-picker` Phone · Month picker | `features/calendar/PhoneCalendar.tsx:63-85` | partial | `p-phone-month-picker-{light,dark,dim}-side.png` (+ -1440) | the sheet starts higher than the frame's, the month title is bold and smaller, the chevrons are boxed, Today and Done sit 4px lower; the sync pill "On this device" still shows under the title (TodayPage.tsx:296, PhoneCalendar.tsx:160) where the frame has none, which pushes everything 30px down behind it |
 
-## Account Designs (v60)
+## Historical Account Designs (v60)
 
 ### Account site
 

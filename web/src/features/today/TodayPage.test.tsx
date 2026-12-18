@@ -320,7 +320,7 @@ describe("Today while the device is offline", () => {
     try {
       await openToday((s) => s.addTask({ title: "Pick up dry cleaning", due: "2026-11-07" }));
       expect(screen.getByText("Saturday 7 November · offline")).toBeInTheDocument();
-      expect(document.querySelector(".ph .pillx")!.textContent).toMatch(/^Offline/);
+      expect(document.querySelector(".topbar .pillx")!.textContent).toMatch(/^Offline/);
       expect(document.querySelector(".row .meta")!.textContent).toBe("Inbox · not synced yet");
     } finally {
       vi.restoreAllMocks();
@@ -435,7 +435,7 @@ describe("goal labels and the error card", () => {
     expect(screen.getByText("Nothing was changed. Your other devices still have everything.")).toBeInTheDocument();
     screen.getByRole("button", { name: "Try again" }).click();
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".card.red-ring .pv-red")).not.toBeNull(); // red icon and ring, as drawn
+    expect(document.querySelector(".error-card .error-icon")).not.toBeNull(); // red icon and ring, as drawn
   });
 });
 

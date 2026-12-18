@@ -1,4 +1,97 @@
 {
+  "nf-today": {
+    "design": "nf-today",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/today",
+    "scenario": "today"
+  },
+  "nf-today-empty": {
+    "design": "nf-today-empty",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/today",
+    "scenario": "today-empty"
+  },
+  "nf-lists": {
+    "design": "nf-lists",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-groceries",
+    "steps": [
+      {
+        "click": "button:has-text(\"Groceries\")"
+      }
+    ]
+  },
+  "nf-lists-empty": {
+    "design": "nf-lists-empty",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-empty",
+    "steps": [
+      {
+        "click": "button:has-text(\"Errands\")"
+      }
+    ]
+  },
+  "nf-lists-offline": {
+    "design": "nf-lists-offline",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-groceries",
+    "offline": true,
+    "steps": [
+      {
+        "click": "button:has-text(\"Groceries\")"
+      },
+      {
+        "eval": "(() => { const s = window.__match; const g = s.getState().lists.find((l) => l.name === 'Groceries'); s.addTask({ title: 'Lemons', listId: g.id, due: '2026-11-07' }); })()"
+      },
+      {
+        "wait": 300
+      }
+    ]
+  },
+  "nf-lists-menu": {
+    "design": "nf-lists-menu",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/lists",
+    "scenario": "lists-groceries",
+    "steps": [
+      {
+        "click": "button:has-text(\"Groceries\")"
+      },
+      {
+        "role": "button",
+        "name": "More"
+      }
+    ]
+  },
+  "nf-shell-collapsed": {
+    "design": "nf-shell-collapsed",
+    "designPage": "native",
+    "kind": "desktop",
+    "route": "/today",
+    "scenario": "today",
+    "steps": [
+      {
+        "role": "button",
+        "name": "Collapse sidebar"
+      }
+    ]
+  },
+  "nf-phone-lists": {
+    "design": "nf-phone-lists",
+    "designPage": "native",
+    "kind": "phone",
+    "route": "/lists",
+    "scenario": "phone-today"
+  },
   "today": {
     "design": "today",
     "kind": "desktop",
@@ -390,7 +483,7 @@
       },
       {
         "fill": ".when input.field",
-        "value": "Fri 14:00\u201315:00"
+        "value": "Fri 14:00–15:00"
       }
     ]
   },
@@ -1092,7 +1185,7 @@
       },
       {
         "role": "button",
-        "name": "Export\u2026"
+        "name": "Export…"
       }
     ]
   },
@@ -2461,5 +2554,91 @@
         "wait": 1500
       }
     ]
-  }
+  },
+  "nf-tasks-list": {"design":"nf-tasks-list","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks"},
+  "nf-tasks-board": {"design":"nf-tasks-board","designPage":"native","kind":"desktop","route":"/tasks","scenario":"board","steps":[{"role":"radio","name":"Board"}]},
+  "nf-tasks-view-options": {"design":"nf-tasks-view-options","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"View options"}]},
+  "nf-task-panel": {"design":"nf-task-panel","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"}]},
+  "nf-task-panel-due": {"design":"nf-task-panel-due","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Due,\"]"}]},
+  "nf-task-panel-repeat": {"design":"nf-task-panel-repeat","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Repeat,\"]"}]},
+  "nf-task-panel-reminder": {"design":"nf-task-panel-reminder","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Reminder,\"]"}]},
+  "nf-task-panel-status": {"design":"nf-task-panel-status","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks-progress","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Status,\"]"}]},
+  "nf-task-panel-tags": {"design":"nf-task-panel-tags","designPage":"native","kind":"desktop","route":"/tasks","scenario":"task-panel-tasks-tags","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"},{"click":"button[aria-label^=\"Tags,\"]"},{"fill":"input[aria-label=\"Search tags\"]","value":"er"}]},
+  "nf-task-panel-loading": {"design":"nf-task-panel-loading","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","loading":true,"task":"Fix the sign-up email bug"},
+  "nf-task-panel-error": {"design":"nf-task-panel-error","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","task":"missing"},
+  "nf-new-task": {"design":"nf-new-task","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"Add a task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"Fri 13 Nov"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"wait":150}]},
+  "nf-new-task-due": {"design":"nf-new-task-due","designPage":"native","kind":"desktop","route":"/tasks","scenario":"tasks","steps":[{"role":"button","name":"Add a task"},{"fill":"#nt-title","value":"Book the dentist"},{"fill":".when-line input","value":"today 17:00"},{"click":".nt-dialog .card-title"},{"select":"#nt-reminder","value":"0"},{"eval":"(() => { const s = document.querySelector('#nt-list'); s.value = [...s.options].find((o) => o.text === 'Errands').value; s.dispatchEvent(new Event('change', { bubbles: true })); })()"},{"click":"button[aria-label=\"Open the due calendar\"]"},{"wait":150}]},
+  "nf-today-all-day": {"design":"nf-today-all-day","designPage":"native","kind":"desktop","route":"/today","scenario":"today-all-day"},
+  "nf-today-overnight": {"design":"nf-today-overnight","designPage":"native","kind":"desktop","route":"/today","scenario":"today-overnight"},
+  "nf-today-long": {"design":"nf-today-long","designPage":"native","kind":"desktop","route":"/today","scenario":"today-long"},
+  "nf-today-week-empty": {"design":"nf-today-week-empty","designPage":"native","kind":"desktop","route":"/today","scenario":"today-week-empty"},
+  "nf-today-loading": {"design":"nf-today-loading","designPage":"native","kind":"desktop","route":"/today","scenario":"today","loading":true},
+  "nf-today-error": {"design":"nf-today-error","designPage":"native","kind":"desktop","route":"/today","scenario":"today","persist":"fail"},
+  "nf-today-offline": {"design":"nf-today-offline","designPage":"native","kind":"desktop","route":"/today","scenario":"today","offline":true,"steps":[{"eval":"(() => { const s = window.__match; const t = s.getState().tasks.find((x) => x.title === 'Pick up dry cleaning'); s.updateTask(t.id, { notes: 'Offline change' }); })()"},{"wait":1400},{"click":"button.pillx.offline"},{"wait":200}]},
+  "nf-today-sync-failed": {"design":"nf-today-sync-failed","designPage":"native","kind":"desktop","route":"/today","scenario":"today","steps":[{"wait":2500},{"eval":"window.__matchEngine.engine.refuseNext('/v1/zones', 400, 'invalid_request', 'Refused.', 20)"},{"eval":"window.dispatchEvent(new Event('online'))"},{"wait":1800}]},
+  "nf-cal-week": {"design":"nf-cal-week","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week","now":"2026-11-07T09:30:00.000Z"},
+  "nf-cal-day": {"design":"nf-cal-day","designPage":"native","kind":"desktop","route":"/calendar","scenario":"day","now":"2026-11-07T09:30:00.000Z","steps":[{"role":"radio","name":"Day"}]},
+  "nf-cal-month": {"design":"nf-cal-month","designPage":"native","kind":"desktop","route":"/calendar","scenario":"month","steps":[{"role":"radio","name":"Month"}]},
+  "nf-cal-agenda": {"design":"nf-cal-agenda","designPage":"native","kind":"desktop","route":"/calendar","scenario":"agenda","steps":[{"role":"radio","name":"Agenda"}]},
+  "nf-cal-all-day": {"design":"nf-cal-all-day","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week-all-day","now":"2026-11-07T09:30:00.000Z"},
+  "nf-cal-calendars": {"design":"nf-cal-calendars","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week-calendars","now":"2026-11-07T09:30:00.000Z","steps":[{"role":"button","name":"Calendars"}],"feedHost":"calendar.example.com","feed":"empty"},
+  "nf-cal-event-panel": {"design":"nf-cal-event-panel","designPage":"native","kind":"desktop","route":"/calendar","scenario":"today-event-panel","steps":[{"role":"radio","name":"Agenda"},{"click":"button:has-text(\"Book club\")"}]},
+  "nf-cal-sync-error": {"design":"nf-cal-sync-error","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week-sync-error","feedHost":"calendar.example.com"},
+  "nf-cal-loading": {"design":"nf-cal-loading","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week","loading":true},
+  "nf-cal-agenda-empty": {"design":"nf-cal-agenda-empty","designPage":"native","kind":"desktop","route":"/calendar","scenario":"calendar-empty","steps":[{"role":"radio","name":"Agenda"}]},
+  "nf-cal-new-event": {"design":"nf-cal-new-event","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week","steps":[{"role":"button","name":"New event"},{"fill":"#ne-title","value":"Dentist"},{"fill":".when-line input","value":"2026-11-13 15:00-15:45"},{"click":".ne-dialog .card-title"},{"select":"#ne-reminder","value":"60"},{"eval":"(() => { const s = document.querySelector('#ne-cal'); const o = [...s.options].find((x) => x.text === 'Personal'); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } })()"},{"wait":150}]},
+  "nf-cal-new-event-when": {"design":"nf-cal-new-event-when","designPage":"native","kind":"desktop","route":"/calendar","scenario":"week","steps":[{"role":"button","name":"New event"},{"fill":"#ne-title","value":"Dentist"},{"fill":".when-line input","value":"2026-11-13 15:00-15:45"},{"click":".ne-dialog .card-title"},{"select":"#ne-reminder","value":"60"},{"eval":"(() => { const s = document.querySelector('#ne-cal'); const o = [...s.options].find((x) => x.text === 'Personal'); if (o) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); } })()"},{"click":"button[aria-label=\"Open the calendar\"]"},{"wait":150}]},
+  "nf-phone-calendar": {"design":"nf-phone-calendar","designPage":"native","kind":"phone","route":"/calendar","scenario":"phone-calendar"},
+  "nf-phone-calendar-month": {"design":"nf-phone-calendar-month","designPage":"native","kind":"phone","route":"/calendar","scenario":"phone-calendar-wed","steps":[{"click":"button:has-text(\"Thu\")"},{"click":"button:has-text(\"Wed\")"},{"role":"button","name":"November"}]},
+  "nf-phone-calendar-empty": {"design":"nf-phone-calendar-empty","designPage":"native","kind":"phone","route":"/calendar","scenario":"phone-day-empty-fri","steps":[{"click":"button:has-text(\"Fri\")"}]},
+  "nf-projects": {"design":"nf-projects","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects"},
+  "nf-projects-empty": {"design":"nf-projects-empty","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects-empty"},
+  "nf-projects-done": {"design":"nf-projects-done","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects-done","steps":[{"role":"radio","name":"Done"}]},
+  "nf-project-dialog": {"design":"nf-project-dialog","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects","steps":[{"role":"button","name":"New project"}]},
+  "nf-project": {"design":"nf-project","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects","steps":[{"role":"button","name":"Home renovation"}]},
+  "nf-project-archived": {"design":"nf-project-archived","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects-done","steps":[{"role":"radio","name":"Done"},{"role":"button","name":"Home renovation"}]},
+  "nf-project-board": {"design":"nf-project-board","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects","steps":[{"role":"button","name":"Home renovation"},{"role":"tab","name":"Board"}]},
+  "nf-project-calendar": {"design":"nf-project-calendar","designPage":"native","kind":"desktop","route":"/projects","scenario":"projects","steps":[{"role":"button","name":"Home renovation"},{"role":"tab","name":"Calendar"}]},
+  "nf-completed": {"design":"nf-completed","designPage":"native","kind":"desktop","route":"/completed","scenario":"completed"},
+  "nf-completed-deleted": {"design":"nf-completed-deleted","designPage":"native","kind":"desktop","route":"/completed","scenario":"completed","steps":[{"role":"tab","name":"Deleted"}]},
+  "nf-notifications": {"design":"nf-notifications","designPage":"native","kind":"desktop","route":"/notifications","scenario":"notifications","protection":true,"readReminder":"Send the launch brief to Priya"},
+  "nf-notifications-read": {"design":"nf-notifications-read","designPage":"native","kind":"desktop","route":"/notifications","scenario":"notifications","protection":true,"steps":[{"role":"button","name":"Mark all as read"}]},
+  "nf-notifications-empty": {"design":"nf-notifications-empty","designPage":"native","kind":"desktop","route":"/notifications","scenario":"today-empty"},
+  "nf-search": {"design":"nf-search","designPage":"native","kind":"desktop","route":"/today","scenario":"search-data","steps":[{"press":"Control+k"},{"fill":"input[role=combobox]","value":"dentist friday 3pm"}]},
+  "nf-search-none": {"design":"nf-search-none","designPage":"native","kind":"desktop","route":"/today","scenario":"search-data","steps":[{"role":"button","name":"Search or add"},{"fill":"[role=\"dialog\"] input","value":"plumber invoice"}]},
+  "nf-first-run": {"design":"nf-first-run","designPage":"native","kind":"desktop","route":"/today","scenario":"first-run"},
+  "nf-first-run-week": {"design":"nf-first-run-week","designPage":"native","kind":"desktop","route":"/today","scenario":"first-run","steps":[{"role":"button","name":"Start"}]},
+  "nf-first-run-calendar": {"design":"nf-first-run-calendar","designPage":"native","kind":"desktop","route":"/today","scenario":"first-run","steps":[{"role":"button","name":"Start"},{"role":"button","name":"Continue"}]},
+  "nf-first-run-calendar-error": {"design":"nf-first-run-calendar-error","designPage":"native","kind":"desktop","route":"/today","scenario":"first-run","steps":[{"role":"button","name":"Start"},{"role":"button","name":"Continue"},{"fill":"#fr-cal-name","value":""},{"role":"button","name":"Continue"}]},
+  "nf-first-run-list": {"design":"nf-first-run-list","designPage":"native","kind":"desktop","route":"/today","scenario":"first-run","steps":[{"role":"button","name":"Start"},{"role":"button","name":"Continue"},{"role":"button","name":"Continue"},{"fill":"#fr-list-name","value":"Errands"},{"click":".fr-title"}]},
+  "nf-phone-tasks": {"design":"nf-phone-tasks","designPage":"native","kind":"phone","route":"/tasks","scenario":"tasks"},
+  "nf-phone-task-panel": {"design":"nf-phone-task-panel","designPage":"native","kind":"phone","route":"/tasks","scenario":"task-panel","steps":[{"click":"button:has-text(\"Fix the sign-up email bug\")"}]},
+  "nf-phone-lists-offline": {"design":"nf-phone-lists-offline","designPage":"native","kind":"phone","route":"/lists","scenario":"lists-groceries","offline":true,"steps":[{"role":"button","name":"Groceries"},{"eval":"(() => { const s = window.__match; for (const t of s.getState().tasks) if (t.title === \"Coffee beans\") s.updateTask(t.id, { due: t.due }); })()"}]},
+  "nf-phone-lists-empty": {"design":"nf-phone-lists-empty","designPage":"native","kind":"phone","route":"/lists","scenario":"lists-groceries","steps":[{"role":"button","name":"Errands"}]},
+  "nf-settings-planning": {"design":"nf-settings-planning","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-account": {"design":"nf-settings-account","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Account"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-account-local": {"design":"nf-settings-account-local","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","account":"out","steps":[{"role":"button","name":"Get started"},{"role":"button","name":"Use without an account"},{"click":"a[href=\"/settings\"]"},{"role":"button","name":"Account"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-notifications": {"design":"nf-settings-notifications","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"prefs":{"reminders":true},"permission":"granted","steps":[{"role":"button","name":"Notifications"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-notifications-blocked": {"design":"nf-settings-notifications-blocked","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"prefs":{"reminders":true},"permission":"denied","steps":[{"role":"button","name":"Notifications"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-connected-apps": {"design":"nf-settings-connected-apps","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Connected apps"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-calendars": {"design":"nf-settings-calendars","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"feedHost":"calendar.example.com","feed":"settings","steps":[{"role":"button","name":"Calendars"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-tags": {"design":"nf-settings-tags","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Tags"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-tags-error": {"design":"nf-settings-tags-error","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Tags"},{"fill":"input[aria-label=\"New tag name\"]","value":"bug"},{"wait":200},{"click":".st-title"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-settings-privacy": {"design":"nf-settings-privacy","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Privacy"}],"init":"localStorage.setItem('orbyn-planner.theme','light')","pendingProtection":false},
+  "nf-settings-privacy-deletion": {"design":"nf-settings-privacy-deletion","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"eval":"(() => { const e = window.__matchEngine.engine; [...e.accounts.values()][0].deletion = { at: Date.UTC(2026, 10, 14), token: 'x' }; })()"},{"wait":10500},{"eval":"(() => { const e = window.__matchEngine.engine; [...e.accounts.values()][0].deletion = { at: Date.UTC(2026, 10, 14), token: 'x' }; })()"},{"role":"button","name":"Privacy"},{"wait":500}],"init":"localStorage.setItem('orbyn-planner.theme','light')","pendingProtection":false},
+  "nf-settings-export": {"design":"nf-settings-export","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Privacy"},{"role":"button","name":"Export…"},{"wait":200}],"init":"localStorage.setItem('orbyn-planner.theme','light')","pendingProtection":false},
+  "nf-settings-sign-out": {"design":"nf-settings-sign-out","designPage":"native","kind":"desktop","route":"/settings","scenario":"settings","protection":true,"steps":[{"role":"button","name":"Account"},{"role":"button","name":"Sign out"},{"wait":200}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-auth-landing": {"design":"nf-auth-landing","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out"},
+  "nf-auth-invite": {"design":"nf-auth-invite","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","steps":[{"role":"button","name":"Get started"},{"fill":"#su-invite","value":"K7QM-R4TW-9XPD-2ABC"},{"wait":150},{"click":".stepbar .bars"}]},
+  "nf-auth-sign-up": {"design":"nf-auth-sign-up","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","steps":[{"eval":"window.__matchEngine.engine.requireInvites('K7QM-R4TW-9XPD-2ABC')"},{"role":"button","name":"Get started"},{"fill":"#su-invite","value":"K7QM-R4TW-9XPD-2ABC"},{"role":"button","name":"Continue"},{"wait":300},{"fill":"#su-name","value":"Sam Arden"},{"fill":"#su-email","value":"sam@example.test"},{"fill":"#su-password","value":"correct horse battery"},{"wait":150},{"click":".auth-title"}]},
+  "nf-auth-check-email": {"design":"nf-auth-check-email","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","steps":[{"eval":"window.__matchEngine.engine.requireInvites('K7QM-R4TW-9XPD-2ABC')"},{"role":"button","name":"Get started"},{"fill":"#su-invite","value":"K7QM-R4TW-9XPD-2ABC"},{"role":"button","name":"Continue"},{"wait":300},{"fill":"#su-name","value":"Sam Arden"},{"fill":"#su-email","value":"sam@example.test"},{"fill":"#su-password","value":"correct horse battery"},{"role":"button","name":"Continue with a password"},{"wait":600},{"fill":"#su-code","value":"K7QM-R4TW"},{"wait":150},{"click":".auth-title"}]},
+  "nf-auth-sign-in": {"design":"nf-auth-sign-in","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","steps":[{"role":"button","name":"Sign in"},{"fill":"#si-email","value":"sam@example.test"},{"fill":"#si-password","value":"correct horse battery"},{"wait":150},{"click":".auth-title"}]},
+  "nf-auth-cant-sign-in": {"design":"nf-auth-cant-sign-in","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","steps":[{"role":"button","name":"Sign in"},{"role":"button","name":"Forgot your password?"},{"wait":150}]},
+  "nf-auth-deleted-account": {"design":"nf-auth-deleted-account","designPage":"native","kind":"desktop","route":"/today","scenario":"today","deleted":true},
+  "nf-auth-device-data-offer": {"design":"nf-auth-device-data-offer","designPage":"native","kind":"desktop","route":"/today","scenario":"today","deviceData":"device-offer","wait":300,"steps":[{"click":".card-title"},{"wait":150}]},
+  "nf-phone-settings": {"design":"nf-phone-settings","designPage":"native","kind":"phone","route":"/settings","scenario":"settings","account":false},
+  "nf-phone-settings-planning": {"design":"nf-phone-settings-planning","designPage":"native","kind":"phone","route":"/settings","scenario":"settings","account":false,"steps":[{"role":"button","name":"Planning"}],"init":"localStorage.setItem('orbyn-planner.theme','light')"},
+  "nf-phone-sign-in": {"design":"nf-phone-sign-in","designPage":"native","kind":"phone","route":"/today","scenario":"today","account":"out","steps":[{"role":"button","name":"Sign in"},{"fill":"#si-email","value":"sam@example.test"},{"fill":"#si-password","value":"correct horse battery"},{"wait":150},{"click":".auth-title"}]},
+"nf-auth-two-factor": {"design":"nf-auth-two-factor","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","steps":[{"eval":"window.__matchEngine.engine.requireInvites('K7QM-R4TW-9XPD-2ABC')"},{"role":"button","name":"Get started"},{"fill":"#su-invite","value":"K7QM-R4TW-9XPD-2ABC"},{"role":"button","name":"Continue"},{"wait":300},{"fill":"#su-name","value":"Sam Arden"},{"fill":"#su-email","value":"sam@example.test"},{"fill":"#su-password","value":"correct horse battery"},{"role":"button","name":"Continue with a password"},{"wait":600},{"fill":"#su-code","valueEval":"window.__matchEngine.engine.latestEmailCode('sam@example.test')"},{"role":"button","name":"Verify"},{"wait":1200},{"eval":"(() => { const e = window.__matchEngine.engine; const acc = [...e.accounts.values()].find(a => a.email === 'sam@example.test'); acc.totp = { enabled: true, recovery: [] }; })()"},{"click":"a[href=\"/settings\"]"},{"role":"button","name":"Account"},{"role":"button","name":"Sign out"},{"role":"button","name":"Remove"},{"wait":1500},{"role":"button","name":"Sign in"},{"fill":"#si-email","value":"sam@example.test"},{"fill":"#si-password","value":"correct horse battery"},{"click":"form[aria-label=\"Sign in\"] button[type=submit]"},{"wait":1200},{"fill":"#si-factor","value":"418207"},{"wait":250},{"click":".auth-title"}]},
+"nf-auth-start-over": {"design":"nf-auth-start-over","designPage":"native","kind":"desktop","route":"/today","scenario":"today","account":"out","preview":"start-over"}
 }

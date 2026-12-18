@@ -82,7 +82,7 @@ export function NotificationsSettings() {
   const field = (id: string, label: string, value: string, set: (v: string) => void) => (
     <>
       <label htmlFor={id} className="t3">{label}</label>
-      <input id={id} className="field" type="time" value={value} onChange={(e) => e.target.value && set(e.target.value)} />
+      <input id={id} className="field st-time" type="time" lang="en-GB" value={value} onChange={(e) => e.target.value && set(e.target.value)} />
     </>
   );
 

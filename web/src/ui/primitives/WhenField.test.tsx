@@ -100,7 +100,7 @@ describe("WhenField for a task", () => {
     const line = screen.getByRole("textbox", { name: "Due" });
     expect(line).toHaveValue("");
     await userEvent.type(line, "tomorrow 3pm");
-    expect(screen.getByText("Sun 8 Nov, 15:00")).toBeInTheDocument();
+    expect(screen.getByText("Tomorrow 15:00")).toBeInTheDocument();
     expect(last).toMatchObject({ startDay: "2026-11-08", startTime: "15:00" });
     await userEvent.clear(line);
     expect(last).toBeNull();
