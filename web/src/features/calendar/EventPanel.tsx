@@ -11,20 +11,22 @@ import { formatWhen, type When } from "../../core/planner/whenParser";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useDialog } from "../../ui/primitives/useDialog";
 import { usePlannerSelector, useStore } from "../../state/store";
-import { CannotMoveSeries, undoableEvents, deleteOccurrence, duplicateOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
-import { expandEvents, type Occurrence } from "../../core/planner/occurrences";
+import { CannotMoveSeries, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
+import { expandEvents, sourceEdit, sourceOccurrence, type Occurrence } from "../../core/planner/occurrences";
 import type { Repeat } from "../../core/planner/repeat";
-import type { Person, Response } from "../../core/planner/types";
+import type { ListColour, Person, Response } from "../../core/planner/types";
 import { RESPONSE_LABELS, parsePeople } from "./eventForm";
 import { CalendarRow } from "./CalendarRow";
 import { ReminderRow, RepeatRow } from "../tasks";
 import { EventScopeDialog } from "./EventScopeDialog";
+import { EventColourPicker, EventProfileField } from "./EventAppearance";
 
 const timePart = (value: string) => (value.length > 10 ? value.slice(11, 16) : "");
 
 function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const store = useStore();
   const calendars = usePlannerSelector((state) => state.calendars);
+  const events = usePlannerSelector((state) => state.events);
   const ui = useUi();
   const ref = useRef<HTMLElement>(null);
   const phone = useMediaQuery(PHONE_QUERY);
@@ -53,6 +55,8 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const [people, setPeople] = useState<Person[]>(event.people);
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState(event.notes);
+  const [profile, setProfile] = useState(event.profile ?? "");
+  const [colour, setColour] = useState<ListColour | null>(event.colour ?? null);
   const [ask, setAsk] = useState<null | "save" | "delete">(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -61,19 +65,24 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const invalid = title.trim() === "" || end < start;
   const editable = useMemo(() => calendars.filter((c) => c.kind.type === "local" || c.id === event.calendarId), [calendars, event.calendarId]);
 
-  const save = (scope: Scope) => {
-    if (!ready) return;
+  const saving = useRef(false);
+  const save = async (scope: Scope) => {
+    if (!ready || saving.current) return;
+    saving.current = true;
     let created: ReturnType<typeof editOccurrence>;
     let undo: (() => void) | undefined;
     try {
-      const done = undoableEvents(store, () => editOccurrence(store, occ, scope, {
+      const source = sourceEdit(occ, start, end, allDay);
+      const done = await undoableEvents(store, (events) => editOccurrence(events, source.occurrence, scope, {
         title: title.trim(),
         allDay,
-        start,
-        end,
+        start: source.start,
+        end: source.end,
         calendarId,
         place: place.trim(),
         notes,
+        profile: profile.trim(),
+        colour,
         people,
         reminder,
         // Only a changed repeat is sent; the same one must not reset the dates skipped from it.
@@ -81,13 +90,16 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
       }));
       created = done.result;
       // A change that reached a series (this one, this and following, all) can be taken back.
-      if (event.repeat) undo = done.undo;
+      if (event.repeat) undo = async () => {
+        try { if (!await done.undo()) ui.setEventError("This event changed. Open it again before editing it."); }
+        catch { ui.setEventError("Couldn’t undo that change."); }
+      };
     } catch (e) {
       // A move the repeat cannot say: nothing was changed, and the person is told why.
       setAsk(null);
       setSaveError(e instanceof CannotMoveSeries ? e.message : "Couldn’t save that change.");
       return;
-    }
+    } finally { saving.current = false; }
     setAsk(null);
     setSaveError(null);
     ui.openEvent(created?.id ?? event.id, startDay);
@@ -96,7 +108,10 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
 
   const remove = (scope: Scope) => {
     if (!ready) return;
-    const undo = deleteOccurrence(store, occ, scope);
+    let source: Occurrence;
+    try { source = scope === "all" ? occ : sourceOccurrence(occ); }
+    catch { setAsk(null); setSaveError("Couldn’t delete that event."); return; }
+    const undo = deleteOccurrence(store, source, scope);
     setAsk(null);
     ui.closeEvent();
     ui.showToast(`“${event.title}” deleted. Kept for 30 days.`, undo, { focusUndo: true, focusRowOnUndo: event.id });
@@ -104,15 +119,13 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
 
   const duplicate = () => {
     if (!ready) return;
-    const copy = duplicateOccurrence(store, occ);
-    ui.openEvent(copy.id, copy.start.slice(0, 10));
-    ui.showToast("Event duplicated");
+    ui.openNewEvents([{ start: occ.start, end: occ.end, allDay: occ.allDay }], { title: event.title, start: occ.start, end: occ.end, allDay: occ.allDay, calendarId: event.calendarId, notes: event.notes, place: event.place, people: event.people, reminder: event.reminder, profile: event.profile ?? "", colour: event.colour ?? null });
   };
 
   const panel = (
     <aside ref={ref} className="task-panel event-panel" role={phone ? "dialog" : "complementary"} aria-modal={phone ? "true" : undefined} aria-label="Event" tabIndex={-1}>
       <div className="tp-head">
-        <span className="sw ev-sw" style={{ background: `var(--${calendar?.colour ?? "c1"})` }} aria-hidden="true" />
+        <span className="sw ev-sw" style={{ background: `var(--${colour ?? calendar?.colour ?? "c1"})` }} aria-hidden="true" />
         <input className="tp-title" aria-label="Title" value={title} data-autofocus disabled={locked} onChange={(e) => setTitle(e.target.value)} />
         <button type="button" className="icon-btn" aria-label="Close" onClick={ui.closeEvent}>
           <Icon name="x" />
@@ -125,6 +138,8 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
           {({ close }) => <WhenBody kind="event" value={when} today={dateKey(now)} weekStart={prefs.weekStart} onChange={(w) => w && setWhen(w)} onDone={close} />}
         </PopoverRow>
         <CalendarRow calendars={editable} value={calendarId} disabled={locked} chevron={false} onChange={setCalendarId} />
+        <EventProfileField value={profile} onChange={setProfile} profiles={events.map((item) => item.profile ?? "")} disabled={locked} />
+        <EventColourPicker value={colour} onChange={setColour} disabled={locked} />
         <div className="kv">
           <span>Where</span>
           <b className="ctl"><input className="inp" aria-label="Where" value={place} disabled={locked} onChange={(e) => setPlace(e.target.value)} /></b>
@@ -189,6 +204,21 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
     </aside>
   );
   return phone ? <Portal>{panel}</Portal> : panel;
+}
+
+/** An Undo can finish after the originating panel or calendar has unmounted. */
+export function EventErrorBanner() {
+  const { eventError, setEventError } = useUi();
+  if (!eventError) return null;
+  return (
+    <div className="banner err" role="alert">
+      <Icon name="alert" small />
+      <span>{eventError}</span>
+      <span className="end">
+        <button type="button" className="ghost sm" onClick={() => setEventError(null)}>Dismiss</button>
+      </span>
+    </div>
+  );
 }
 
 export function EventPanel() {

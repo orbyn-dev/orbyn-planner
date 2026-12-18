@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SettingsSidebar } from "../features/settings";
 import { browserStorage } from "../lib/browserStorage";
 import { isDesktop } from "../lib/platform";
 import { shortcutHint } from "../lib/shortcuts";
@@ -26,7 +27,7 @@ function readSidebarPinned(): boolean {
  * The desktop sidebar: New task, the month, lists and calendars, and Settings at the foot. The main pages are the tabs in the top row.
  * Collapsed, it is a 48 px rail with New task, Lists and Settings.
  */
-export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
+export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSettingsBack?: () => void; width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
   const ui = useUi();
   const ready = usePlannerSelector((state) => state.ready);
   const [pinned, setPinned] = useState(readSidebarPinned);
@@ -71,6 +72,7 @@ export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidt
   return (
     <aside className="side" data-pinned={pinned} data-expanded={pinned}>
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
+      {onSettingsBack ? <SettingsSidebar onBack={onSettingsBack} /> : <>
       {!phone && (
         <>
           <button type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={isDesktop() ? "Control+N Meta+N" : undefined} title={isDesktop() ? `New task (${shortcutHint("N")})` : "New task"} disabled={!ready || setup} onClick={() => ui.openNewTask()}>
@@ -82,6 +84,7 @@ export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidt
         </>
       )}
       <div className="sb-foot"><NavLink item={SETTINGS} collapsed={!pinned} /></div>
+      </>}
     </aside>
   );
 }

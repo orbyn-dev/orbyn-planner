@@ -1,5 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motionMs } from "../../styles/tokens";
+import type { NewEvent } from "../../core/planner/types";
+
+export interface EventBlock {
+  start: string;
+  end: string;
+  allDay?: boolean;
+}
+
+export interface NewEventDraft {
+  blocks: EventBlock[];
+  template?: NewEvent;
+}
 
 /** How long a toast stays: four seconds, five when it has Undo; the pointer or focus on it pauses the clock (Planner Designs v54 p-toast-states). */
 export const TOAST_MS = 4_000;
@@ -49,6 +61,8 @@ interface Ui {
   openDay: (day: string) => void;
   closeDay: () => void;
   eventKey: EventKey | null;
+  eventError: string | null;
+  setEventError: (message: string | null) => void;
   openEvent: (id: string, date: string) => void;
   closeEvent: () => void;
   /** The day a new event starts on, while the New event dialog is open. */
@@ -57,7 +71,9 @@ interface Ui {
   newEventTime: string | null;
   /** The title the New event dialog starts with, when it was opened from Search or add. */
   newEventTitle: string;
+  newEventDraft: NewEventDraft | null;
   openNewEvent: (date?: string, time?: string, title?: string) => void;
+  openNewEvents: (blocks: EventBlock[], template?: NewEvent) => void;
   closeNewEvent: () => void;
   listId: string | null;
   selectList: (id: string) => void;
@@ -83,11 +99,13 @@ let toastCounter = 0;
 
 export function UiProvider({ children, initialTaskId = null }: { children: ReactNode; /** Open this task with the panel at first paint (the match kit's panel states). */ initialTaskId?: string | null }) {
   const [taskId, setTaskId] = useState<string | null>(initialTaskId);
+  const [eventError, setEventError] = useState<string | null>(null);
   const [eventKey, setEventKey] = useState<EventKey | null>(null);
   const [dayKey, setDayKey] = useState<string | null>(null);
   const [newEventDate, setNewEventDate] = useState<string | null>(null);
   const [newEventTime, setNewEventTime] = useState<string | null>(null);
   const [newEventTitle, setNewEventTitle] = useState("");
+  const [newEventDraft, setNewEventDraft] = useState<NewEventDraft | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -136,6 +154,8 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
       },
       closeDay: () => setDayKey(null),
       eventKey,
+      eventError,
+      setEventError,
       openEvent: (id: string, date: string) => {
         setTaskId(null);
         setEventKey({ id, date });
@@ -144,12 +164,21 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
       newEventDate,
       newEventTime,
       newEventTitle,
+      newEventDraft,
       openNewEvent: (date?: string, time?: string, title?: string) => {
+        setNewEventDraft(null);
         setNewEventTitle(title ?? "");
         setNewEventTime(time ?? null);
         setNewEventDate(date ?? "");
       },
-      closeNewEvent: () => setNewEventDate(null),
+      openNewEvents: (blocks, template) => {
+        if (!blocks.length) return;
+        setNewEventDraft({ blocks: blocks.map((block) => ({ ...block })), template: template ? structuredClone(template) : undefined });
+        setNewEventTitle(template?.title ?? "");
+        setNewEventTime(blocks[0]!.start.slice(11, 16) || null);
+        setNewEventDate(blocks[0]!.start.slice(0, 10));
+      },
+      closeNewEvent: () => { setNewEventDate(null); setNewEventDraft(null); },
       listId,
       selectList: setListId,
       newTaskOpen,
@@ -168,7 +197,7 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
       showToast,
       dismissToast,
     }),
-    [newTaskDefaults, taskId, eventKey, dayKey, newEventDate, newEventTime, newEventTitle, listId, newTaskOpen, searchOpen, menuOpen, showToast, dismissToast],
+    [newTaskDefaults, taskId, eventKey, eventError, dayKey, newEventDate, newEventTime, newEventTitle, newEventDraft, listId, newTaskOpen, searchOpen, menuOpen, showToast, dismissToast],
   );
   const toastState = useMemo(() => ({ toasts, dismissToast }), [toasts, dismissToast]);
   return <UiContext.Provider value={value}><ToastContext.Provider value={toastState}>{children}</ToastContext.Provider></UiContext.Provider>;

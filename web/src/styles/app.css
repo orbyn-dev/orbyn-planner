@@ -39,6 +39,11 @@ h1, h2, h3, h4, h5, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Native Windows/WebView menus can use a light popup even when the closed control is dark.
+   Give every native option an opaque theme surface and matching ink, including compact .inp selects. */
+select { color-scheme: inherit; }
+select option, select optgroup { background-color: var(--main); color: var(--t1); }
+select option:disabled, select optgroup:disabled { color: var(--t3); }
 button { cursor: pointer; }
 :focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
 
@@ -166,6 +171,18 @@ button { cursor: pointer; }
 :root.resizing, :root.resizing * { user-select: none; cursor: col-resize !important; } /* while the sidebar is dragged: no text selection, one cursor */
 .nav .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-rail:focus-visible { outline: none; }
+/* Settings in the sidebar (Planner Designs settings-in-sidebar): Back, Find a setting and the categories replace the main menu. */
+.settings-nav { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; overflow: auto; }
+.settings-nav .nav { background: transparent; text-align: left; cursor: pointer; }
+.settings-nav .nav:hover { background: var(--raise); }
+.settings-nav .nav.on { background: var(--sel); color: var(--t1); }
+.settings-nav .nav.back { margin-bottom: var(--sp-6); color: var(--t1); font-weight: var(--fw-medium); }
+.settings-nav .nav:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: calc(var(--bw-2) * -1); }
+.side[data-expanded="false"] .settings-nav .search { display: none; }
+.side .settings-nav .nav { height: var(--sp-29); gap: var(--sp-10); border-radius: var(--r-8); }
+.side .settings-nav .search { height: var(--sp-32); gap: var(--sp-8); border-radius: var(--r-9); }
+.side .settings-nav .nav .ic { width: var(--sp-15); height: var(--sp-15); }
+.side .settings-nav .search .ic { width: var(--sp-13); height: var(--sp-13); }
 .search {
   display: flex; align-items: center; gap: var(--sp-8); height: var(--sp-32); margin-bottom: var(--sp-4); padding: 0 var(--sp-10);
   border: var(--bw) solid var(--line-btn); border-radius: var(--r-pill); background: var(--raise); color: var(--t3); font-size: var(--fs-13);
@@ -516,6 +533,11 @@ textarea.field { height: auto; padding: var(--sp-8) var(--sp-12); resize: vertic
 .card-title { font-weight: var(--fw-medium); font-size: var(--fs-16); }
 .form { display: flex; flex-direction: column; gap: var(--sp-10); }
 .form label { font-size: var(--fs-12); color: var(--t2); }
+.modal-back .nt-dialog.new-event-dialog { max-height: calc(100dvh - var(--sp-40)); overflow-y: auto; }
+.new-event-block { display: flex; flex-direction: column; gap: var(--sp-6); padding-block: var(--sp-6); border-bottom: var(--bw) solid var(--line); }
+.event-colour-row { gap: var(--sp-8); flex-wrap: wrap; }
+.event-colour-row .colours { align-items: center; flex-wrap: wrap; }
+.event-colour-row .pill[aria-checked="true"] { background: var(--sel); color: var(--t1); }
 .two { display: flex; gap: var(--sp-6); }
 .dialog-actions { display: flex; gap: var(--sp-6); justify-content: flex-end; margin-top: var(--sp-4); }
 [role="option"] { cursor: pointer; }

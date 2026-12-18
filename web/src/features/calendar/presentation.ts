@@ -4,7 +4,7 @@ import type { Occurrence } from "../../core/planner/occurrences";
 import type { CalendarEvent } from "../../core/planner/types";
 
 export function colourOf(calendars: readonly { id: string; colour: string }[], event: CalendarEvent): string {
-  return `var(--${calendars.find((c) => c.id === event.calendarId)?.colour ?? "c1"})`;
+  return `var(--${event.colour ?? calendars.find((c) => c.id === event.calendarId)?.colour ?? "c1"})`;
 }
 
 /** "30 min", "1 h", "1 h 30 min": how long a timed event lasts. */

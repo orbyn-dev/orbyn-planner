@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
-import { toView } from "./eventRecord";
+import { applyEventFields, toView } from "./eventRecord";
+import { sanitizeFields } from "../sync/mapping";
 import { RepeatError, repeatEvery } from "./repeat";
 
 function setup(start = "2026-11-07T10:00:00Z") {
@@ -19,6 +20,29 @@ function setup(start = "2026-11-07T10:00:00Z") {
 const meeting = { title: "Team planning", start: "2026-11-07T09:00", end: "2026-11-07T11:00" };
 
 describe("events and calendars in the store", () => {
+  it("validates metadata, preserves it across reload, and ignores malformed remote values", async () => {
+    const env = setup();
+    const store = env.make();
+    await store.ready;
+    const event = store.addEvent({ ...meeting, profile: "  Work  ", colour: "c3" });
+    expect(event).toMatchObject({ profile: "Work", colour: "c3" });
+    expect(store.getState().outbox.find((entry) => entry.id === event.id)?.changedFields).toMatchObject({ profile: "Work", colour: "c3" });
+    expect(() => store.updateEvent(event.id, { profile: "x".repeat(81) })).toThrow();
+    expect(() => store.updateEvent(event.id, { colour: "bad" as never })).toThrow();
+    expect(sanitizeFields("event", { profile: "  Home  ", colour: "c2", futureField: 7 })).toEqual({ profile: "Home", colour: "c2", futureField: 7 });
+    const fields = sanitizeFields("event", { title: "Valid", profile: 42, colour: "bad" });
+    expect(fields).toEqual({ title: "Valid" });
+    expect(applyEventFields(event, { profile: 42, colour: "bad" })).toMatchObject({ profile: "Work", colour: "c3" });
+    await store.applyRemote([{ type: "event", id: event.id, fields: { profile: " Remote ", colour: "c2" } }]);
+    expect(store.getState().events[0]).toMatchObject({ profile: "Remote", colour: "c2" });
+    await store.applyRemote([{ type: "event", id: event.id, fields: { profile: 42, colour: "bad" } }]);
+    await store.flush();
+    const reloaded = env.make();
+    await reloaded.ready;
+    expect(reloaded.getState().events[0]).toMatchObject({ profile: "Remote", colour: "c2" });
+    expect(toView({ ...event, profile: undefined, colour: undefined })).toMatchObject({ profile: "", colour: null });
+  });
+
   it("creates a Personal calendar on first load", async () => {
     const store = setup().make();
     await store.ready;
