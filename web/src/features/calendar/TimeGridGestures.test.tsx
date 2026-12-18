@@ -7,6 +7,7 @@ import { UiProvider, useUi, useToasts } from "../../ui/product/UiProvider";
 import { expandEvents } from "../../core/planner/occurrences";
 import { HOUR_PX } from "../../styles/tokens";
 import { TimeGrid } from "./TimeGrid";
+import { EventErrorBanner } from "./EventPanel";
 import { repeatEvery } from "../../core/planner/repeat";
 import * as zones from "../../core/planner/zones";
 
@@ -18,7 +19,7 @@ function Grid() {
 function Probe() {
   const ui = useUi();
   const { toasts } = useToasts();
-  return <><output data-testid="draft">{JSON.stringify(ui.newEventDraft)}</output><output data-testid="new-event-date">{ui.newEventDate}</output><output data-testid="opened">{JSON.stringify(ui.eventKey)}</output>{toasts.map((toast) => <button key={toast.id} onClick={toast.undo}>{toast.message}</button>)}</>;
+  return <><EventErrorBanner /><output data-testid="draft">{JSON.stringify(ui.newEventDraft)}</output><output data-testid="new-event-date">{ui.newEventDate}</output><output data-testid="opened">{JSON.stringify(ui.eventKey)}</output>{toasts.map((toast) => <button key={toast.id} onClick={toast.undo}>{toast.message}</button>)}</>;
 }
 
 async function setup(seed?: (store: LocalStore) => void, persistence = new MemoryPersistence()) {
@@ -67,8 +68,25 @@ describe("calendar direct booking", () => {
     fireEvent.pointerDown(event, { button: 0, pointerId: 1, clientX: 20, clientY: 14 * HOUR_PX });
     fireEvent.pointerMove(event, { pointerId: 1, clientX: 20, clientY: 5.5 * HOUR_PX });
     fireEvent.pointerUp(event, { pointerId: 1, clientX: 20, clientY: 5.5 * HOUR_PX });
-    expect(await screen.findByText("Couldn’t move that event.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t move that event.");
     expect(store.getState().events).toEqual(before);
+  });
+
+  it("keeps a failed Undo visible after leaving the grid until dismissed", async () => {
+    const persistence = new MemoryPersistence();
+    const { store, rerender } = await setup(seedEvent, persistence);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Planning/ }), { key: "ArrowDown" });
+    await act(() => store.flush());
+    rerender(<StoreProvider store={store}><UiProvider><Probe /></UiProvider></StoreProvider>);
+    expect(screen.queryByRole("button", { name: /Planning/ })).toBeNull();
+    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new DOMException("Full", "QuotaExceededError"));
+    fireEvent.click(screen.getByRole("button", { name: "Event moved" }));
+    await act(() => store.flush());
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t undo that move.");
+    expect(screen.queryByRole("button", { name: "Couldn’t undo that move." })).toBeNull();
+    expect(store.getState().events[0]?.start).toBe("2026-11-06T09:30");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("keeps later notes and colour when undoing a move", async () => {
@@ -96,7 +114,7 @@ describe("calendar direct booking", () => {
     await reopened.ready;
     expect(expandEvents(reopened.getState().events, DAYS[1]!, DAYS[1]!)).toEqual([expect.objectContaining({ start: "2026-11-07T09:00" })]);
     expect(screen.queryByText("Event moved")).toBeNull();
-    expect(await screen.findByText("Couldn’t move that event.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t move that event.");
     reopened.close();
   });
 
@@ -122,7 +140,7 @@ describe("calendar direct booking", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: /New York.*6:00/ }), { key: "ArrowDown" });
     expect(store.getState().events).toEqual(before);
     expect(update).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Couldn’t move that event." })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t move that event.");
   });
 
   it.each(["Only this event", "This and following events", "All events in the series"])("preserves the source zone and viewer destination for %s", async (scope) => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
 import { dialogBackgroundLocked, useDialog } from "../ui/primitives/useDialog";
-import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
+import { DayPanel, EventErrorBanner, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
@@ -276,6 +276,7 @@ function Shell() {
       <Sidebar setup={showFirstRun} onSettingsBack={settingsSidebar ? leaveSettings : undefined} width={sideWidth} onWidthChange={setSideWidth} />
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
+        <EventErrorBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
           <div ref={sheetMain} className="sheet-main"><ContentWidthContext.Provider value={widthFlags}><PageActionContext.Provider value={setPageAction}>{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : ["/", "/today", "/tasks", "/calendar", "/lists"].includes(path) ? page() : <FullPlannerPage>{page()}</FullPlannerPage>}</PageActionContext.Provider></ContentWidthContext.Provider></div>
           <DayPanel />

@@ -91,8 +91,8 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
       created = done.result;
       // A change that reached a series (this one, this and following, all) can be taken back.
       if (event.repeat) undo = async () => {
-        try { if (!await done.undo()) ui.showToast("This event changed. Open it again before editing it."); }
-        catch { ui.showToast("Couldn’t undo that change."); }
+        try { if (!await done.undo()) ui.setEventError("This event changed. Open it again before editing it."); }
+        catch { ui.setEventError("Couldn’t undo that change."); }
       };
     } catch (e) {
       // A move the repeat cannot say: nothing was changed, and the person is told why.
@@ -204,6 +204,21 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
     </aside>
   );
   return phone ? <Portal>{panel}</Portal> : panel;
+}
+
+/** An Undo can finish after the originating panel or calendar has unmounted. */
+export function EventErrorBanner() {
+  const { eventError, setEventError } = useUi();
+  if (!eventError) return null;
+  return (
+    <div className="banner err" role="alert">
+      <Icon name="alert" small />
+      <span>{eventError}</span>
+      <span className="end">
+        <button type="button" className="ghost sm" onClick={() => setEventError(null)}>Dismiss</button>
+      </span>
+    </div>
+  );
 }
 
 export function EventPanel() {

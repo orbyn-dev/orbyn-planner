@@ -121,7 +121,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     const current = store.getState().events.find((event) => event.id === pending.occ.event.id);
     if (pending.store !== store || !current || current.deletedAt !== null || current.readOnly || current.start !== pending.occ.event.start || current.end !== pending.occ.event.end || current.zone !== pending.occ.event.zone || current.allDay !== pending.occ.event.allDay || JSON.stringify(current.repeat) !== JSON.stringify(pending.occ.event.repeat)) {
       setMove(null);
-      ui.showToast("This event changed. Open it again before moving it.");
+      ui.setEventError("This event changed. Open it again before moving it.");
       return;
     }
     try {
@@ -131,12 +131,12 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       setMove(null);
       if (pending.keyboard) setKeyboardFocus({ store, daysKey, id: result?.id ?? current.id, date: pending.block.start.slice(0, 10) });
       ui.showToast("Event moved", async () => {
-        try { if (!await undo()) ui.showToast("This event changed. Open it again before moving it."); }
-        catch { ui.showToast("Couldn’t undo that move."); }
+        try { if (!await undo()) ui.setEventError("This event changed. Open it again before moving it."); }
+        catch { ui.setEventError("Couldn’t undo that move."); }
       });
     } catch (error) {
       setMove(null);
-      ui.showToast(error instanceof CannotMoveSeries ? error.message : "Couldn’t move that event.");
+      ui.setEventError(error instanceof CannotMoveSeries ? error.message : "Couldn’t move that event.");
     } finally { saving.current = false; }
   };
   const requestMove = (occ: Occurrence, block: EventBlock, keyboard = false) => {
