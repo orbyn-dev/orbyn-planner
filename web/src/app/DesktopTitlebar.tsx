@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createRoot } from "react-dom/client";
+import { Icon } from "../ui/primitives/Icon";
 import { dialogBackgroundLocked, subscribeDialogBackground } from "../ui/primitives/useDialog";
 import { getShellNavigation, invokeDesktopShell, isWindowsShell, runShellNavigation, subscribeShellNavigation, type DesktopShellAction } from "./desktopShell";
 import { getSidebarSnapshot, subscribeSidebar } from "./sidebarControls";
@@ -68,13 +69,13 @@ export function DesktopTitlebar() {
     <header className="desktop-titlebar" aria-label="Window" onMouseDown={drag}>
       <div className="desktop-navigation">
         <button type="button" className="desktop-chrome" data-sidebar-toggle aria-label={sidebar?.pinned === false ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={sidebar?.pinned ?? false} aria-expanded={sidebar?.expanded ?? false} disabled={appBlocked || !sidebar} onClick={toggleSidebar}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
+          <Icon name="sidebar" />
         </button>
         <button type="button" className="desktop-chrome" aria-label="Back" disabled={appBlocked || !navigation?.canGoBack} onClick={() => { runShellNavigation("back"); }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+          <Icon name="left" />
         </button>
         <button type="button" className="desktop-chrome" aria-label="Forward" disabled={appBlocked || !navigation?.canGoForward} onClick={() => { runShellNavigation("forward"); }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+          <Icon name="right" />
         </button>
         {chrome && <ShellTabs chrome={chrome} disabled={appBlocked} />}
       </div>
