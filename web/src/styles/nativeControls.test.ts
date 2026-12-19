@@ -63,7 +63,7 @@ describe("native base controls (app.css)", () => {
     expect(block(".modal-back .authcard")).toContain("box-shadow: var(--sh-sheet)");
   });
 
-  it("icons take the 1 px–1.4 px hairline stroke, and mono text never ligates", () => {
+  it("icons use the shared Lucide stroke and native captions keep their thin lines, and mono text never ligates", () => {
     expect(block(".ic")).toContain("stroke-width: var(--icon-stroke)");
     expect(block(".desktop-chrome svg")).toContain("stroke-width: var(--icon-stroke)");
     expect(block(".desktop-caption svg")).toContain("stroke-width: var(--bw)");

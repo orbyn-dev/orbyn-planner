@@ -142,7 +142,7 @@ describe("tokens.ts and tokens.css say the same", () => {
     // Old names stay as aliases, so existing components keep working.
     expect(declared("--sh-dialog")).toBe("var(--sh-sheet)");
     expect(declared("--blur-pop")).toBe("18px");
-    expect(declared("--icon-stroke")).toBe("1.4px");
+    expect(declared("--icon-stroke")).toBe("2");
     expect(declared("--fw-semibold")).toBe("600");
   });
 });

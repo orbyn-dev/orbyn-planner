@@ -112,8 +112,8 @@
 /* ---- Border and outline widths ---- */
 :root {
   --bw: 1px; --bw-1-5: 1.5px; --bw-1-6: 1.6px; --bw-2: 2px; --bw-3: 3px;
-  /* The native icon stroke: 1px to 1.4px hairline family. */
-  --icon-stroke: 1.4px;
+  /* Lucide uses a two-unit stroke on its 24-unit grid. */
+  --icon-stroke: 2;
 }
 /* ---- Spacing and sizes (px): gaps, padding, margins, offsets, widths, heights ---- */
 :root {

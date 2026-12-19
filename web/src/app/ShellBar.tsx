@@ -49,7 +49,7 @@ export function ShellTabs({ chrome, disabled = false }: { chrome: ShellChromeSna
 export function ShellBrand() {
   return (
     <div className="shell-brand">
-      <svg viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+      <svg viewBox="108 108 296 296" aria-hidden="true" focusable="false">
         <circle cx="256" cy="256" r="124.5" fill="none" stroke="currentColor" strokeWidth="29" />
         <g fill="currentColor">
           <rect x="211" y="193" width="20" height="129" rx="10" />
