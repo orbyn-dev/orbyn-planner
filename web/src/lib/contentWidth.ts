@@ -38,6 +38,7 @@ export function useContentWidth(measure: RefObject<HTMLElement | null>, target: 
     if (!el || !out || typeof ResizeObserver === "undefined") return;
     const apply = (width: number) => {
       const next = widthFlags(width);
+      out.toggleAttribute("data-wide", width >= 1100);
       out.toggleAttribute("data-narrow", next.narrow);
       out.toggleAttribute("data-tight", next.tight);
       out.toggleAttribute("data-table", next.table);

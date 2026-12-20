@@ -514,3 +514,91 @@ describe("Done this week with repeating tasks", () => {
     expect(groupToday(store.getState().tasks, NOW).doneToday).toBe(3);
   });
 });
+
+it("shows overdue and undated work once, updates steps and advances focus on completion", async () => {
+  const store = await openToday(s => {
+    const project = s.addProject({ name: "Garden", colour: "c1", goal: "2026-12-31" });
+    s.setDone(s.addTask({ title: "Dig", projectId: project.id }).id, true);
+    for (const task of [
+      s.addTask({ title: "Water" }),
+      s.addTask({ title: "Plant", projectId: project.id, due: "2026-11-05", checklist: [{ id: "a", title: "Seeds", done: false, order: "a" }] }),
+    ]) s.updateTask(task.id, { status: "in_progress" });
+  });
+  const list = within(screen.getByRole("list", { name: "In progress" }));
+  expect(list.getAllByRole("button").map(b => b.textContent)).toEqual(["Plant", "Water"]);
+  expect(document.querySelectorAll(".stat")[1]).toHaveTextContent("Overdue1");
+  expect(screen.getAllByRole("checkbox", { name: "Complete Plant" })).toHaveLength(1);
+  const card = within(screen.getByRole("region", { name: "Plant" }));
+  expect(card.getByRole("button", { name: /Garden/ })).toHaveTextContent("50%");
+  expect(card.getByText("2 days late")).toBeInTheDocument();
+  act(() => card.getByRole("checkbox", { name: "Seeds" }).click());
+  expect(card.getByText("1 of 1")).toBeInTheDocument();
+  expect(store.getState().tasks.find(t => t.title === "Plant")?.done).toBe(false);
+  act(() => list.getByRole("button", { name: "Water" }).click());
+  act(() => within(screen.getByRole("region", { name: "Water" })).getByText("Complete").click());
+  expect(list.getByRole("button", { name: "Plant" })).toHaveFocus();
+  expect(screen.getByRole("region", { name: "Plant" })).toBeInTheDocument();
+});
+
+it("collapses to the next open step on phones and keeps the card before the plan", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  await openToday(s => {
+    const task = s.addTask({ title: "Travel", checklist: [
+      { id: "a", order: "a", title: "Book", done: true },
+      { id: "b", order: "b", title: "Pack", done: false },
+    ] });
+    s.updateTask(task.id, { status: "in_progress" });
+  });
+  const card = screen.getByRole("region", { name: "Travel" });
+  expect(card).toBe(document.querySelector(".today-cols")?.firstElementChild);
+  expect(within(card).getByText("Pack")).toBeVisible();
+  expect(within(card).queryByText("Book")).toBeNull();
+  act(() => within(card).getByRole("button", { name: "Expand" }).click());
+  const boxes = within(card).getAllByRole("checkbox");
+  expect(boxes[0]).toHaveAccessibleName("Pack");
+  expect(boxes[1]).toHaveAccessibleName("Book");
+  expect(within(card).queryByRole("region", { name: "Linked notes" })).toBeNull();
+});
+
+it("keeps blocked work out of the card and opens Tasks to choose work", async () => {
+  await openToday(s => {
+    const task = s.addTask({ title: "Wait", due: "2026-11-07" });
+    s.updateTask(task.id, { status: "blocked" });
+  });
+  expect(screen.queryByRole("list", { name: "In progress" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Nothing in progress" })).toBeVisible();
+  act(() => screen.getByRole("button", { name: "Choose a task" }).click());
+  expect(window.location.pathname).toBe("/tasks");
+});
+
+it("keeps the dated schedule usable without claiming there is no undated work during partial loading", async () => {
+  window.history.replaceState(null, "", "/today");
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW });
+  await store.ready;
+  store.addTask({ title: "Call", due: "2026-11-07" });
+  const partial = { ...store.getState(), ready: false, coverage: {
+    ...store.getState().coverage, phase: "partial", metadata: true, openTasks: false,
+    today: { start: "2026-11-07", end: "2026-11-13" },
+  } };
+  const loading = Object.assign(Object.create(store) as LocalStore, { getState: () => partial });
+  render(<ClockProvider value={() => NOW}><App store={loading} /></ClockProvider>);
+  expect(screen.getByRole("button", { name: "Call" })).toBeVisible();
+  expect(screen.queryByText("Nothing in progress")).toBeNull();
+});
+
+it("expands long groups and advances from a selected middle row to its successor", async () => {
+  await openToday(s => {
+    for (const title of ["C", "A", "D", "F", "B", "E"]) {
+      s.updateTask(s.addTask({ title }).id, { status: "in_progress" });
+    }
+  });
+  const list = within(screen.getByRole("list", { name: "In progress" }));
+  expect(list.getAllByRole("button")).toHaveLength(5);
+  act(() => screen.getByRole("button", { name: "Show all 6" }).click());
+  expect(list.getAllByRole("button")).toHaveLength(6);
+  act(() => list.getByRole("button", { name: "E" }).click());
+  act(() => screen.getByRole("button", { name: "Complete" }).click());
+  expect(list.getByRole("button", { name: "F" })).toHaveFocus();
+  expect(screen.getByRole("region", { name: "F" })).toBeVisible();
+});

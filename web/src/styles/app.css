@@ -222,11 +222,6 @@ code, kbd, samp, pre, .mono, .mono-input, .mono-code, .mono-field, .fingerprint,
 .row .meta { font-size: var(--fs-12); color: var(--t3); }
 /* The Agenda: a day's first row is 12 px under its header and the rows repeat every 52 px (Planner Designs v49 calendar-agenda). */
 .agenda-rows { display: flex; flex-direction: column; gap: var(--sp-14); margin-top: var(--sp-12); }
-/* A long day: the list scrolls inside the page and the week column stays in view (Today only). */
-@media (min-width: 768px) {
-  .today-cols { flex: 1; overflow: hidden; }
-  .today-cols > .blk:first-child { overflow: auto; min-height: 0; padding-right: var(--sp-10); }
-}
 /* Narrow Today (Planner Designs v69 p-narrow-today-480): under 560 px the counts sit two by two, the week at a glance goes under the day, the page scrolls as one, and the date shortens. */
 @media (min-width: 768px) {
   .sheet-main[data-tight] .today-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1273,7 +1268,6 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
   .today-stats .stat { display: flex; flex-direction: column; gap: var(--sp-2); min-height: var(--sp-64); padding: var(--sp-10) var(--sp-14); }
   .today-stats .stat small { font-size: var(--fs-11-5); font-weight: var(--fw-medium); line-height: 15px; }
   .today-stats .stat b { font-size: var(--fs-22); line-height: 26px; min-height: 0; margin-top: 0; }
-  .today-cols { grid-template-columns: minmax(0, 1fr) var(--sp-280); gap: var(--sp-32); padding: 0 var(--sp-24) var(--sp-24); }
   .today-list { gap: 0; }
   .today-list ul { gap: 0; }
   .today-list .row { min-height: var(--sp-44); padding: 0 var(--sp-2); grid-template-columns: var(--sp-44) var(--sp-16) minmax(0, 1fr) auto; gap: var(--sp-10); border-top: 0; border-bottom: var(--bw) solid var(--line); }
@@ -1447,9 +1441,6 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 /* Remaining Today states: a wider time column for All day / Until 06:00, and the scrolly fade. */
 .today-cols.wide-time .row { grid-template-columns: var(--sp-76) var(--sp-16) minmax(0, 1fr) auto; }
 .today-cols.wide-time .bh { padding-left: var(--sp-2); }
-.today-cols.scrolly { flex: 1; min-height: 0; overflow: hidden; align-items: stretch; }
-.today-cols.scrolly > .blk:first-child { overflow: auto; min-height: 0; padding-right: var(--sp-8); scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, var(--btn) calc(100% - var(--sp-30)), transparent); mask-image: linear-gradient(to bottom, var(--btn) calc(100% - var(--sp-30)), transparent); }
-.today-cols.scrolly > .blk:first-child::-webkit-scrollbar { display: none; }
 .today-list > .bh { font-size: var(--fs-12-5); }
 .today-list > .bh b { font-weight: var(--fw-semibold); }
 .today-stats .stat .skel { display: inline-block; width: calc(var(--sp-24) + var(--sp-2)); height: var(--sp-18); vertical-align: middle; }
@@ -2517,3 +2508,84 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 
 /* macOS overlay titlebar: the drag strip stays draggable while an app dialog is open; the scrim still covers the top row controls. */
 body:has(.modal-back) .titlebar { z-index: 41; }
+
+@media (min-width: 768px) {
+  .ph:has(+ .today-stats) { padding-inline: var(--sp-24); padding-bottom: 0; }
+  .ph:has(+ .today-stats) h1 { font-size: var(--fs-20); }
+  .today-stats { gap: var(--sp-24); margin: var(--sp-18) var(--sp-24); max-width: var(--sp-640); }
+  .today-stats .stat { background: none; padding: 0; }
+  .today-cols.cols { padding: 0 var(--sp-24) var(--sp-24); }
+}
+.today-cols .bh { padding: var(--sp-14) 0 var(--sp-4); }
+.today-cols .blk > .bh:first-child { padding-top: 0; }
+.today-cols .blk { gap: 0; }
+.today-cols .active-row[aria-current] {
+  margin-inline: calc(-1 * var(--sp-10)); padding-inline: var(--sp-10);
+  border: 0; border-radius: var(--r-8);
+}
+.active-row[aria-current] .what { font-weight: var(--fw-medium); }
+/* Today shares the sheet scroller across the plan, current task and week. */
+.cols.today-cols {
+  overflow: visible;
+  flex: none; align-items: start; gap: var(--sp-24);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-rows: min-content 1fr;
+}
+.today-cols .aside { grid-column: 1; }
+.today-card {
+  grid-column: 2; grid-row: 1 / span 2; min-width: 0; overflow-wrap: anywhere;
+  display: flex; flex-direction: column; align-items: stretch;
+  padding: var(--sp-16); border: var(--bw) solid var(--line); border-radius: var(--r-12);
+  background: var(--raise); color: var(--t1);
+}
+.today-card h2 { margin: var(--sp-10) 0 var(--sp-2); font-size: var(--fs-16); font-weight: var(--fw-medium); }
+.today-card h2:first-child { margin-top: 0; }
+.today-card p { color: var(--t3); font-size: var(--fs-12); }
+.today-card .line, .today-card > .ghost { margin-top: var(--sp-16); }
+.today-card .line { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.today-card .current-project { color: var(--t2); text-align: left; }
+.today-card .current-step { gap: var(--sp-10); }
+.today-card .current-step input { flex: none; }
+.today-card .amber { color: var(--amber-text); }
+.today-card .ghost { align-self: start; color: var(--t1); background: none; border: var(--bw) solid var(--line2); border-radius: var(--r-8); }
+.today-card .ghost:hover { background: var(--sel); }
+.current-project, .current-step { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
+.current-project .t2 { margin-left: auto; }
+.current-step { min-height: var(--sp-32); flex-wrap: nowrap; cursor: pointer; }
+.current-step input:checked + span { text-decoration: line-through; color: var(--t2); }
+.today-cols .row { min-height: var(--sp-44); padding-block: 0; }
+.today-cols .kv.wk { height: var(--sp-32); }
+.today-cols .kv > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-cols .kv.wk > span { flex: none; }
+.today-cols:not(.wide-time) .row:not(.active-row) { grid-template-columns: var(--sp-40) var(--sp-16) minmax(0, 1fr) auto; }
+.today-cols .row .time { font-family: inherit; font-size: var(--fs-12); }
+.today-cols .blk ul { gap: 0; }
+.today-cols .row .meta { max-width: var(--sp-120); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-cols .row.active-row { grid-template-columns: var(--sp-16) minmax(0, 1fr) auto; }
+.active-row:hover, .active-row[aria-current] { background: var(--sel); }
+.today-cols .active-row .what { width: 100%; min-height: var(--sp-40); text-align: left; }
+/* Reserve one note row during the first index read. */
+.current-notes[aria-busy] { padding-bottom: var(--sp-44); }
+.today-card .note-links { display: flex; justify-content: space-between; gap: var(--sp-8); align-items: center; min-height: var(--sp-44); }
+.today-card .note-links b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-card .note-links a { display: inline-flex; align-items: center; flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .today-card { animation: today-appear var(--m-fast) ease-out; }
+}
+@keyframes today-appear { from { opacity: 0; } }
+@media (min-width: 768px) {
+  .sheet-main[data-tight] .today-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-cols {
+    grid-template-columns: minmax(var(--sp-320), 1fr) minmax(var(--sp-380), var(--sp-520)) var(--sp-240);
+    grid-template-rows: auto;
+  }
+  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-card { grid-row: 1; }
+  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-cols .aside { grid-column: 3; }
+}
+.sheet-main[data-narrow] .today-cols, .sheet-main[data-tight] .today-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+.sheet-main[data-narrow] .today-card { grid-column: 1; grid-row: 1; }
+@media (max-width: 767px) {
+  .today-card .current-step, .today-card :is(button, a), .today-cols .active-row label, .today-cols .active-row .what { min-height: var(--sp-44); min-width: var(--sp-44); }
+  .today-cols .row.active-row { grid-template-columns: var(--sp-44) minmax(0, 1fr) auto; }
+  .today-cols .active-row label { display: grid; place-items: center; }
+}
