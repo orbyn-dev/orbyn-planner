@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as wall from "../../core/planner/wall";
 import { newSeries, repeatEvery } from "../../core/planner/repeat";
 import type { Project, Task } from "../../core/planner/types";
 import { projectProgress, projectStatus } from "./progress";
@@ -126,5 +127,44 @@ describe("projectStatus", () => {
 
   it.each(["2026-11-01", "2026-10-20"])("is late when the passed goal %s is on or before the start day", (goal) => {
     expect(projectStatus(some(1, 2), project(goal), NOW)).toBe("late");
+  });
+});
+
+describe("project history work", () => {
+  const longHistory = () => some(800, 1000, new Date(2025, 10, 1, 9).toISOString());
+
+  it("does not rescan the full completion list once per day", () => {
+    const tasks = longHistory();
+    let inspected = 0;
+    const original = Array.prototype.filter;
+    // Count candidate visits rather than elapsed time: this must not depend on machine load.
+    const filter = vi.spyOn(Array.prototype, "filter").mockImplementation(function (this: unknown[], predicate, thisArg) {
+      inspected += this.length;
+      return Reflect.apply(original, this, [predicate, thisArg]);
+    });
+    let progress: ReturnType<typeof projectProgress>;
+    try {
+      progress = projectProgress(tasks, project(null), NOW);
+    } finally {
+      filter.mockRestore();
+    }
+    expect(progress!.points.at(-1)).toMatchObject({ done: 800, percent: 80 });
+    expect(progress!.points.find((point) => point.day === "2026-11-04")?.done).toBe(0);
+    expect(progress!.points.find((point) => point.day === "2026-11-05")?.done).toBe(800);
+    expect(inspected).toBeLessThanOrEqual(3 * tasks.length);
+  });
+
+  it("does not enumerate daily history to calculate today's status", () => {
+    const advance = vi.spyOn(wall, "addWall");
+    let status: ReturnType<typeof projectStatus>;
+    let steps: number;
+    try {
+      status = projectStatus(longHistory(), project("2026-11-11"), NOW);
+      steps = advance.mock.calls.length;
+    } finally {
+      advance.mockRestore();
+    }
+    expect(status).toBe("behind");
+    expect(steps).toBe(0);
   });
 });

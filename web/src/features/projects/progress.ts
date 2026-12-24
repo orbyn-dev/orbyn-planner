@@ -32,6 +32,43 @@ function dayUpTo(iso: string, today: string): string {
   return day < today ? day : today;
 }
 
+/** The first creation day, counting a future or unreadable timestamp as today. */
+function startDay(tasks: readonly Task[], today: string): string {
+  let start = today;
+  for (const task of tasks) {
+    const day = dayUpTo(task.createdAt, today);
+    if (day < start) start = day;
+  }
+  return start;
+}
+
+/** Aggregate completions once, then index cumulative counts in the same day order as the history. */
+function completionIndex(tasks: readonly Task[], today: string): { day: string; done: number }[] {
+  const counts = new Map<string, number>();
+  for (const task of tasks) {
+    if (!task.done) continue;
+    const day = dayUpTo(task.completedAt ?? task.updatedAt, today);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  let done = 0;
+  return [...counts.keys()].sort().map((day) => {
+    done += counts.get(day)!;
+    return { day, done };
+  });
+}
+
+/** Completions on or before this day, including those before the first creation day. */
+function doneThrough(index: readonly { day: string; done: number }[], day: string): number {
+  let low = 0;
+  let high = index.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (index[middle]!.day <= day) low = middle + 1;
+    else high = middle;
+  }
+  return index[low - 1]?.done ?? 0;
+}
+
 /** A project's history, rebuilt from the tasks it has now. Null when it has none. */
 export function projectProgress(tasks: readonly Task[], project: Project, now: Date): ProjectProgress | null {
   const mine = tasksOf(tasks, project.id);
@@ -39,11 +76,11 @@ export function projectProgress(tasks: readonly Task[], project: Project, now: D
   if (total === 0) return null;
 
   const today = dateKey(now);
-  const start = mine.map((t) => dayUpTo(t.createdAt, today)).sort()[0]!;
-  const doneDays = mine.filter((t) => t.done).map((t) => dayUpTo(t.completedAt ?? t.updatedAt, today));
+  const start = startDay(mine, today);
+  const completed = completionIndex(mine, today);
   const points: ProgressPoint[] = [];
   for (let day = start; day <= today; day = addWall(day, 1)) {
-    const done = doneDays.filter((d) => d <= day).length;
+    const done = doneThrough(completed, day);
     points.push({ day, done, percent: Math.round((done / total) * 100) });
   }
 
@@ -61,16 +98,19 @@ export function projectProgress(tasks: readonly Task[], project: Project, now: D
 
 /** The first rule that matches; null for a project with no tasks, or with no usable goal and nothing else to say. */
 export function projectStatus(tasks: readonly Task[], project: Project, now: Date): ProjectStatus | null {
-  const progress = projectProgress(tasks, project, now);
-  if (!progress) return null;
-  const { start, goal, total, points } = progress;
+  const mine = tasksOf(tasks, project.id);
+  const total = mine.length;
+  if (total === 0) return null;
   const today = dateKey(now);
-  const done = points.at(-1)!.done;
-  const open = tasksOf(tasks, project.id).filter((t) => !t.done);
-
+  // Every completed task counts by today, because completion dates are capped at today.
+  const done = mine.reduce((count, task) => count + (task.done ? 1 : 0), 0);
   if (done === total) return "done";
   if (project.goal && project.goal.slice(0, 10) < today) return "late";
-  if (open.every((t) => statusOf(t) === "blocked")) return "blocked";
+  if (mine.every((task) => task.done || statusOf(task) === "blocked")) return "blocked";
+
+  const start = startDay(mine, today);
+  const day = project.goal?.slice(0, 10);
+  const goal = day && day > start ? day : null;
   if (!goal) return null;
   // "More than 10 points below the pace", in whole numbers so that rounding cannot move an exact 10.
   const span = daysBetween(start, goal);
