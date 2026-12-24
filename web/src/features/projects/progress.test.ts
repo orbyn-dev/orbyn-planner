@@ -109,4 +109,22 @@ describe("projectStatus", () => {
     const tasks = some(29, 100, new Date(2026, 8, 29, 9).toISOString());
     expect(projectStatus(tasks, project("2027-01-07"), NOW)).toBe("on_track");
   });
+
+  it("is not blocked while one open task is still unblocked", () => {
+    const tasks = some(3, 5).map((t, i) => (i === 3 ? { ...t, status: "blocked" as const } : t));
+    expect(projectStatus(tasks, project("2026-11-11"), NOW)).toBe("on_track");
+  });
+
+  it("is behind just over 10 points below the pace", () => {
+    expect(projectStatus(some(49, 100), project("2026-11-11"), NOW)).toBe("behind"); // 11 points below 60
+  });
+
+  it("is blocked without a goal when every open task is blocked", () => {
+    const tasks = some(1, 3).map((t) => ({ ...t, status: "blocked" as const }));
+    expect(projectStatus(tasks, project(null), NOW)).toBe("blocked");
+  });
+
+  it.each(["2026-11-01", "2026-10-20"])("is late when the passed goal %s is on or before the start day", (goal) => {
+    expect(projectStatus(some(1, 2), project(goal), NOW)).toBe("late");
+  });
 });
