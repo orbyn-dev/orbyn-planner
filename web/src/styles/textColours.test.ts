@@ -66,7 +66,8 @@ describe("t3 text is readable in light, dark and Dim", () => {
 
 /** The native StatusPill's soft fills: neutral on --raise, amber on --amber-bg, red on --red-bg, over the sheet (--main). */
 describe("StatusPill text is readable on its soft fill in light, dark and Dim", () => {
-  const css = fs.readFileSync(path.join(SRC, "styles/tokens.css"), "utf8");
+  // The light selector spans two lines; Windows checkouts may use CRLF.
+  const css = fs.readFileSync(path.join(SRC, "styles/tokens.css"), "utf8").replace(/\r\n/g, "\n");
   const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const lum = (c: number[]) => 0.2126 * lin(c[0]!) + 0.7152 * lin(c[1]!) + 0.0722 * lin(c[2]!);
   const blend = (ink: number[], a: number, under: number[]) => ink.map((v, i) => v * a + under[i]! * (1 - a));
