@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { compareDue, dateKey, formatDue, isOverdue, parseDue } from "../../core/planner/dates";
 import { daysBetween } from "../../core/planner/wall";
 import { inOrder } from "../../core/planner/order";
@@ -74,9 +74,19 @@ export function CurrentTask({ current, complete, now, phone, goal }: Actions & {
   const [expanded, expand] = useState(false);
   const collapsed = phone && !expanded;
   const steps = inOrder(current.checklist).sort((a, b) => Number(a.done) - Number(b.done));
+  const cardRef = useRef<HTMLElement>(null);
+  const pendingFocus = useRef<{ input: HTMLInputElement; index: number } | null>(null);
+  useLayoutEffect(() => {
+    const previous = pendingFocus.current;
+    pendingFocus.current = null;
+    if (!previous || previous.input.isConnected) return;
+    const visible = cardRef.current?.querySelectorAll<HTMLInputElement>(".current-step input");
+    // A completed step can move out of the five-row preview. Keep the keyboard on the next visible step.
+    if (visible?.length) visible[Math.min(previous.index, visible.length - 1)]?.focus();
+  }, [current.checklist]);
   const open = () => ui.openTask(current.id);
 
-  return <section className="today-card" aria-labelledby="current-title" data-testid="today-current-task">
+  return <section ref={cardRef} className="today-card" aria-labelledby="current-title" data-testid="today-current-task">
     {project ? <button className="link-btn current-project" data-testid="today-current-project" onClick={() => navigate(`/projects/${project.id}`)}>
       <Swatch colour={project.colour} /> {project.name}
       {percent !== null && ` · ${percent}%`}
@@ -89,9 +99,12 @@ export function CurrentTask({ current, complete, now, phone, goal }: Actions & {
       {current.due && <Due due={current.due} now={now} />}
       {steps.length > 0 && <div>
         <div className="bh"><b>Checklist</b><span>{tally(current)}</span></div>
-        {steps.slice(0, 5).map(step => <label className="current-step" key={step.id}>
+        {steps.slice(0, 5).map((step, index) => <label className="current-step" key={step.id}>
           <input type="checkbox" className="check" data-testid="today-current-step" checked={step.done} disabled={!ready}
-            onChange={event => store.updateTask(current.id, { checklist: current.checklist.map(item => item.id === step.id ? { ...item, done: event.target.checked } : item) })} />
+            onChange={event => {
+              if (document.activeElement === event.currentTarget) pendingFocus.current = { input: event.currentTarget, index };
+              store.updateTask(current.id, { checklist: current.checklist.map(item => item.id === step.id ? { ...item, done: event.target.checked } : item) });
+            }} />
           <span>{step.title}</span>
         </label>)}
         {steps.length > 5 && <button className="link-btn" onClick={open}>Show all {steps.length}</button>}

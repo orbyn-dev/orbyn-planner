@@ -364,9 +364,9 @@ export function TodayPage() {
         {stacked && card}
         <div className="blk today-plan">
           {current && <InProgress tasks={active} current={current} complete={complete} unsynced={unsynced} />}
-          {!phone && <div className="bh">
+          {(!phone || current) && <div className="bh">
             <b role="heading" aria-level={2} className="today-heading" tabIndex={-1}>Today</b>
-            <span>{dateLabel}</span>
+            {!phone && <span>{dateLabel}</span>}
           </div>}
           {empty ? (
             <div className="empty">

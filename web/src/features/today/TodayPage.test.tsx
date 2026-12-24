@@ -602,3 +602,31 @@ it("expands long groups and advances from a selected middle row to its successor
   expect(list.getByRole("button", { name: "F" })).toHaveFocus();
   expect(screen.getByRole("region", { name: "F" })).toBeVisible();
 });
+
+it("keeps keyboard focus on the next preview step when a checked step moves out of the first five", async () => {
+  await openToday(s => {
+    const task = s.addTask({ title: "Build a project", checklist: Array.from({ length: 6 }, (_, i) => ({
+      id: String(i), order: String.fromCharCode(97 + i), title: "Step " + (i + 1), done: false,
+    })) });
+    s.updateTask(task.id, { status: "in_progress" });
+  });
+  const card = within(screen.getByRole("region", { name: "Build a project" }));
+  const first = card.getByRole("checkbox", { name: "Step 1" });
+  first.focus();
+  expect(first).toHaveFocus();
+  act(() => first.click());
+  expect(card.queryByRole("checkbox", { name: "Step 1" })).toBeNull();
+  expect(card.getByRole("checkbox", { name: "Step 2" })).toHaveFocus();
+});
+
+it("separates today's scheduled items from in-progress tasks on phones", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  await openToday(s => {
+    const task = s.addTask({ title: "Active" });
+    s.updateTask(task.id, { status: "in_progress" });
+    s.addEvent({ title: "Appointment", start: "2026-11-07T11:00", end: "2026-11-07T12:00" });
+  });
+  expect(screen.getByRole("list", { name: "In progress" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Appointment" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Today", level: 2 })).toBeVisible();
+});
