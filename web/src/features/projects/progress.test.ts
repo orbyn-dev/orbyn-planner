@@ -130,28 +130,43 @@ describe("projectStatus", () => {
   });
 });
 
+/**
+ * Runs `work` and counts the items it walks in long lists, by array method or `for...of`.
+ * Short lists are skipped, such as the parts of a date. A loop by index is not seen.
+ */
+function countVisits<T>(work: () => T): { result: T; visits: number } {
+  const proto = Array.prototype as unknown as Record<PropertyKey, (...args: unknown[]) => unknown>;
+  const names = ["filter", "map", "flatMap", "forEach", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", Symbol.iterator];
+  const originals = names.map((name) => [name, proto[name]!] as const);
+  let visits = 0;
+  try {
+    for (const [name, original] of originals) {
+      proto[name] = function (this: unknown[]) {
+        if (this.length >= 100) visits += this.length;
+        // `arguments` rather than a rest parameter, so that counting never walks an array itself.
+        // eslint-disable-next-line prefer-rest-params
+        return Reflect.apply(original, this, arguments);
+      };
+    }
+    return { result: work(), visits };
+  } finally {
+    for (let i = 0; i < originals.length; i += 1) proto[originals[i]![0]] = originals[i]![1];
+  }
+}
+
 describe("project history work", () => {
   const longHistory = () => some(800, 1000, new Date(2025, 10, 1, 9).toISOString());
 
   it("does not rescan the full completion list once per day", () => {
     const tasks = longHistory();
-    let inspected = 0;
-    const original = Array.prototype.filter;
-    // Count candidate visits rather than elapsed time: this must not depend on machine load.
-    const filter = vi.spyOn(Array.prototype, "filter").mockImplementation(function (this: unknown[], predicate, thisArg) {
-      inspected += this.length;
-      return Reflect.apply(original, this, [predicate, thisArg]);
-    });
-    let progress: ReturnType<typeof projectProgress>;
-    try {
-      progress = projectProgress(tasks, project(null), NOW);
-    } finally {
-      filter.mockRestore();
-    }
+    // Count visits rather than elapsed time: this must not depend on machine load.
+    const { result: progress, visits } = countVisits(() => projectProgress(tasks, project(null), NOW));
     expect(progress!.points.at(-1)).toMatchObject({ done: 800, percent: 80 });
     expect(progress!.points.find((point) => point.day === "2026-11-04")?.done).toBe(0);
     expect(progress!.points.find((point) => point.day === "2026-11-05")?.done).toBe(800);
-    expect(inspected).toBeLessThanOrEqual(3 * tasks.length);
+    // A few passes over the tasks are fine; one pass per day would be about 370.
+    expect(visits).toBeGreaterThanOrEqual(tasks.length);
+    expect(visits).toBeLessThanOrEqual(5 * tasks.length);
   });
 
   it("does not enumerate daily history to calculate today's status", () => {

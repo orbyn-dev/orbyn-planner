@@ -42,6 +42,12 @@ function startDay(tasks: readonly Task[], today: string): string {
   return start;
 }
 
+/** The goal's day when a pace line can be drawn to it: only a goal after the start counts. */
+function usableGoal(project: Project, start: string): string | null {
+  const day = project.goal?.slice(0, 10);
+  return day && day > start ? day : null;
+}
+
 /** Aggregate completions once, then index cumulative counts in the same day order as the history. */
 function completionIndex(tasks: readonly Task[], today: string): { day: string; done: number }[] {
   const counts = new Map<string, number>();
@@ -84,8 +90,7 @@ export function projectProgress(tasks: readonly Task[], project: Project, now: D
     points.push({ day, done, percent: Math.round((done / total) * 100) });
   }
 
-  const day = project.goal?.slice(0, 10);
-  const goal = day && day > start ? day : null;
+  const goal = usableGoal(project, start);
   return {
     start,
     end: goal && goal > today ? goal : today,
@@ -109,8 +114,7 @@ export function projectStatus(tasks: readonly Task[], project: Project, now: Dat
   if (mine.every((task) => task.done || statusOf(task) === "blocked")) return "blocked";
 
   const start = startDay(mine, today);
-  const day = project.goal?.slice(0, 10);
-  const goal = day && day > start ? day : null;
+  const goal = usableGoal(project, start);
   if (!goal) return null;
   // "More than 10 points below the pace", in whole numbers so that rounding cannot move an exact 10.
   const span = daysBetween(start, goal);
