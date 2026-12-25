@@ -14,6 +14,7 @@ import type { ZoneChanges } from "../../generated/ZoneChanges";
 import type { ZoneList } from "../../generated/ZoneList";
 import { StaleOperation } from "../../data/local/persistence";
 import { INBOX_ID, PERSONAL_CALENDAR_ID } from "../../data/local/LocalStore";
+import { isNotesContentZone } from "../../core/planner/notesZones";
 import { refKey } from "../../core/planner/outbox";
 import { storedOf } from "../../core/planner/records";
 import type { OutboxEntry, PlannerState, PlannerStore, RecordType, RemoteChange } from "../../core/planner/types";
@@ -156,6 +157,10 @@ async function cycle(
   };
 
   const ecosystem = import.meta.env.VITE_ECOSYSTEM_SYNC === "1";
+  /** Notes' own records: Planner only looks after their keys. */
+  const notesContent = (zone: string) => isNotesContentZone(zone, ecosystem);
+  // An earlier version fetched them and counted what it couldn't read.
+  for (const zone of Object.keys(state.quarantined)) if (notesContent(zone)) delete state.quarantined[zone];
   let rebuildNoteLinks = false;
   if (ecosystem) await withEngine(e => {
     const index = readNoteLinkIndex(e.sync);
@@ -372,9 +377,10 @@ async function cycle(
   await replayMirrors();
   stageSnapshot = store.prepareSync ? await store.prepareSync() : store.getState();
   const outbox = stageSnapshot.outbox;
-  if (!state.opened && (state.zones.length > 0 || outbox.some((o) => !isDefaultRecord(o)))) {
+  const inUse = state.zones.some((zone) => !notesContent(zone));
+  if (!state.opened && (inUse || outbox.some((o) => !isDefaultRecord(o)))) {
     // Never fatal, as it was at sign-up: if signing fails, Settings says the level is not set and offers to set it.
-    if (state.zones.length === 0) await signStandardProtection(services, session);
+    if (!inUse) await signStandardProtection(services, session);
     state.opened = true;
     await save();
   }
@@ -503,7 +509,7 @@ async function cycle(
 
   // A key can have committed before its retry intent existed. Duplicate envelopes report no new
   // zones, so recover from the engine's actual queues, including when no envelopes are delivered.
-  const retrying = state.zones.length === 0 ? [] : await withEngine(engine => state.zones.map(zone => ({
+  const retrying = state.zones.length === 0 ? [] : await withEngine(engine => state.zones.filter(zone => !notesContent(zone)).map(zone => ({
     zone, records: parse<{ record_id: string }[]>(engine.sync.quarantined(zone)).map(record => ({ id: record.record_id })),
   })).filter(candidate => candidate.records.length > 0));
   for (const { zone, records } of retrying) {
@@ -533,8 +539,7 @@ async function cycle(
 
   // 3. Fetch what changed -------------------------------------------------------------------------------------
   for (const zone of stale) {
-    // Note bodies belong to Notes. Planner fetches only relationship records.
-    if (import.meta.env.VITE_ECOSYSTEM_SYNC === "1" && zone.startsWith("notes-sync:")) continue;
+    if (notesContent(zone)) continue;
     for (let page = 0; page < MAX_BATCHES * 10; page++) {
       const since = await withEngine((e) => e.sync.token(zone));
       let body: ZoneChanges;
@@ -579,7 +584,7 @@ async function cycle(
       }
     } catch (error) {
       if (error instanceof ApiFailure && error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 429) {
-        report.keysPending.push(zone); // refused (a device was removed meanwhile, say): tried again next pass
+        if (!notesContent(zone)) report.keysPending.push(zone); // refused (a device was removed meanwhile, say): tried again next pass
         return "failed";
       }
       throw error;
@@ -597,6 +602,7 @@ async function cycle(
   const sentZones = new Set<string>();
   let transient: unknown = null;
   for (const zone of [...state.zones]) {
+    if (notesContent(zone)) continue;
     if ((state.backoff[zone]?.until ?? 0) > now()) {
       report.skipped.push(zone);
       continue;

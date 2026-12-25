@@ -4,6 +4,13 @@ Product-line setup and cross-repo architecture live in [orbyn-doc](https://githu
 
 ## Rules
 
+### Notes content in a shared account
+
+Zones that start with `notes-` belong to Orbyn Notes. In every build Planner passes
+their keys to trusted devices and replaces them after a device is removed, but it
+never fetches, creates, uploads or reports them, and they do not count as use of the
+planner. `notes-links:<device UUID>` is the exception, in the opt-in test below.
+
 ### Opt-in Notes relationship test
 
 `VITE_ECOSYSTEM_SYNC=1` enables a development-only Notes integration. The default
@@ -25,8 +32,7 @@ Engine snapshot resets clear
 these IDs. New relationships above the per-zone limit are quarantined without
 blocking Planner uploads; existing relationships may still update at the limit.
 Configured Notes app subpaths are preserved. Foreign-account relationships
-and malformed destinations are rejected. Notes body zones (`notes-sync:`) are
-not fetched by Planner in this mode. The task panel shows linked titles and
+and malformed destinations are rejected. The task panel shows linked titles and
 **Open in Notes**; Notes owns the text. Incoming task references open only an
 existing task in the currently authenticated account. Remote records never supply
 the app URL. Unlinking and automatic refresh of cached note titles are deferred.
