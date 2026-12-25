@@ -175,10 +175,10 @@ export async function signUp(services: AuthServices, input: { name: string; emai
         const keep = async (): Promise<StoredSession> => {
           try {
             // All or nothing: the keys, the wrapping key they are sealed under and the identity go in one transaction, so a refusal
-            // leaves nothing in storage.
+            // leaves nothing in storage. Under the engine's lock, so an action in another tab can't save its state over them.
             const wrap = await services.freshWrap();
             try {
-              await services.keys.replaceDevice({ keys: mine.export(wrap.secret), wrapKey: wrap.key, identity: { accountId: created.account_id, deviceId: created.device_id, email } });
+              await services.engine.exclusive(() => services.keys.replaceDevice({ keys: mine.export(wrap.secret), wrapKey: wrap.key, identity: { accountId: created.account_id, deviceId: created.device_id, email } }));
             } finally {
               wrap.secret.fill(0);
             }

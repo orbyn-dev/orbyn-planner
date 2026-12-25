@@ -481,10 +481,11 @@ export function withMemoryFallback(real: KeyStore, lock?: <T>(fn: () => Promise<
           quarantine: await memory.loadQuarantine(),
           session: await memory.loadSession(),
         });
+        // Still under the lock: an action waiting for it must find the device in storage, not a memory being emptied.
+        await memory.clearDevice();
+        await memory.clearSession();
+        set(false);
       });
-      await memory.clearDevice();
-      await memory.clearSession();
-      set(false);
     },
     clearDevice: async () => {
       if (held) {
