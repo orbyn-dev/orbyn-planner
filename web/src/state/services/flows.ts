@@ -188,6 +188,7 @@ export async function signUp(services: AuthServices, input: { name: string; emai
           }
           const session = toStored(created, email, name);
           await services.tokens.set(session);
+          services.signedOut.signedIn(session.accountId);
           return session;
         };
         keepKeys = keep;
@@ -566,6 +567,7 @@ async function bindKeys(services: AuthServices, keys: DeviceKeys, existing: bool
     await commit(() => services.keys.saveIdentity({ accountId: created.account_id, deviceId: created.device_id, email }));
     checkEntry();
     await services.tokens.set(entry.session);
+    services.signedOut.signedIn(entry.session.accountId);
   });
 }
 
@@ -577,17 +579,21 @@ async function bindKeys(services: AuthServices, keys: DeviceKeys, existing: bool
  * is this same trusted device; only the session goes.
  */
 export async function signOut(services: AuthServices, options: { keepDevice?: boolean } = {}): Promise<void> {
+  // Read first: a 401 from the request below ends the session too. Another tab may have signed in to another account since, and
+  // nothing of that account's goes here.
+  const session = services.tokens.getSession();
+  if (!session) return services.tokens.clear(); // already over: what is stored is not this tab's to remove
   try {
     await services.api.signOut();
   } catch {
     // Already over, or unreachable: either way this device forgets it.
   }
-  await services.tokens.clear();
-  services.signedOut.post();
+  await services.tokens.clear(session);
+  services.signedOut.post(session.accountId);
   // Keep on this browser: the device's keys stay with the kept data, so signing back in is the same trusted device (no approval).
   if (options.keepDevice) return;
   try {
-    await services.engine.forget();
+    await services.engine.forget(session);
   } catch {
     throw new ApiFailure("forget_failed", 0, "You’re signed out, but this device’s saved keys couldn’t be removed. Clear this site’s data to be sure.");
   }
@@ -598,7 +604,7 @@ export async function signOut(services: AuthServices, options: { keepDevice?: bo
  * not open what the account writes next. Written before the removal request and kept when the answer is lost, so an
  * app closed straight after the answer still rotates on its next pass. Returns the zones it added, for a rollback.
  */
-async function markRotation(services: AuthServices): Promise<string[]> {
+async function markRotation(services: AuthServices, session: StoredSession): Promise<string[]> {
   return services.engine.exclusive(async () => {
     if (!(await services.keys.loadKeys())) return [];
     const state = (await services.keys.loadSyncState()) ?? emptySyncState();
@@ -606,11 +612,11 @@ async function markRotation(services: AuthServices): Promise<string[]> {
     const added = state.zones.filter((zone) => !pending.includes(zone));
     if (added.length > 0) await services.keys.saveSyncState({ ...state, rotateZones: [...pending, ...added] });
     return added;
-  });
+  }, session);
 }
 
 /** The server refused the removal: the zones it marked are put back as they were. */
-async function unmarkRotation(services: AuthServices, added: string[]): Promise<void> {
+async function unmarkRotation(services: AuthServices, session: StoredSession, added: string[]): Promise<void> {
   if (added.length === 0) return;
   await services.engine.exclusive(async () => {
     const state = await services.keys.loadSyncState();
@@ -620,7 +626,7 @@ async function unmarkRotation(services: AuthServices, added: string[]): Promise<
     if (left.length === 0) delete next.rotateZones;
     else next.rotateZones = left;
     await services.keys.saveSyncState(next);
-  });
+  }, session);
 }
 
 /**
@@ -639,14 +645,14 @@ export async function removeDevice(services: AuthServices, session: StoredSessio
     engine.verifyDevices(list);
     return engine.signRemoval(device);
   });
-  const marked = device.state === "trusted" ? await markRotation(services) : [];
+  const marked = device.state === "trusted" ? await markRotation(services, session) : [];
   try {
     await services.api.removeDevice(device.id, body);
   } catch (error) {
     // An answer from the server means nothing was removed; a lost or dropped request may have removed it, so the
     // marking stays and the next pass rotates: fresh keys for a device that still exists are harmless. A network
     // failure is not an answer (`status` 0), so it keeps the marking.
-    if (error instanceof ApiFailure && error.status >= 400) await unmarkRotation(services, marked);
+    if (error instanceof ApiFailure && error.status >= 400) await unmarkRotation(services, session, marked);
     throw error;
   }
   try {
@@ -699,15 +705,17 @@ async function signedByThisDevice(
   action: string,
   sign: (keys: DeviceKeys, signedAt: number) => Uint8Array,
 ): Promise<{ device_signature: string; signed_at: bigint }> {
-  const saved = await services.keys.loadKeys();
-  if (!saved) throw new ApiFailure("device_not_trusted", 403, "This device has no keys, so it can’t prove this request.");
-  const wrap = await services.wrapSecret();
-  let keys: DeviceKeys;
-  try {
-    keys = services.crypto().deviceKeys.import(saved, wrap);
-  } finally {
-    wrap.fill(0);
-  }
+  // Only with this account's own keys: another account's would link the two on the server.
+  const keys = await services.engine.exclusive(async () => {
+    const saved = await services.keys.loadKeys();
+    if (!saved) throw new ApiFailure("device_not_trusted", 403, "This device has no keys, so it can’t prove this request.");
+    const wrap = await services.wrapSecret();
+    try {
+      return services.crypto().deviceKeys.import(saved, wrap);
+    } finally {
+      wrap.fill(0);
+    }
+  }, session);
   try {
     const slot = `${session.deviceId}:${action}`;
     const signedAt = Math.max(Math.floor(services.now() / 1000), (lastSigned.get(slot) ?? 0) + 1);

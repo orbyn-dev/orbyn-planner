@@ -1,5 +1,5 @@
 import type { ApprovalEngine, AuthCrypto, DeviceKeys } from "../../core/account/authCrypto";
-import { emptySyncState, type MirrorOutcome, type PreparedMirrorIntent, type KeyStore, type StoredSession } from "./keyStore";
+import { emptySyncState, type DeviceIdentity, type MirrorOutcome, type PreparedMirrorIntent, type KeyStore, type StoredSession } from "./keyStore";
 import { ApiFailure, plainMessage } from "../../core/account/errors";
 
 /** Runs `fn` with nothing else in the same browser running one at the same time. */
@@ -49,13 +49,16 @@ export interface EngineHost {
    * another tab signed in to that account, and this tab was not told.
    */
   run<T>(session: StoredSession, fn: (engine: ApprovalEngine) => T | Promise<T>, mirror?: MirrorRequest<T>): Promise<T>;
-  /** Forgets this device (keys, snapshot, wrapping key), under the same lock so no action is half-saved. Rejects if it could not. */
-  forget(): Promise<void>;
-  /** Runs `fn` under the engine's lock, for changes to the stored state that must not interleave with an action. Do not call `run` or `forget` from inside. */
-  exclusive<T>(fn: () => Promise<T>): Promise<T>;
+  /** Forgets this device (keys, snapshot, wrapping key), under the same lock so no action is half-saved. Rejects if it could not. With `owner`, another account's device is left alone. */
+  forget(owner?: StoreOwner): Promise<void>;
+  /** Runs `fn` under the engine's lock, for changes to the stored state that must not interleave with an action. Do not call `run` or `forget` from inside. With `owner`, refused with `unauthorized` when the stored device is another account's. */
+  exclusive<T>(fn: () => Promise<T>, owner?: StoreOwner): Promise<T>;
   /** Something the person should know about the saved state. */
   notice: Notice;
 }
+
+/** The account an action is for. */
+export type StoreOwner = Pick<DeviceIdentity, "accountId">;
 
 const NOTICE_CHANNEL = "orbyn-planner-engine-notice";
 
@@ -121,14 +124,33 @@ export function createEngineHost(deps: {
   now: () => number;
   /** The session signed in now. When given, `run` refuses a session for another account or device. */
   currentSession?: () => StoredSession | null;
+  /** The stored device turned out to be another account's, so the session of `owner` in this tab can do nothing more. */
+  onTakenOver?: (owner: StoreOwner) => void;
   lock?: Lock;
 }): EngineHost {
   const lock = deps.lock ?? browserLock;
+  /** Refuses when another tab signed in to another account, which replaced the stored device. Call under the lock. */
+  const requireOwner = (identity: DeviceIdentity | null, owner: StoreOwner) => {
+    if (!identity || identity.accountId === owner.accountId) return;
+    // An identity with no email was written by the old two-tab bug over keys that may be this session's own and the account's last:
+    // ending the session would lead to a sign-in that replaces them.
+    if (identity.email) deps.onTakenOver?.(owner);
+    throw new ApiFailure("unauthorized", 401, plainMessage("unauthorized"));
+  };
   const notice = createNotice(deps.keys, deps.wrapKeyPresent ?? (async () => (await deps.keys.loadWrapKey()) !== null));
   return {
     notice,
-    forget: () => lock(() => deps.keys.clearDevice()),
-    exclusive: (fn) => lock(fn),
+    forget: (owner) =>
+      lock(async () => {
+        const identity = owner ? await deps.keys.loadIdentity() : null;
+        if (owner && identity && identity.accountId !== owner.accountId) return;
+        await deps.keys.clearDevice();
+      }),
+    exclusive: (fn, owner) =>
+      lock(async () => {
+        if (owner) requireOwner(await deps.keys.loadIdentity(), owner);
+        return fn();
+      }),
     run: <T>(session: StoredSession, fn: (engine: ApprovalEngine) => T | Promise<T>, mirror?: MirrorRequest<T>) =>
       lock(async () => {
         if (deps.currentSession) {
@@ -142,7 +164,7 @@ export function createEngineHost(deps: {
         if (!saved) throw new ApiFailure("device_not_trusted", 403, "This device has no keys, so it can’t take part in an approval.");
         const identity = await deps.keys.loadIdentity();
         // Before the wrapping secret, which may be made and stored on first use.
-        if (identity && identity.accountId !== session.accountId) throw new ApiFailure("unauthorized", 401, plainMessage("unauthorized"));
+        requireOwner(identity, session);
         const wrap = await deps.wrapSecret();
         let keys: DeviceKeys | null = null;
         let engine: ApprovalEngine | null = null;
