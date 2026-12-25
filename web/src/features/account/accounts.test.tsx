@@ -2,9 +2,10 @@ import { deletedAccount } from "../../data/account/deletedAccount";
 import { sessionToken } from "../../data/account/session";
 import { browserStorage } from "../../lib/browserStorage";
 import { PLANNER_PAGE_URL } from "../../lib/site";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { AuthProvider, useAuth } from "../../state/account";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
@@ -904,6 +905,64 @@ describe("keys the browser will not store", () => {
     expect(a.keys.inMemory).toBe(false);
     expect(await keysA.loadKeys()).not.toBeNull();
     expect((await keysA.loadSession())?.deviceState).toBe("trusted");
+  });
+
+  /** A tab that holds the account in memory only and went on to the planner anyway. */
+  async function wentOn() {
+    const keys = createMemoryKeyStore();
+    keys.replaceDevice = () => Promise.reject(new Error("quota"));
+    const auth = services(keys);
+    let accept!: () => void;
+    function Accept() {
+      const state = useAuth();
+      useEffect(() => { accept = () => state?.acceptMemoryOnly(); });
+      return null;
+    }
+    render(<AuthProvider services={auth}><Accept /><Probe /></AuthProvider>);
+    const pending = await signUp(auth, SAM);
+    await act(async () => { await pending.verify(engine.emailCode(pending.signupId)!); });
+    act(() => accept());
+    return { auth, keys };
+  }
+  function Probe() {
+    const state = useAuth();
+    return <output>{`${state?.keysInMemory ? "memory" : "storage"} ${state?.memoryAccepted ? "accepted" : "not accepted"}`}</output>;
+  }
+
+  it("going on without saved keys is for one account: the next one held in memory gets the warning again", async () => {
+    const { auth } = await wentOn();
+    expect(screen.getByRole("status")).toHaveTextContent("memory accepted");
+    await act(() => signOut(auth));
+    const pending = await signUp(auth, { ...SAM, email: "next@example.com" });
+    await act(async () => { await pending.verify(engine.emailCode(pending.signupId)!); });
+    expect(screen.getByRole("status")).toHaveTextContent("memory not accepted");
+  });
+
+  it("when the session of an account held in memory ends, this device's own settings are readable again and its keys stay for the next sign-in", async () => {
+    const { auth } = await wentOn();
+    localStorage.setItem("orbyn-planner.test-setting", "kept");
+    try {
+      expect(browserStorage.get("orbyn-planner.test-setting")).toBeNull();
+      engine.expireAllSessions();
+      await act(async () => { await auth.api.devices().catch(() => undefined); });
+      await waitFor(() => expect(auth.tokens.getSession()).toBeNull());
+      expect(browserStorage.get("orbyn-planner.test-setting")).toBe("kept");
+      expect(await auth.keys.loadKeys()).not.toBeNull();
+    } finally {
+      localStorage.removeItem("orbyn-planner.test-setting");
+    }
+  });
+
+  it("reading the protection level reports nothing once the session ended meanwhile, so nothing about the account is recorded after it", async () => {
+    const auth = services();
+    const session = await signedUp(engine, auth, SAM);
+    const chain = auth.api.protectionChain;
+    auth.api.protectionChain = async (from) => {
+      const answer = await chain(from);
+      await auth.tokens.clear();
+      return answer;
+    };
+    await expect(readProtection(auth, session)).rejects.toMatchObject({ code: "unauthorized" });
   });
 
   it("signing out lets the held keys go", async () => {
