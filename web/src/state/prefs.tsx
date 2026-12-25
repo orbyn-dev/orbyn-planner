@@ -12,19 +12,13 @@ export interface Prefs {
   reminders: boolean;
   /** No notification is shown between `from` and `to` (local time, may cross midnight). */
   quiet: QuietHours;
-  /** Ids of the projects followed on Today, in order. Null until one is chosen; an empty list follows none. */
-  focusProjects: string[] | null;
 }
-
-export const MAX_FOLLOWED = 3;
 
 
 export const DEFAULT_QUIET: QuietHours = { enabled: true, from: "22:00", to: "07:00" };
-export const DEFAULT_PREFS: Prefs = { weekStart: "mon", weekDays: 7, reminders: false, quiet: DEFAULT_QUIET, focusProjects: null };
+export const DEFAULT_PREFS: Prefs = { weekStart: "mon", weekDays: 7, reminders: false, quiet: DEFAULT_QUIET };
 
 const isTime = (v: unknown): v is string => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
-const readFollowed = (v: unknown): string[] | null =>
-  Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === "string"))].slice(0, MAX_FOLLOWED) : null;
 export const PREFS_KEY = "orbyn-planner.prefs";
 
 function read(): Prefs {
@@ -40,7 +34,6 @@ function read(): Prefs {
         from: isTime(raw.quiet?.from) ? raw.quiet.from : DEFAULT_QUIET.from,
         to: isTime(raw.quiet?.to) ? raw.quiet.to : DEFAULT_QUIET.to,
       },
-      focusProjects: readFollowed(raw.focusProjects),
     };
   } catch {
     return DEFAULT_PREFS;

@@ -16,7 +16,7 @@ import { useNow } from "../state/clock";
 import { SyncProvider } from "../state/sync";
 import { useExternalLinks } from "../lib/links";
 import { UiProvider, useUi } from "../ui/product/UiProvider";
-import { AuthProvider, useAuth } from "../state/account";
+import { AuthProvider, useAuth, usePlannerAccountId } from "../state/account";
 import type { AuthServices } from "../state/services/auth";
 import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
@@ -425,7 +425,7 @@ function PlannerStores({ fixed, children }: { fixed?: PlannerStore; children: Re
 
 function ReadyPlannerStores({ fixed, children }: { fixed?: PlannerStore; children: ReactNode }) {
   const auth = useAuth();
-  const accountId = auth?.status === "signedIn" && auth.session ? auth.session.accountId : null;
+  const accountId = usePlannerAccountId();
   const memoryOnly = auth?.keysInMemory === true && accountId !== null;
   const store = useMemo(() => fixed ?? (memoryOnly && accountId ? memoryPlannerFor(accountId) : plannerFor(accountId, initialViewFor(window.location.pathname))), [fixed, accountId, memoryOnly]);
   return (

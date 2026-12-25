@@ -1,6 +1,6 @@
 import { addDays, dateKey, startOfDay } from "../../core/planner/dates";
 import type { Project } from "../../core/planner/types";
-import { MAX_FOLLOWED } from "../../state/prefs";
+import { MAX_FOLLOWED } from "../../state/followedChoice";
 
 /**
  * The projects Today follows. A chosen list is kept in its order; with no choice (null), the goals in the next 30 days, nearest
