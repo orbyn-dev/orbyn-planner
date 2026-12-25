@@ -66,6 +66,18 @@ describe("Notes content in a normal build", () => {
     expect([...account(r).records!.zones.keys()]).toEqual([ZONE]);
   });
 
+  it("still signs the first protection setting when Notes used the account first", async () => {
+    const r = await createSyncRig();
+    const signed = () => r.engine.calls.filter((c) => c.method === "POST" && c.path === "/v1/keychain/protection").length;
+    await notesWrites(r, [r.b]);
+    await r.b.keys.saveSyncState({ ...(await r.b.keys.loadSyncState())!, opened: false });
+    await sync(r.b);
+    expect(signed()).toBe(0);
+    r.b.store.addTask({ title: "First task" });
+    await sync(r.b);
+    expect(signed()).toBe(1);
+  });
+
   it("clears Notes records an earlier version reported as unreadable", async () => {
     const r = await createSyncRig();
     await r.b.keys.saveSyncState({ ...(await r.b.keys.loadSyncState())!, zones: [ZONE], quarantined: { [ZONE]: ["old"] } });
