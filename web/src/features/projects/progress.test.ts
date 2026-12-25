@@ -131,8 +131,9 @@ describe("projectStatus", () => {
 });
 
 /**
- * Runs `work` and counts the items it walks in long lists, by array method or `for...of`.
- * Short lists are skipped, such as the parts of a date. A loop by index is not seen.
+ * Runs `work` and adds up the full length of each long list it passes to one of these methods or
+ * iterates directly. Short lists are skipped, such as the parts of a date. Loops by index, `values()`
+ * or `entries()`, and methods not named here such as `sort`, are not seen.
  */
 function countVisits<T>(work: () => T): { result: T; visits: number } {
   const proto = Array.prototype as unknown as Record<PropertyKey, (...args: unknown[]) => unknown>;
@@ -141,11 +142,9 @@ function countVisits<T>(work: () => T): { result: T; visits: number } {
   let visits = 0;
   try {
     for (const [name, original] of originals) {
-      proto[name] = function (this: unknown[]) {
+      proto[name] = function (this: unknown[], ...args: unknown[]) {
         if (this.length >= 100) visits += this.length;
-        // `arguments` rather than a rest parameter, so that counting never walks an array itself.
-        // eslint-disable-next-line prefer-rest-params
-        return Reflect.apply(original, this, arguments);
+        return Reflect.apply(original, this, args);
       };
     }
     return { result: work(), visits };
