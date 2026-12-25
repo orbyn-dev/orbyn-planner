@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 const nodeFs = "node:fs";
 const nodePath = "node:path";
 const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(p: string, e: "utf8"): string; readdirSync(p: string, o: { recursive: true }): string[] };
+/** The file with \n line endings: a Windows checkout may have \r\n, which the patterns below do not expect. */
+const read = (file: string) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 const path = (await import(/* @vite-ignore */ nodePath)) as { join(...p: string[]): string };
 const SRC = path.join((globalThis as unknown as { process: { cwd(): string } }).process.cwd(), "src");
 
@@ -12,33 +14,33 @@ describe("text uses t1 to t3; t4 is for icons, borders and dividers", () => {
 
   it("no component puts t4 on text: no t4 class and no inline color of --t4", () => {
     for (const f of files.filter((f) => f.endsWith(".tsx"))) {
-      const text = fs.readFileSync(path.join(SRC, f), "utf8");
+      const text = read(path.join(SRC, f));
       expect(text, f).not.toMatch(/className="[^"]*\bt4\b/);
       expect(text, f).not.toMatch(/color:\s*["']?var\(--t4\)/);
     }
   });
 
   it("a done row is struck through in its own text colour, not a paler line", () => {
-    const css = fs.readFileSync(path.join(SRC, "styles/app.css"), "utf8");
+    const css = read(path.join(SRC, "styles/app.css"));
     const rule = css.slice(css.indexOf(".tr .tt::after"), css.indexOf("}", css.indexOf(".tr .tt::after")));
     expect(rule).toContain("background: currentColor"); // the line is drawn in the text colour
     expect(rule).not.toMatch(/background:\s*var\(--t4\)/);
   });
 
   it("a notes textarea uses the page font, not the browser's monospace", () => {
-    const css = fs.readFileSync(path.join(SRC, "styles/app.css"), "utf8");
+    const css = read(path.join(SRC, "styles/app.css"));
     expect(css).toMatch(/textarea\.field\s*\{[^}]*font:\s*inherit/);
   });
 
   it("no rule sets the text colour to --t4", () => {
-    const css = fs.readFileSync(path.join(SRC, "styles/app.css"), "utf8");
+    const css = read(path.join(SRC, "styles/app.css"));
     expect(css).not.toMatch(/(^|[^-a-z])color:\s*var\(--t4\)/m);
   });
 });
 
 /** WCAG contrast of the text colour t3 on each surface, per theme, read from tokens.css. */
 describe("t3 text is readable in light, dark and Dim", () => {
-  const css = fs.readFileSync(path.join(SRC, "styles/tokens.css"), "utf8");
+  const css = read(path.join(SRC, "styles/tokens.css"));
   const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const lum = (c: number[]) => 0.2126 * lin(c[0]!) + 0.7152 * lin(c[1]!) + 0.0722 * lin(c[2]!);
   const blend = (ink: number[], a: number, under: number[]) => ink.map((v, i) => v * a + under[i]! * (1 - a));
@@ -66,7 +68,7 @@ describe("t3 text is readable in light, dark and Dim", () => {
 
 /** The native StatusPill's soft fills: neutral on --raise, amber on --amber-bg, red on --red-bg, over the sheet (--main). */
 describe("StatusPill text is readable on its soft fill in light, dark and Dim", () => {
-  const css = fs.readFileSync(path.join(SRC, "styles/tokens.css"), "utf8");
+  const css = read(path.join(SRC, "styles/tokens.css"));
   const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const lum = (c: number[]) => 0.2126 * lin(c[0]!) + 0.7152 * lin(c[1]!) + 0.0722 * lin(c[2]!);
   const blend = (ink: number[], a: number, under: number[]) => ink.map((v, i) => v * a + under[i]! * (1 - a));
