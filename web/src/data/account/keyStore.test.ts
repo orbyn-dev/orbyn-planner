@@ -58,6 +58,31 @@ describe("the key store", () => {
   });
 });
 
+describe.each([["IndexedDB", createIdbKeyStore], ["memory", createMemoryKeyStore]] as const)("the stored session's owner in %s", (_name, create) => {
+  const other = { ...session, accountId: "b", deviceId: "e" };
+
+  it("clears only the owner's session, by account and, when given, device", async () => {
+    const store = create();
+    await store.saveSession(other);
+    await store.clearSession(session);
+    await store.clearSession({ accountId: "b", deviceId: "another" });
+    expect(await store.loadSession()).toEqual(other);
+    await store.clearSession({ accountId: "b" });
+    expect(await store.loadSession()).toBeNull();
+  });
+
+  it("updates its own session or an empty place, never another account's", async () => {
+    const store = create();
+    await store.updateSession(session);
+    expect(await store.loadSession()).toEqual(session);
+    await store.updateSession({ ...session, deviceState: "pending" });
+    expect((await store.loadSession())?.deviceState).toBe("pending");
+    await store.saveSession(other);
+    await store.updateSession(session);
+    expect(await store.loadSession()).toEqual(other);
+  });
+});
+
 describe("forgetting a device in IndexedDB", () => {
   it("removes the keys, the snapshot, the wrapping key, the identity and the quarantine together", async () => {
     const store = createIdbKeyStore();

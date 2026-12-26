@@ -1115,9 +1115,10 @@ describe("signing out", () => {
   });
 
   it("signing out in another tab signs this one out too", async () => {
-    await signedIn("/today");
+    const auth = await signedIn("/today");
     await todayShown();
-    const elsewhere = services(); // another tab: its own page state, the same browser channel
+    const elsewhere = services(auth.keys.root); // another tab: its own page state, the same browser channel and storage
+    await elsewhere.tokens.load(nowMs);
     await signOut(elsewhere);
     expect(await screen.findByRole("heading", { name: /Your tasks and calendar/ })).toBeInTheDocument();
   });

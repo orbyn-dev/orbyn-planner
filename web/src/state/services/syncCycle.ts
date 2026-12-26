@@ -137,7 +137,7 @@ async function cycle(
       const latest = await keyStore.loadSyncState();
       if (snapshotGeneration(latest) !== snapshotGeneration(state)) throw new SnapshotReset();
       await keyStore.saveSyncState({ ...state, mirrorPending: latest?.mirrorPending });
-    });
+    }, session);
   };
 
   const withEngine = async <T>(fn: (e: Engine) => T | Promise<T>, mirror?: MirrorRequest<T>): Promise<T> => {
@@ -333,7 +333,7 @@ async function cycle(
       const latest = await keyStore.loadSyncState();
       if (onlyUnapplied && latest?.mirrorPending?.some(intent => intent.id === id && intent.applied)) return;
       if (latest) await keyStore.saveSyncState({ ...latest, mirrorPending: latest.mirrorPending?.filter(intent => intent.id !== id) });
-    });
+    }, session);
   }
 
   async function replayMirrors(): Promise<void> {

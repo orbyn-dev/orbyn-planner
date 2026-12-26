@@ -22,8 +22,11 @@ export interface AuthServices {
   freshWrap: () => Promise<{ secret: Uint8Array; key: CryptoKey | null }>;
   /** This device's sync engine, kept sealed in the key store. */
   engine: EngineHost;
-  /** Tabs tell each other when one signs out, so the others drop their session too. */
-  signedOut: { post(): void; listen(listener: () => void): () => void };
+  /**
+   * Tabs tell each other when an account signs out, or signs in and so may have replaced the stored device. `listen` calls back when
+   * this tab's own session is over because of it: its account signed out, or another account signed in.
+   */
+  signedOut: { post(accountId: string): void; signedIn(accountId: string): void; listen(listener: () => void): () => void };
   /** Optional prerequisite supplied by an embedding host, before reading a saved session. */
   ready: Promise<void>;
   /** Loads account crypto on demand. Rejects on failure; callers retain the existing retry presentation. */
@@ -77,25 +80,37 @@ export function createAuthServices(options: AuthServiceOptions = {}): AuthServic
   const now = options.now ?? Date.now;
   const wrapSecret = options.wrapSecret ?? (() => wrapSecretFrom(keys));
   // With a wrapping secret supplied from outside (tests) there is no stored key to look for.
-  const engine = createEngineHost({ keys, crypto, wrapSecret, now, currentSession: tokens.getSession, lock: options.lock, wrapKeyPresent: options.wrapSecret ? async () => true : undefined });
+  const engine = createEngineHost({ keys, crypto, wrapSecret, now, currentSession: tokens.getSession, onTakenOver: (owner) => void (tokens.getSession()?.accountId === owner.accountId && tokens.clear()), lock: options.lock, wrapKeyPresent: options.wrapSecret ? async () => true : undefined });
   const channelName = "orbyn-planner-auth";
-  const signedOut = {
+  /** A bare "signed-out" comes from a tab still on an older version. */
+  type TabMessage = "signed-out" | { type: "signed-out" | "signed-in"; accountId: string };
+  const tell = (message: TabMessage) => {
     // A tab that holds its account in memory only neither says it signed out nor acts on another tab saying so: the two share
     // nothing, and its sign-out clears only its own memory.
-    post: () => {
-      if (keys.inMemory) return;
-      try {
-        const channel = new BroadcastChannel(channelName);
-        channel.postMessage("signed-out");
-        channel.close();
-      } catch {
-        // No BroadcastChannel: the other tabs find out on their next call.
-      }
-    },
+    if (keys.inMemory) return;
+    try {
+      const channel = new BroadcastChannel(channelName);
+      channel.postMessage(message);
+      channel.close();
+    } catch {
+      // No BroadcastChannel: the other tabs find out on their next call.
+    }
+  };
+  const signedOut: AuthServices["signedOut"] = {
+    post: (accountId) => tell({ type: "signed-out", accountId }),
+    signedIn: (accountId) => tell({ type: "signed-in", accountId }),
     listen: (listener: () => void) => {
       if (typeof BroadcastChannel === "undefined") return () => undefined;
       const channel = new BroadcastChannel(channelName);
-      channel.onmessage = (e: MessageEvent) => e.data === "signed-out" && !keys.inMemory && listener();
+      channel.onmessage = (e: MessageEvent<TabMessage>) => {
+        if (keys.inMemory) return;
+        const message = e.data;
+        if (message === "signed-out") return listener();
+        const isOver = (own: string) => (own === message.accountId) === (message.type === "signed-out");
+        const session = tokens.getSession();
+        if (!session) tokens.rejectLoading(isOver);
+        else if (isOver(session.accountId)) listener();
+      };
       return () => channel.close();
     },
   };
