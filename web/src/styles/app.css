@@ -2589,3 +2589,24 @@ body:has(.modal-back) .titlebar { z-index: 41; }
   .today-cols .row.active-row { grid-template-columns: var(--sp-44) minmax(0, 1fr) auto; }
   .today-cols .active-row label { display: grid; place-items: center; }
 }
+/* A project's number line and progress chart on Today (tf-chart-read, tf-project-states). */
+.pc-sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-8); color: var(--t3); font-size: var(--fs-12-5); }
+.pc-sum b { color: var(--t1); font-size: var(--fs-20); font-weight: var(--fw-medium); line-height: 26px; font-variant-numeric: tabular-nums; }
+.pc-chart { position: relative; border-radius: var(--r-6); }
+.pc-chart:focus-visible { outline-offset: var(--sp-4); margin-bottom: var(--sp-6); }
+.pc-plot { position: relative; height: calc(var(--sp-70) + var(--sp-2)); margin: var(--sp-6) var(--sp-5) 0 0; border-bottom: var(--bw) solid var(--line2); touch-action: pan-y; }
+.pc-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pc-grid { position: absolute; left: 0; right: 0; border-top: var(--bw) solid var(--line); }
+.pc-line, .pc-pace { fill: none; vector-effect: non-scaling-stroke; }
+.pc-line { stroke: var(--t1); stroke-width: var(--bw-2); stroke-linejoin: round; }
+.pc-pace { stroke: var(--t3); stroke-width: var(--bw-1-5); stroke-dasharray: 5 4; }
+.pc-area { fill: var(--raise); }
+.pc-pt { position: absolute; width: var(--sp-8); height: var(--sp-8); margin: 0 0 var(--sp-n4) var(--sp-n4); border-radius: var(--r-round); background: var(--btn); box-shadow: 0 0 0 var(--bw-2) var(--main); }
+.pc-cross { position: absolute; top: 0; bottom: 0; border-left: var(--bw) solid var(--t3); }
+.pc-xl { position: relative; display: flex; justify-content: space-between; margin-top: var(--sp-3); color: var(--t3); font-size: var(--fs-11-5); line-height: 18px; }
+.pc-xl span[style] { position: absolute; transform: translateX(-50%); }
+@media (forced-colors: active) {
+  .pc-line { stroke: CanvasText; }
+  .pc-pace { stroke: GrayText; }
+  .pc-pt { background: CanvasText; }
+}
