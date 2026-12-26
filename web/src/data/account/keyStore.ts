@@ -191,7 +191,7 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 /** IndexedDB in a database of its own, `orbyn-planner-keys`, apart from the planner's records. */
-export function createIdbKeyStore(factory: IDBFactory = indexedDB): KeyStore {
+export function createIdbKeyStore(factory: IDBFactory = indexedDB, existingOnly = false): KeyStore {
   let db: Promise<IDBDatabase> | null = null;
   const open = (): Promise<IDBDatabase> => {
     if (db) return db;
@@ -201,6 +201,7 @@ export function createIdbKeyStore(factory: IDBFactory = indexedDB): KeyStore {
       catch (error) { reject(new KeyStoreUnavailable("open", error)); return; }
       let abandoned = false;
       req.onupgradeneeded = () => {
+        if (existingOnly) { req.transaction!.abort(); return; }
         for (const name of ["device", "session", "snapshot", "wrap", "identity", "quarantine", "sync"]) {
           if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
         }
