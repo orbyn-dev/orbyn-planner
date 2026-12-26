@@ -56,7 +56,8 @@ function moveBase(event: CalendarEvent, occ: Occurrence, start: string, end: str
 }
 
 /** The events that replace one date of this event ("This event" edits). */
-const overridesOf = (store: PlannerStore, event: CalendarEvent) =>
+type EventWriter = Pick<PlannerStore, "updateEvent" | "addEvent"> & { getState(): { events: readonly CalendarEvent[] } };
+const overridesOf = (store: EventWriter, event: CalendarEvent) =>
   store.getState().events.filter((e) => e.overrideOf?.id === event.id && e.deletedAt === null);
 
 /**
@@ -66,7 +67,7 @@ const overridesOf = (store: PlannerStore, event: CalendarEvent) =>
  * one-off copies, stay as they were. Moving the occurrence to another weekday moves the series'
  * weekdays with it. Returns the new event when one was made.
  */
-export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scope, edit: OccurrenceEdit): CalendarEvent | null {
+export function editOccurrence(store: EventWriter, occ: Occurrence, scope: Scope, edit: OccurrenceEdit): CalendarEvent | null {
   const event = occ.event;
   const { repeat: asked, ...fields } = edit;
   const start = fields.start ?? occ.start;
@@ -87,9 +88,10 @@ export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scop
     if (rule === undefined && breaksCycle(series, by)) throw new CannotMoveSeries();
     let next: Series | null;
     if (rule === null) next = null;
-    else if (rule) next = { ...newSeries(day, rule), skipped: series.skipped.map((d) => shiftDate(d, by)) };
+    else if (rule) next = { ...series, ...newSeries(day, rule), skipped: series.skipped.map((d) => shiftDate(d, by)) };
     else {
       next = {
+        ...series,
         start: day,
         repeat: { ...series.repeat, weekdays: shiftWeekdays(series.repeat.weekdays, by) },
         skipped: series.skipped.map((d) => shiftDate(d, by)),
@@ -99,7 +101,7 @@ export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scop
     // The moved copies of single dates travel with the series by the same number of days.
     if (by !== 0) {
       for (const o of overridesOf(store, event)) {
-        store.updateEvent(o.id, { start: addWall(o.start, by), end: addWall(o.end, by), overrideOf: { id: event.id, date: shiftDate(o.overrideOf!.date, by) } });
+        store.updateEvent(o.id, { start: addWall(o.start, by), end: addWall(o.end, by), overrideOf: { ...o.overrideOf!, date: shiftDate(o.overrideOf!.date, by) } });
       }
     }
     return null;
@@ -121,13 +123,13 @@ export function editOccurrence(store: PlannerStore, occ: Occurrence, scope: Scop
     rule === null
       ? null
       : rule
-        ? { ...newSeries(day, rule), skipped }
-        : { start: day, repeat: { ...following.repeat, weekdays: shiftWeekdays(following.repeat.weekdays, by) }, skipped };
+        ? { ...following, ...newSeries(day, rule), skipped }
+        : { ...following, start: day, repeat: { ...following.repeat, weekdays: shiftWeekdays(following.repeat.weekdays, by) }, skipped };
   const created = store.addEvent({ ...copyOf(event), ...fields, start, end, repeat: null, series: next });
   // One-off copies of later dates now belong to the new series.
   for (const o of overridesOf(store, event)) {
     if (o.overrideOf!.date >= occ.date) {
-      store.updateEvent(o.id, { start: addWall(o.start, by), end: addWall(o.end, by), overrideOf: { id: created.id, date: shiftDate(o.overrideOf!.date, by) } });
+      store.updateEvent(o.id, { start: addWall(o.start, by), end: addWall(o.end, by), overrideOf: { ...o.overrideOf, id: created.id, date: shiftDate(o.overrideOf!.date, by) } });
     }
   }
   return created;

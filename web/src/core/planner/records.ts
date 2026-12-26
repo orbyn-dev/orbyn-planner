@@ -1,4 +1,4 @@
-import { applyEventFields, toStored as eventToStored, toView as eventToView } from "./eventRecord";
+import { applyEventFields, storedRule, toStored as eventToStored, toView as eventToView } from "./eventRecord";
 import type { AnyRecord } from "./outbox";
 import { SKIP_PREFIX } from "./eventRecord";
 import { type Repeat, type Series } from "./repeat";
@@ -9,7 +9,7 @@ import type { CalendarEvent, Project, ProjectSection, RecordType, Task } from ".
  * - a repeat is one field (`repeat: { start, repeat }`) and each skipped date a field of its own
  *   (`repeat.skip.<date>`), for tasks and events alike;
  * - a project's sections are fields of their own too (`section.<id>.name`, `.order` and `.removed`),
- *   like a task's checklist steps, so two devices that edit different sections keep both edits.
+ *   so two devices that edit different sections keep both edits.
  * Writes are per field, so what two devices change at once merges instead of one replacing the other.
  */
 type Fields = Record<string, unknown>;
@@ -59,13 +59,13 @@ function taskToView(raw: Fields): Task {
     } else if (k !== "tags") rest[k] = v;
   }
   const rule = rest.repeat as { start: string; repeat: Repeat } | null | undefined;
-  const task = { overrideOf: null, ...rest, tags: tags.sort(), repeat: rule ? { start: rule.start, repeat: rule.repeat, skipped: skipped.sort() } : null } as unknown as Task;
+  const task = { overrideOf: null, ...rest, tags: tags.sort(), repeat: rule ? { ...rule, skipped: skipped.sort() } : null } as unknown as Task;
   return task;
 }
 
 function taskToStored(task: Task): Fields {
   const { repeat, tags, ...rest } = task;
-  const out: Fields = { ...rest, repeat: repeat ? { start: repeat.start, repeat: repeat.repeat } : null };
+  const out: Fields = { ...rest, repeat: storedRule(repeat) };
   for (const d of repeat?.skipped ?? []) out[SKIP_PREFIX + d] = true;
   for (const id of tags ?? []) out[TAG_PREFIX + id] = true;
   return out;
@@ -76,7 +76,7 @@ function applyTaskFields(task: Task, raw: Fields): Task {
   let next: Task = { ...task };
   if ("repeat" in fields) {
     const rule = fields.repeat as { start: string; repeat: Repeat } | null;
-    next.repeat = rule ? { start: rule.start, repeat: rule.repeat, skipped: next.repeat?.skipped ?? [] } : null;
+    next.repeat = rule ? { ...rule, skipped: next.repeat?.skipped ?? [] } : null;
   }
   for (const [k, v] of Object.entries(fields)) {
     if (k === "repeat") continue;
