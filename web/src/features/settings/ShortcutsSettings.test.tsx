@@ -128,9 +128,9 @@ it("removes, adds, cancels and resets a shortcut in place", async () => {
   expect(isRecordingShortcut()).toBe(false);
   expect(button("New task, Add")).toHaveFocus();
   await userEvent.click(task);
-  fireEvent.keyDown(task, { key: "b", metaKey: true });
+  fireEvent.keyDown(task, { key: "j", metaKey: true });
   expect(isRecordingShortcut()).toBe(false);
-  expect(button("New task, ⌘B")).toHaveFocus();
+  expect(button("New task, ⌘J")).toHaveFocus();
   await userEvent.click(button("Reset"));
   expect(button("New task, ⌘N")).toHaveFocus();
 });
