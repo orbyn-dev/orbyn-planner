@@ -3,6 +3,7 @@ import { useNow } from "../../state/clock";
 import { deletedAccount, type DeletedAccount } from "../../data/account/deletedAccount";
 import { deletionDay } from "../../state/deletionNotice";
 import type { AuthServices } from "../../state/services/auth";
+import { forgetFollowed } from "../../state/followedChoice";
 import { forgetProtectionNotice } from "../../state/protectionNotice";
 import { BusyButton } from "../../ui/primitives/BusyButton";
 import { Icon } from "../../ui/primitives/Icon";
@@ -72,6 +73,7 @@ export function DeletedAccountScreen({ account, services, onLeave }: { account: 
       await forgetDeviceOf(services, account.accountId);
       forgetProtectionNotice(account.accountId);
       forgetDeviceDataAnswer(account.accountId);
+      forgetFollowed(account.accountId);
       deletedAccount.update({ phase: "final" });
     } catch {
       deletedAccount.update({ phase: "remove-failed" });

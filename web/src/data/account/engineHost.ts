@@ -1,6 +1,6 @@
 import type { ApprovalEngine, AuthCrypto, DeviceKeys } from "../../core/account/authCrypto";
-import { emptySyncState, type MirrorOutcome, type PreparedMirrorIntent, type KeyStore, type StoredSession } from "./keyStore";
-import { ApiFailure } from "../../core/account/errors";
+import { emptySyncState, type DeviceIdentity, type MirrorOutcome, type PreparedMirrorIntent, type KeyStore, type StoredSession } from "./keyStore";
+import { ApiFailure, plainMessage } from "../../core/account/errors";
 
 /** Runs `fn` with nothing else in the same browser running one at the same time. */
 export type Lock = <T>(fn: () => Promise<T>) => Promise<T>;
@@ -44,15 +44,21 @@ export interface EngineHost {
    * snapshot yet, starts one that trusts only itself, runs `fn`, and saves the new snapshot sealed.
    * If the save fails, `run` fails, so a step that needs the new state (a signed removal, a
    * confirmation) is never sent. Do not call `run` from inside `fn`.
+   * A session that ended while the action waited is refused with `unauthorized` before anything is read or written: the store may
+   * hold another account by then. So is a session for another account than the stored identity names, before anything is written:
+   * another tab signed in to that account, and this tab was not told.
    */
   run<T>(session: StoredSession, fn: (engine: ApprovalEngine) => T | Promise<T>, mirror?: MirrorRequest<T>): Promise<T>;
-  /** Forgets this device (keys, snapshot, wrapping key), under the same lock so no action is half-saved. Rejects if it could not. */
-  forget(): Promise<void>;
-  /** Runs `fn` under the engine's lock, for changes to the stored state that must not interleave with an action. Do not call `run` or `forget` from inside. */
-  exclusive<T>(fn: () => Promise<T>): Promise<T>;
+  /** Forgets this device (keys, snapshot, wrapping key), under the same lock so no action is half-saved. Rejects if it could not. With `owner`, another account's device is left alone. */
+  forget(owner?: StoreOwner): Promise<void>;
+  /** Runs `fn` under the engine's lock, for changes to the stored state that must not interleave with an action. Do not call `run` or `forget` from inside. With `owner`, refused with `unauthorized` when the stored device is another account's. */
+  exclusive<T>(fn: () => Promise<T>, owner?: StoreOwner): Promise<T>;
   /** Something the person should know about the saved state. */
   notice: Notice;
 }
+
+/** The account an action is for. */
+export type StoreOwner = Pick<DeviceIdentity, "accountId">;
 
 const NOTICE_CHANNEL = "orbyn-planner-engine-notice";
 
@@ -116,30 +122,58 @@ export function createEngineHost(deps: {
   /** Whether the wrapping key still exists. Defaults to looking for it in the key store. */
   wrapKeyPresent?: () => Promise<boolean>;
   now: () => number;
+  /** The session signed in now. When given, `run` refuses a session for another account or device. */
+  currentSession?: () => StoredSession | null;
+  /** The stored device turned out to be another account's, so the session of `owner` in this tab can do nothing more. */
+  onTakenOver?: (owner: StoreOwner) => void;
   lock?: Lock;
 }): EngineHost {
   const lock = deps.lock ?? browserLock;
+  /** Refuses when another tab signed in to another account, which replaced the stored device. Call under the lock. */
+  const requireOwner = (identity: DeviceIdentity | null, owner: StoreOwner) => {
+    if (!identity || identity.accountId === owner.accountId) return;
+    // An identity with no email was written by the old two-tab bug over keys that may be this session's own and the account's last:
+    // ending the session would lead to a sign-in that replaces them.
+    if (identity.email) deps.onTakenOver?.(owner);
+    throw new ApiFailure("unauthorized", 401, plainMessage("unauthorized"));
+  };
   const notice = createNotice(deps.keys, deps.wrapKeyPresent ?? (async () => (await deps.keys.loadWrapKey()) !== null));
   return {
     notice,
-    forget: () => lock(() => deps.keys.clearDevice()),
-    exclusive: (fn) => lock(fn),
+    forget: (owner) =>
+      lock(async () => {
+        const identity = owner ? await deps.keys.loadIdentity() : null;
+        if (owner && identity && identity.accountId !== owner.accountId) return;
+        await deps.keys.clearDevice();
+      }),
+    exclusive: (fn, owner) =>
+      lock(async () => {
+        if (owner) requireOwner(await deps.keys.loadIdentity(), owner);
+        return fn();
+      }),
     run: <T>(session: StoredSession, fn: (engine: ApprovalEngine) => T | Promise<T>, mirror?: MirrorRequest<T>) =>
       lock(async () => {
+        if (deps.currentSession) {
+          const current = deps.currentSession();
+          // By account and device, not by token: confirming a password replaces the token of the same session.
+          if (current?.accountId !== session.accountId || current.deviceId !== session.deviceId) throw new ApiFailure("unauthorized", 401, plainMessage("unauthorized"));
+        }
         const crypto = deps.crypto();
         // The keys come first: a device that has been signed out has none, and must not get a new wrapping key here.
         const saved = await deps.keys.loadKeys();
         if (!saved) throw new ApiFailure("device_not_trusted", 403, "This device has no keys, so it can’t take part in an approval.");
+        const identity = await deps.keys.loadIdentity();
+        // Before the wrapping secret, which may be made and stored on first use.
+        requireOwner(identity, session);
         const wrap = await deps.wrapSecret();
         let keys: DeviceKeys | null = null;
         let engine: ApprovalEngine | null = null;
         try {
           keys = crypto.deviceKeys.import(saved, wrap);
-          const identity = await deps.keys.loadIdentity();
           let snapshot = await deps.keys.loadSnapshot();
-          // State made for another account or device is not this session's: it must not speak for it.
-          if (snapshot && (!identity || identity.accountId !== session.accountId || identity.deviceId !== session.deviceId)) {
-            // Kept, not dropped: it may hold the zone keys of the account it was made for.
+          // State made for another device of this account, or for no recorded one, is not this session's: it must not speak for it.
+          if (snapshot && identity?.deviceId !== session.deviceId) {
+            // Kept, not dropped: it may hold the account's zone keys.
             await deps.keys.quarantineSnapshot(snapshot);
             await deps.keys.clearSnapshot();
             snapshot = null;
@@ -183,7 +217,7 @@ export function createEngineHost(deps: {
             await deps.keys.saveSnapshot(running.snapshot(wrap), failed ? undefined : mirror?.id, !failed && mirror ? mirror.capture(result as T) : undefined);
             // Keep the email the keys were made for: without it the next sign-in to this same account
             // would look like another account's and ask to replace the person's own keys.
-            const email = identity?.accountId === session.accountId ? identity.email : undefined;
+            const email = identity?.email;
             await deps.keys.saveIdentity({ accountId: session.accountId, deviceId: session.deviceId, ...(email ? { email } : {}) });
           } catch (e) {
             if (!failed) throw e;
