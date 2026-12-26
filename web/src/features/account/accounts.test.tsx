@@ -1,5 +1,6 @@
 import { deletedAccount } from "../../data/account/deletedAccount";
 import { sessionToken } from "../../data/account/session";
+import { browserStorage } from "../../lib/browserStorage";
 import { PLANNER_PAGE_URL } from "../../lib/site";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -85,6 +86,7 @@ afterEach(() => {
   cleanup();
   deletedAccount.set(null);
   document.getElementById("root")?.remove();
+  localStorage.removeItem("orbyn-planner.test-setting");
   registerAuthCrypto(null);
 });
 
@@ -542,6 +544,18 @@ describe("keys the browser will not store", () => {
     expect(await within(onA.root).findByRole("heading", { name: "Nothing planned today" })).toBeInTheDocument();
     expect(a.keys.inMemory).toBe(true);
     onB.unmount();
+
+    // Signing out with Keep on this browser: nothing of this account can be kept, so the tab goes back to the browser's storage.
+    localStorage.setItem("orbyn-planner.test-setting", "kept");
+    expect(browserStorage.get("orbyn-planner.test-setting")).toBeNull(); // still the tab's memory
+    window.history.pushState(null, "", "/settings");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await openAccount();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: "Keep on this browser" }));
+    await screen.findByRole("heading", { name: /Your tasks and calendar/ });
+    await waitFor(() => expect(a.keys.inMemory).toBe(false));
+    await waitFor(() => expect(browserStorage.get("orbyn-planner.test-setting")).toBe("kept"));
     onA.unmount();
   });
 
@@ -903,6 +917,26 @@ describe("keys the browser will not store", () => {
     expect(a.keys.inMemory).toBe(false);
     expect(await a.keys.loadKeys()).toBeNull();
     expect(await a.keys.loadIdentity()).toBeNull();
+  });
+
+  it("Keep on this browser lets the held keys go too, and leaves another account's stored device alone", async () => {
+    const stored = createMemoryKeyStore();
+    const a = services(stored);
+    await signedUp(engine, a, SAM);
+    await signOut(a, { keepDevice: true }); // Sam's device stays in storage
+    const samKeys = await stored.loadKeys();
+    const samIdentity = await stored.loadIdentity();
+    expect(samKeys).not.toBeNull();
+
+    stored.replaceDevice = () => Promise.reject(new Error("quota"));
+    const pending = await signUp(a, { ...SAM, email: "other@example.com" });
+    await pending.verify(engine.emailCode(pending.signupId)!);
+    expect(a.keys.inMemory).toBe(true);
+
+    await signOut(a, { keepDevice: true });
+    expect(a.keys.inMemory).toBe(false);
+    expect(await stored.loadKeys()).toEqual(samKeys);
+    expect(await stored.loadIdentity()).toEqual(samIdentity);
   });
 });
 

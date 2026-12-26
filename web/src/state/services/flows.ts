@@ -574,7 +574,8 @@ async function bindKeys(services: AuthServices, keys: DeviceKeys, existing: bool
  * other tabs are told. Then the device is forgotten too: its keys, the engine's saved state (bound to
  * them) and the wrapping key go together. If that fails, the person is told. With `keepDevice` (the
  * person kept their data on this browser) the device stays, so the next sign-in of the same account
- * is this same trusted device; only the session goes.
+ * is this same trusted device; only the session goes. Keys held in this tab's memory only can't be kept,
+ * so they always go; storage, which may hold another account's device, is left alone.
  */
 export async function signOut(services: AuthServices, options: { keepDevice?: boolean } = {}): Promise<void> {
   try {
@@ -585,7 +586,7 @@ export async function signOut(services: AuthServices, options: { keepDevice?: bo
   await services.tokens.clear();
   services.signedOut.post();
   // Keep on this browser: the device's keys stay with the kept data, so signing back in is the same trusted device (no approval).
-  if (options.keepDevice) return;
+  if (options.keepDevice && !services.keys.inMemory) return;
   try {
     await services.engine.forget();
   } catch {
