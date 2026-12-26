@@ -2628,5 +2628,5 @@ body:has(.modal-back) .titlebar { z-index: 41; }
 .cp-off { color: var(--t3); cursor: not-allowed; }
 .cp-off .check, .cp-off .sw { opacity: .45; }
 .cp-off .check { cursor: not-allowed; }
-.cp-dialog .dialog-actions { flex: none; margin-top: var(--sp-14); }
+.modal-back .cp-dialog .dialog-actions { flex: none; margin-top: var(--sp-14); }
 @media (pointer: coarse) { .cp-opt { min-height: var(--sp-44); } }

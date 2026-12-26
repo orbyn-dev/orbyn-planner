@@ -17,7 +17,11 @@ export function followedProjects(projects: readonly Project[], chosen: readonly 
   return followed.slice(0, MAX_FOLLOWED);
 }
 
-const goalDate = (date: Date) => `goal ${date.getDate()} ${MONTHS[date.getMonth()]!.slice(0, 3)}`;
+/** "goal 14 Nov", with the year when it is not this year. */
+const goalDate = (date: Date, now: Date) => {
+  const day = `goal ${date.getDate()} ${MONTHS[date.getMonth()]!.slice(0, 3)}`;
+  return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
+};
 
 /** "goal today", "goal tomorrow", "goal Wednesday" (the next six days), "goal 14 Nov"; and backwards: "goal yesterday", the weekday, the date. */
 export function goalLabel(goal: string, now: Date): string {
@@ -27,11 +31,11 @@ export function goalLabel(goal: string, now: Date): string {
   if (diff === 1) return "goal tomorrow";
   if (diff === -1) return "goal yesterday";
   if (Math.abs(diff) <= 6) return `goal ${WEEKDAYS[date.getDay()]}`;
-  return goalDate(date);
+  return goalDate(date, now);
 }
 
 /** The goal as a project card and the Choose dialog say it: a passed one is always a date ("goal 4 Nov"), and there may be none. */
 export function goalDetail(goal: string | null, now: Date): string {
   if (!goal) return "no goal";
-  return goal.slice(0, 10) < dateKey(now) ? goalDate(parseDue(goal).date) : goalLabel(goal, now);
+  return goal.slice(0, 10) < dateKey(now) ? goalDate(parseDue(goal).date, now) : goalLabel(goal, now);
 }

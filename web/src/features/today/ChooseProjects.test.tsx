@@ -142,4 +142,46 @@ describe("ChooseProjects", () => {
     save();
     expect(onSave).toHaveBeenLastCalledWith(["b"]);
   });
+
+  it("keeps Escape working when the focused row is archived elsewhere", async () => {
+    const user = userEvent.setup();
+    const { onClose, update } = open();
+    box("Garden").focus();
+    update(all.map((p) => (p.id === "g" ? { ...p, archived: true } : p)));
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("wraps Tab from Save to the first row", async () => {
+    const user = userEvent.setup();
+    open();
+    screen.getByRole("button", { name: "Save" }).focus();
+    await user.tab();
+    expect(box("Spring launch")).toHaveFocus();
+  });
+
+  it("makes the app behind it inert while open", () => {
+    const root = document.body.appendChild(document.createElement("div"));
+    root.id = "root";
+    const { unmount } = render(<ChooseProjects projects={all} selected={[]} now={now} onSave={vi.fn()} onClose={vi.fn()} />);
+    expect(root).toHaveAttribute("inert");
+    unmount();
+    expect(root).not.toHaveAttribute("inert");
+    root.remove();
+  });
+
+  it("lists a project created while open at the end", () => {
+    const { update } = open();
+    update([project("n", "New roof"), ...all]);
+    expect(names().at(-1)).toBe("New roof");
+  });
+
+  it("does not remember a blocked tick once a place frees up", () => {
+    const { update } = open(["s", "g", "t"]);
+    fireEvent.click(box("Reading list"));
+    update(all.map((p) => (p.id === "g" ? { ...p, archived: true } : p)));
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    expect(box("Reading list")).not.toBeChecked();
+  });
 });
