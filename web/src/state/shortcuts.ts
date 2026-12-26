@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, type ShortcutId, type ShortcutMap } from "../core/shortcuts/actions";
 import { bindingOf, checkShortcut, formatBinding } from "../core/shortcuts/binding";
-import { browserStorage } from "../lib/browserStorage";
+import { browserStorage, isMemoryOnly } from "../lib/browserStorage";
 import { isDesktop } from "../lib/platform";
 import { isApple } from "../lib/shortcuts";
 
@@ -15,17 +15,48 @@ export const hasMacShortcuts = (): boolean => isDesktop() && isApple();
 
 /** Only the differences from the defaults are saved, so a new default reaches people who never changed that action. */
 function load(): ShortcutMap {
-  const next: Record<ShortcutId, string | null> = { ...DEFAULT_SHORTCUTS };
+  let saved: unknown;
   try {
-    const saved: unknown = JSON.parse(browserStorage.get(KEY) ?? "{}");
-    if (saved && typeof saved === "object") {
-      for (const { id } of SHORTCUT_ACTIONS) {
-        const value = (saved as Record<string, unknown>)[id];
-        if (value === null || typeof value === "string") next[id] = value;
-      }
+    saved = JSON.parse(browserStorage.get(KEY) ?? "null");
+  } catch { return DEFAULT_SHORTCUTS; }
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return DEFAULT_SHORTCUTS;
+
+  const next: Record<ShortcutId, string | null> = { ...DEFAULT_SHORTCUTS };
+  for (const { id } of SHORTCUT_ACTIONS) {
+    const value = (saved as Record<string, unknown>)[id];
+    if (value === null) next[id] = null;
+    if (typeof value !== "string") continue;
+    const { kind } = checkShortcut(id, value, DEFAULT_SHORTCUTS);
+    if (kind === "ok" || kind === "used") next[id] = value;
+  }
+
+  // Resolve after applying all changes so swaps survive. Restoring a default can displace another override.
+  let restored: boolean;
+  do {
+    restored = false;
+    const taken = new Set<string>();
+    for (const { id, binding } of SHORTCUT_ACTIONS) {
+      if (next[id] === binding) taken.add(binding);
     }
-  } catch { /* unreadable or blocked storage: the defaults */ }
+    for (const { id, binding } of SHORTCUT_ACTIONS) {
+      const value = next[id];
+      if (value === null || value === binding) continue;
+      if (taken.has(value)) {
+        next[id] = binding;
+        restored = true;
+      } else taken.add(value);
+    }
+  } while (restored);
   return next;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== KEY && event.key !== null) return;
+    if (!hasMacShortcuts() || isMemoryOnly()) return;
+    current = load();
+    listeners.forEach((listener) => listener());
+  });
 }
 
 export const getShortcuts = (): ShortcutMap => (current ??= load());
