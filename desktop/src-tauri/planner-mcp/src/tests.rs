@@ -393,3 +393,137 @@ async fn exercise_domain(c: &mut Client, id: &Value) {
     assert_eq!(read["task"]["notes"], "Specs");
     assert!(read["task"]["section_id"].is_null());
 }
+
+#[test]
+fn schedule_rejects_unknown_fields_and_invalid_grant_inputs() {
+    let event =
+        json!({"calendar_id":"personal","title":"A","start":"2028-01-10","end":"2028-01-10"});
+    let task = json!({"title":"B","list_id":"inbox"});
+    let plan = json!({"project":{"project_id":"p"},"tasks":[task],"blocks":[event]});
+    for pointer in ["/project", "/tasks/0", "/blocks/0"] {
+        let mut value = plan.clone();
+        value.pointer_mut(pointer).unwrap()["grant"] = json!("no");
+        assert_eq!(
+            checked("orbyn_planner_plan_preview", &mut json!({"plan":value})),
+            Err("invalid_input")
+        );
+    }
+    let mut request =
+        json!({"operation_id":"a30cf981-998e-45b0-a3a1-79a165b17df0","revision":"r","event":event});
+    request["event"]["rule"] =
+        json!({"frequency":"daily","interval":1,"weekdays":[],"end":{"type":"never","script":"X"}});
+    assert_eq!(
+        checked("orbyn_planner_event_create", &mut request),
+        Err("invalid_input")
+    );
+    let mut too_many = plan;
+    too_many["tasks"] = json!(vec![task; 101]);
+    assert_eq!(
+        checked("orbyn_planner_plan_preview", &mut json!({"plan":too_many})),
+        Err("invalid_input")
+    );
+}
+
+#[test]
+fn nested_authority_and_invalid_actions_fail_before_dispatch() {
+    for (name, fields) in [
+        (
+            "task_edit",
+            json!({"task_id":"a","changes":{"placement":{"project_id":"b","grant":"no"}}}),
+        ),
+        (
+            "checklist_change",
+            json!({"task_id":"a","change":{"kind":"remove","entry_id":"s","title":"no"}}),
+        ),
+        (
+            "task_repeat",
+            json!({"task_id":"a","scope":"series","rule":{"frequency":"daily","interval":1,"weekdays":[],"end":{"type":"never","extra":true}}}),
+        ),
+        (
+            "section_edit",
+            json!({"project_id":"a","change":{"kind":"delete_all"}}),
+        ),
+        (
+            "list_save",
+            json!({"list_id":null,"name":"test","colour":"c1"}),
+        ),
+    ] {
+        let mut args = fields;
+        args["revision"] = json!("v1");
+        args["operation_id"] = json!("c30cf981-998e-45b0-a3a1-79a165b17dd0");
+        assert_eq!(
+            checked(&format!("orbyn_planner_{name}"), &mut args),
+            Err("invalid_input"),
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn mcp_cancellation_releases_pending_planner_request() {
+    let (queue, mut rx) = mpsc::channel(1);
+    let planner = Planner(fixture::Peer {
+        queue,
+        native: false,
+    });
+    let (a, b) = tokio::io::duplex(65536);
+    let server =
+        tokio::spawn(async move { planner.serve(a).await.unwrap().waiting().await.unwrap() });
+    let mut client = Client(BufReader::new(b));
+    client
+        .rpc(
+            1,
+            "initialize",
+            json!({
+                "protocolVersion":"2025-06-18", "capabilities":{},
+                "clientInfo":{"name":"fixture","version":"1"}
+            }),
+        )
+        .await;
+    client.rpc(0, "notifications/initialized", json!({})).await;
+    let request = json!({
+        "jsonrpc":"2.0", "id":2, "method":"tools/call",
+        "params":{"name":"orbyn_planner_task_search", "arguments":{}}
+    });
+    client
+        .0
+        .get_mut()
+        .write_all(format!("{request}\n").as_bytes())
+        .await
+        .unwrap();
+    let mut job = tokio::time::timeout(Duration::from_secs(3), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!job.reply.is_closed());
+    client
+        .rpc(0, "notifications/cancelled", json!({"requestId":2}))
+        .await;
+    tokio::time::timeout(Duration::from_secs(3), job.reply.closed())
+        .await
+        .unwrap();
+    drop(client);
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn native_disconnect_cancels_outstanding_mailbox_request() {
+    disconnect(true).await
+}
+#[tokio::test]
+async fn disconnect_cancels_outstanding_mailbox_request() {
+    disconnect(false).await
+}
+async fn disconnect(native: bool) {
+    let (tx, mut rx) = mpsc::channel(1);
+    let client = tokio::spawn(fixture::call(
+        fixture::Peer { queue: tx, native },
+        "task.search",
+        json!({}),
+    ));
+    let mut job = rx.recv().await.unwrap();
+    client.abort();
+    tokio::time::timeout(Duration::from_secs(2), job.reply.closed())
+        .await
+        .unwrap();
+}
