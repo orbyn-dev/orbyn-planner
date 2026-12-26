@@ -400,11 +400,13 @@ describe("the section on the page", () => {
     expect(cards()).toEqual(["Garden"]);
   });
 
-  it("rebuilds a card's history for its own tasks, not each minute or for other tasks", async () => {
+  it("rebuilds a card for its own tasks and a new day, not each minute or for other tasks", async () => {
     let now = NOW;
     let mine = "";
     const store = await openToday((s) => {
-      mine = task(s, project(s, "Garden").id, "Dig").id;
+      const garden = project(s, "Garden");
+      writeFollowed(null, [garden.id]);
+      mine = task(s, garden.id, "Dig").id;
       task(s, project(s, "Reading", null).id, "Read");
     }, () => now);
     const built = vi.mocked(projectProgress);
@@ -415,5 +417,9 @@ describe("the section on the page", () => {
     expect(built).not.toHaveBeenCalled();
     act(() => store.setDone(mine, true));
     expect(built).toHaveBeenCalledTimes(1);
+    act(() => store.setDone(mine, false));
+    now = new Date(2027, 0, 2, 10, 0);
+    act(() => void store.addTask({ title: "Next year", due: "2027-01-02" }));
+    expect(card("Garden").getByText("Late")).toBeVisible();
   });
 });
