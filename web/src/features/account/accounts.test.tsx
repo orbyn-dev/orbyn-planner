@@ -1045,7 +1045,8 @@ describe("signing out", () => {
       fetch: engine.fetch, baseUrl: "http://engine.test", keys: auth.keys, crypto: () => crypto, now: () => nowMs, poll: FAST_POLL, wrapSecret: async () => wrapFor(auth.keys).slice(),
     });
     await auth.keys.saveSnapshot(new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9, 9, 9]));
-    await otherTab.engine.run(auth.tokens.getSession()!, () => 1);
+    await otherTab.tokens.load(nowMs);
+    await otherTab.engine.run(otherTab.tokens.getSession()!, () => 1);
     expect(await screen.findByText(/saved trust state couldn’t be used/)).toBeInTheDocument();
     // A reload: a new page over the same store shows it with nothing else happening.
     cleanup();

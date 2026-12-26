@@ -77,7 +77,7 @@ export function createAuthServices(options: AuthServiceOptions = {}): AuthServic
   const now = options.now ?? Date.now;
   const wrapSecret = options.wrapSecret ?? (() => wrapSecretFrom(keys));
   // With a wrapping secret supplied from outside (tests) there is no stored key to look for.
-  const engine = createEngineHost({ keys, crypto, wrapSecret, now, lock: options.lock, wrapKeyPresent: options.wrapSecret ? async () => true : undefined });
+  const engine = createEngineHost({ keys, crypto, wrapSecret, now, currentSession: tokens.getSession, lock: options.lock, wrapKeyPresent: options.wrapSecret ? async () => true : undefined });
   const channelName = "orbyn-planner-auth";
   const signedOut = {
     // A tab that holds its account in memory only neither says it signed out nor acts on another tab saying so: the two share

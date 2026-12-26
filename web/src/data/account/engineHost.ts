@@ -1,6 +1,6 @@
 import type { ApprovalEngine, AuthCrypto, DeviceKeys } from "../../core/account/authCrypto";
 import { emptySyncState, type MirrorOutcome, type PreparedMirrorIntent, type KeyStore, type StoredSession } from "./keyStore";
-import { ApiFailure } from "../../core/account/errors";
+import { ApiFailure, plainMessage } from "../../core/account/errors";
 
 /** Runs `fn` with nothing else in the same browser running one at the same time. */
 export type Lock = <T>(fn: () => Promise<T>) => Promise<T>;
@@ -44,6 +44,8 @@ export interface EngineHost {
    * snapshot yet, starts one that trusts only itself, runs `fn`, and saves the new snapshot sealed.
    * If the save fails, `run` fails, so a step that needs the new state (a signed removal, a
    * confirmation) is never sent. Do not call `run` from inside `fn`.
+   * A session that ended while the action waited is refused with `unauthorized` before anything is read or written: the store may
+   * hold another account by then.
    */
   run<T>(session: StoredSession, fn: (engine: ApprovalEngine) => T | Promise<T>, mirror?: MirrorRequest<T>): Promise<T>;
   /** Forgets this device (keys, snapshot, wrapping key), under the same lock so no action is half-saved. Rejects if it could not. */
@@ -116,6 +118,8 @@ export function createEngineHost(deps: {
   /** Whether the wrapping key still exists. Defaults to looking for it in the key store. */
   wrapKeyPresent?: () => Promise<boolean>;
   now: () => number;
+  /** The session signed in now. When given, `run` refuses a session for another account or device. */
+  currentSession?: () => StoredSession | null;
   lock?: Lock;
 }): EngineHost {
   const lock = deps.lock ?? browserLock;
@@ -126,6 +130,11 @@ export function createEngineHost(deps: {
     exclusive: (fn) => lock(fn),
     run: <T>(session: StoredSession, fn: (engine: ApprovalEngine) => T | Promise<T>, mirror?: MirrorRequest<T>) =>
       lock(async () => {
+        if (deps.currentSession) {
+          const current = deps.currentSession();
+          // By account and device, not by token: confirming a password replaces the token of the same session.
+          if (current?.accountId !== session.accountId || current.deviceId !== session.deviceId) throw new ApiFailure("unauthorized", 401, plainMessage("unauthorized"));
+        }
         const crypto = deps.crypto();
         // The keys come first: a device that has been signed out has none, and must not get a new wrapping key here.
         const saved = await deps.keys.loadKeys();

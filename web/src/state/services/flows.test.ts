@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createMemoryKeyStore, emptySyncState } from "../../data/account/keyStore";
 import { FakeAuthCrypto, fakeFreed } from "../../testing/FakeAuthCrypto";
 import { createMockEngine } from "../../testing/MockEngine";
-import { KeysForAnotherAccount, signIn, signOut, signUp } from "./flows";
+import { KeysForAnotherAccount, readProtection, signIn, signOut, signUp } from "./flows";
 import { createAuthServices } from "./auth";
 import { concat, decodeBytes, encodeBytes, utf8, uuidBytes } from "../../lib/bytes";
 import { fakeSignature } from "../../testing/fakeCrypto";
@@ -300,7 +300,9 @@ describe("signing in binds the stored state to the account and device", () => {
     const old = await keys.loadKeys();
     let release!: () => void;
     // An action in another tab, still running, saves its state when it ends.
-    const action = services.engine.run(first, () => new Promise<void>((r) => (release = r)));
+    const otherTab = createAuthServices({ fetch: engine.fetch, baseUrl: "http://e.test", keys, crypto: () => crypto, wrapSecret: async () => new Uint8Array(32).fill(4) });
+    await otherTab.tokens.set(first);
+    const action = otherTab.engine.run(first, () => new Promise<void>((r) => (release = r)));
     const signingIn = signIn(services, { ...OTHER, replaceKeys: true });
     await new Promise((r) => setTimeout(r, 40));
     expect(await keys.loadKeys()).toEqual(old); // not replaced while the action runs
@@ -383,5 +385,62 @@ describe("password setup rotation", () => {
     const finish = vi.spyOn(services.api, "registerFinish");
     await signedUp(engine, services, SAM);
     expect(finish.mock.calls[0]![0].setup_version).toBe(version);
+  });
+});
+
+describe("an engine action whose session ended while it waited", () => {
+  it("leaves the account stored on this browser alone after a tab-only account signs out", async () => {
+    const engine = createMockEngine();
+    const keys = createMemoryKeyStore();
+    let hold: Promise<void> | null = null;
+    let asked = false;
+    const services = createAuthServices({
+      baseUrl: "http://e.test", keys, crypto: () => crypto, wrapSecret: async () => new Uint8Array(32).fill(4),
+      fetch: (async (url: string, init?: RequestInit) => {
+        const response = await engine.fetch(url, init);
+        if (hold && String(url).endsWith("/v1/devices")) {
+          asked = true;
+          await hold;
+        }
+        return response;
+      }) as typeof fetch,
+    });
+    const stored = await signedUp(engine, services, SAM);
+    await services.engine.run(stored, () => 1);
+    await signOut(services, { keepDevice: true });
+    const read = async () => ({ keys: await keys.loadKeys(), snapshot: await keys.loadSnapshot(), identity: await keys.loadIdentity(), quarantine: await keys.loadQuarantine() });
+    const before = await read();
+    expect(before.snapshot).not.toBeNull();
+    expect(before.identity?.email).toBe(SAM.email);
+
+    // The browser refuses to store the second account's keys, so this tab holds them in memory only.
+    keys.replaceDevice = () => Promise.reject(new Error("quota"));
+    const tabOnly = await signedUp(engine, services, { ...SAM, email: "other@example.com" });
+    expect(services.keys.inMemory).toBe(true);
+
+    let answer!: () => void;
+    hold = new Promise<void>((resolve) => { answer = resolve; });
+    const reading = readProtection(services, tabOnly).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(asked).toBe(true));
+    await signOut(services);
+    expect(services.keys.inMemory).toBe(false);
+    answer();
+    const outcome = await reading;
+
+    expect(await read()).toEqual(before);
+    expect(outcome).toMatchObject({ code: "unauthorized" });
+  });
+
+  it("leaves the state alone when the same account has signed in again as a new device", async () => {
+    const { keys, services, first } = await signedUpAndOut();
+    const again = { ...first, deviceId: "00000000-0000-4000-8000-0000000000ee" };
+    await services.tokens.set(again);
+    await keys.saveIdentity({ accountId: again.accountId, deviceId: again.deviceId, email: SAM.email });
+    const snapshot = await keys.loadSnapshot();
+
+    await expect(services.engine.run(first, () => 1)).rejects.toMatchObject({ code: "unauthorized" });
+    expect(await keys.loadSnapshot()).toEqual(snapshot);
+    expect(await keys.loadIdentity()).toEqual({ accountId: again.accountId, deviceId: again.deviceId, email: SAM.email });
+    expect(await keys.loadQuarantine()).toEqual([]);
   });
 });
