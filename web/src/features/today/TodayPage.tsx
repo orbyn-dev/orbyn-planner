@@ -9,7 +9,6 @@ import { useAuth } from "../../state/account";
 import { initialsOf } from "../../lib/initials";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useSlow } from "../../lib/useSlow";
-import { projectStats } from "../projects";
 import { PageHeader } from "../../ui/primitives/EmptyState";
 import { Icon } from "../../ui/primitives/Icon";
 import { MONTHS, WEEKDAYS, addDays, dateKey, formatTime, isDueToday, parseDue, startOfDay } from "../../core/planner/dates";
@@ -24,7 +23,8 @@ import { groupToday, useComplete } from "../tasks";
 import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
-import { followedProjects, goalLabel } from "./followed";
+import { goalLabel } from "./followed";
+import { ProjectFocus } from "./ProjectFocus";
 import { useSyncController, useSyncState } from "../../state/sync";
 import { usePageAction } from "../../ui/product/PageAction";
 
@@ -225,12 +225,6 @@ export function TodayPage() {
   );
   const comingUp = week.reduce((n, d) => n + d.total, 0);
 
-  // Up to three projects with a goal in the next 30 days, nearest first; none, and Progress is not shown.
-  const progress = useMemo(
-    () => followedProjects(projects, null, now).map((p) => ({ project: p, percent: projectStats(tasks, p.id).percent })),
-    [projects, tasks, now],
-  );
-
   const todayOpen = g.today.filter((t) => !t.done).length;
   // The header counts everything scheduled or due today, done included, and a task whose time has already passed today is still today's.
   const lateToday = g.overdue.filter((t) => isDueToday(t.due!, now)).length;
@@ -289,6 +283,10 @@ export function TodayPage() {
     ));
   };
 
+  // Above the day and the week when they sit side by side; between them in one column. The keys here and on the columns let it move
+  // without starting over, so an open dialog and the loading bars stay as they are.
+  const projectFocus = <ProjectFocus key="projects" now={now} />;
+
   if (!covered && persistence.status === "failed") return <TodayError onRetry={() => window.location.reload()} />;
   if (!covered) {
     return (
@@ -302,9 +300,11 @@ export function TodayPage() {
             <div className="stat" key={l}><small>{l}</small><b>{skeleton ? <span className="skel" /> : "\u00a0"}</b></div>
           ))}
         </div>
-        <div className="cols today-cols">
+        <div className="cols today-cols" key="columns">
+          {!stacked && projectFocus}
           <div className="blk" aria-busy="true"><div className="bh"><b>Today</b><span></span></div>{skeleton && <ul>{loadingRows(6)}</ul>}</div>
           {placeholder}
+          {stacked && projectFocus}
           <div className="blk aside">
             <div className="bh"><b>Next 7 days</b><span></span></div>
           {skeleton && Array.from({ length: 5 }, (_, i) => (
@@ -344,7 +344,8 @@ export function TodayPage() {
       </div>
 
       <span className="sr-only" aria-live="polite">{current && `Showing ${current.title}`}</span>
-      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} ref={columns}>
+      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} key="columns" ref={columns}>
+        {!stacked && projectFocus}
         {stacked && card}
         <div className="blk today-plan">
           {current && <InProgress tasks={active} current={current} complete={complete} unsynced={unsynced} />}
@@ -392,33 +393,22 @@ export function TodayPage() {
               )}
             </div>
           )}
-          {phone && (
-            <div className="week-fold">
-              <button type="button" className="kv link-btn" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>
-                <span>Next 7 days</span>
-                <b>{countWords(comingUp, "item", "items")} <Icon name={weekOpen ? "down" : "right"} small /></b>
-              </button>
-              {weekOpen && weekList}
-            </div>
-          )}
         </div>
 
-        {!stacked && card}
+        {stacked ? projectFocus : card}
+        {phone && (
+          <div className="blk week-fold">
+            <button type="button" className="kv link-btn" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>
+              <span>Next 7 days</span>
+              <b>{countWords(comingUp, "item", "items")} <Icon name={weekOpen ? "down" : "right"} small /></b>
+            </button>
+            {weekOpen && weekList}
+          </div>
+        )}
         {!phone && (
         <div className="blk aside">
           <div className="bh"><b>Next 7 days</b><span></span></div>
           {weekList}
-          {progress.length > 0 && (ready ? (
-            <>
-              <div className="bh" style={{ paddingTop: "var(--sp-16)" }}><b>Progress</b><span></span></div>
-              {progress.map(({ project, percent }) => (
-                <div key={project.id}>
-                  <div className="kv"><span>{project.name}</span><b>{percent}% · {goalLabel(project.goal!, now)}</b></div>
-                  <div className="meter" role="progressbar" aria-label={`${project.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
-                </div>
-              ))}
-            </>
-          ) : <div className="bh" aria-busy="true"><b>Progress</b><span className="skel" /></div>)}
         </div>
         )}
       </div>

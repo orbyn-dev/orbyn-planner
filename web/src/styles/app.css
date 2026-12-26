@@ -2529,11 +2529,11 @@ body:has(.modal-back) .titlebar { z-index: 41; }
   overflow: visible;
   flex: none; align-items: start; gap: var(--sp-24);
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  grid-template-rows: min-content 1fr;
+  grid-template-rows: min-content min-content 1fr;
 }
 .today-cols .aside { grid-column: 1; }
 .today-card {
-  grid-column: 2; grid-row: 1 / span 2; min-width: 0; overflow-wrap: anywhere;
+  grid-column: 2; grid-row: 2 / span 2; min-width: 0; overflow-wrap: anywhere;
   display: flex; flex-direction: column; align-items: stretch;
   padding: var(--sp-16); border: var(--bw) solid var(--line); border-radius: var(--r-12);
   background: var(--raise); color: var(--t1);
@@ -2579,7 +2579,7 @@ body:has(.modal-back) .titlebar { z-index: 41; }
     grid-template-columns: minmax(var(--sp-320), 1fr) minmax(var(--sp-380), var(--sp-520)) var(--sp-240);
     grid-template-rows: auto;
   }
-  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-card { grid-row: 1; }
+  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-card { grid-row: 2; }
   .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-cols .aside { grid-column: 3; }
 }
 .sheet-main[data-narrow] .today-cols, .sheet-main[data-tight] .today-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
@@ -2614,6 +2614,51 @@ body:has(.modal-back) .titlebar { z-index: 41; }
   .pc-line { stroke: CanvasText; }
   .pc-pace { stroke: GrayText; }
   .pc-pt { background: CanvasText; }
+}
+/* Projects in focus on Today (tf-today, tf-project-states, tf-projects-empty, tf-loading). */
+.pf { grid-column: 1 / -1; min-width: 0; }
+.pf-head { display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-28); }
+.pf-head h2 { font-size: var(--fs-13); font-weight: var(--fw-medium); }
+.pf-head .ghost { margin-left: auto; }
+.pf .ghost { color: var(--t1); }
+.pf-legend { display: flex; align-items: center; gap: var(--sp-6); color: var(--t3); font-size: var(--fs-12); }
+.pf-key { width: var(--sp-16); margin-left: var(--sp-8); border-top: var(--bw-2) solid var(--t1); }
+.pf-dash { border-top: var(--bw-1-5) dashed var(--t3); }
+.pf-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sp-200) + var(--sp-12)), 1fr)); gap: var(--sp-14); margin-top: var(--sp-8); }
+.sheet-main[data-narrow] .pf-cards { grid-template-columns: minmax(0, 1fr); }
+.pf-card { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; padding: var(--sp-14); border: var(--bw) solid var(--line2); border-radius: var(--r-12); }
+.pf-wait { gap: var(--sp-12); min-height: calc(var(--sp-260) + var(--sp-3)); }
+.pf-top { display: flex; align-items: center; gap: var(--sp-8); }
+.pf-top .sw { flex: none; }
+.pf-top h3 { min-width: 0; font-size: inherit; font-weight: var(--fw-medium); }
+.pf-status { flex: none; margin-left: auto; color: var(--t2); font-size: var(--fs-12-5); }
+.pf-status.amber { color: var(--amber-text); }
+.pf-link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--r-4); }
+.pf-link:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--t4); }
+.pf-rows { display: grid; grid-template-columns: var(--sp-52) minmax(0, 1fr); gap: var(--sp-4) var(--sp-8); margin: 0; font-size: var(--fs-13); line-height: 19px; }
+.pf-rows dt { color: var(--t3); }
+.pf-rows dd { min-width: 0; margin: 0; }
+.pf-none, .pf-empty { display: flex; align-items: center; gap: var(--sp-14); color: var(--t3); }
+.pf-none { flex: 1; flex-direction: column; justify-content: center; min-height: calc(var(--sp-140) + var(--sp-10)); }
+.pf-empty { min-height: var(--sp-56); }
+@media (max-width: 767px) {
+  /* One column on every phone, also at 720 to 767 px. */
+  .cols.today-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .today-cols .today-card { grid-column: 1; grid-row: 1; }
+  .pf-cards { grid-template-columns: minmax(0, 1fr); }
+  .pf-head { flex-wrap: wrap; gap: 0 var(--sp-12); }
+  .pf-legend { order: 1; width: 100%; }
+  .pf-key:first-child { margin-left: 0; }
+  .pf .ghost { min-height: var(--sp-44); }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .pf-wait { min-height: calc(var(--sp-280) + var(--sp-32)); }
+  .pf-link { min-width: var(--sp-44); line-height: var(--sp-44); }
+  .pf-rows { align-items: center; row-gap: 0; }
+  .pf-rows dd { min-height: var(--sp-44); line-height: var(--sp-44); }
+}
+@media (forced-colors: active) {
+  .pf-top .sw { forced-color-adjust: none; }
 }
 /* Choosing the projects in focus (tf-choose, tf-choose-full). */
 .modal-back .cp-dialog { width: var(--sp-380); max-height: 100%; gap: 0; padding: var(--sp-18); background: var(--main); border-color: var(--line2); }
