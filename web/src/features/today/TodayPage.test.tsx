@@ -5,7 +5,8 @@ import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
 import { groupToday } from "../tasks";
-import { TodayError, goalLabel } from "./TodayPage";
+import { goalLabel } from "./followed";
+import { TodayError } from "./TodayPage";
 
 // Saturday 7 November 2026, 10:00.
 const NOW = new Date(2026, 10, 7, 10, 0);

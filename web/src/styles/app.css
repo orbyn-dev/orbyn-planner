@@ -2615,3 +2615,18 @@ body:has(.modal-back) .titlebar { z-index: 41; }
   .pc-pace { stroke: GrayText; }
   .pc-pt { background: CanvasText; }
 }
+/* Choosing the projects in focus (tf-choose, tf-choose-full). */
+.modal-back .cp-dialog { width: var(--sp-380); max-height: 100%; gap: 0; padding: var(--sp-18); background: var(--main); border-color: var(--line2); }
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.cp-h { margin: 0; font-size: var(--fs-16); font-weight: var(--fw-medium); line-height: 22px; }
+.cp-count, .cp-goal { font-size: var(--fs-12-5); color: var(--t3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cp-lead { margin: 0 0 var(--sp-8); font-size: var(--fs-13); color: var(--t3); }
+.cp-opts { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4); }
+.cp-opt { display: flex; flex: none; align-items: center; gap: var(--sp-10); min-height: var(--sp-40); font-size: var(--fs-13); cursor: pointer; }
+.cp-opt .sw { flex: none; }
+.cp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-off { color: var(--t3); cursor: not-allowed; }
+.cp-off .check, .cp-off .sw { opacity: .45; }
+.cp-off .check { cursor: not-allowed; }
+.cp-dialog .dialog-actions { flex: none; margin-top: var(--sp-14); }
+@media (pointer: coarse) { .cp-opt { min-height: var(--sp-44); } }

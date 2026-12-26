@@ -24,7 +24,7 @@ import { groupToday, useComplete } from "../tasks";
 import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
-import { followedProjects } from "./followed";
+import { followedProjects, goalLabel } from "./followed";
 import { useSyncController, useSyncState } from "../../state/sync";
 import { usePageAction } from "../../ui/product/PageAction";
 
@@ -32,17 +32,6 @@ import { usePageAction } from "../../ui/product/PageAction";
 export function greetingAt(now: Date): string {
   const h = now.getHours();
   return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 18 ? "Good afternoon" : "Good evening";
-}
-
-/** "goal today", "goal tomorrow", "goal Wednesday" (the next six days), "goal 14 Nov"; and backwards: "goal yesterday", the weekday, the date. */
-export function goalLabel(goal: string, now: Date): string {
-  const date = parseDue(goal).date;
-  const diff = Math.round((startOfDay(date).getTime() - startOfDay(now).getTime()) / 86_400_000);
-  if (diff === 0) return "goal today";
-  if (diff === 1) return "goal tomorrow";
-  if (diff === -1) return "goal yesterday";
-  if (Math.abs(diff) <= 6) return `goal ${WEEKDAYS[date.getDay()]}`;
-  return `goal ${date.getDate()} ${MONTHS[date.getMonth()]!.slice(0, 3)}`;
 }
 
 /** Shown in place of the lists only when the planner on this device can't be read, which the store does not report yet, so Today does not render it. */
