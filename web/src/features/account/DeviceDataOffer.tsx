@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { deviceDataAnswer, hasPlannerData, rememberDeviceDataAnswer } from "../../data/local/deviceData";
+import { moveFollowedToAccount } from "../../state/followedChoice";
 import { closeDevicePlanner, plannerFor, removeDevicePlanner } from "../../data/local/planners";
 import type { PlannerState } from "../../core/planner/types";
 import { Modal } from "../../ui/primitives/Modal";
@@ -43,6 +44,7 @@ export function DeviceDataOffer({ accountId }: { accountId: string }) {
         account.adopt(plannerFor(null).getState());
         await account.flush();
         await removeDevicePlanner();
+        moveFollowedToAccount(accountId);
       } else {
         closeDevicePlanner();
       }

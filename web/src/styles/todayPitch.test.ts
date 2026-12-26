@@ -11,9 +11,9 @@ const rule = (selector: string) => {
 
 /** Today pitch and geometry after Pass 619 (nf-today, nf-today-all-day, nf-today-long). The phone keeps the 38 px base row. */
 describe("Today pitch (Planner Designs Pass 619)", () => {
-  it("desktop rows are 40 px apart with no rules between them, and the week list rows are 32 px", () => {
-    expect(rule(".today-list .row {")).toContain("min-height: var(--sp-40)");
-    expect(rule(".today-list .row {")).toContain("border: 0");
+  it("desktop rows are 44 px apart with no extra gap, and the week list rows are 32 px", () => {
+    expect(rule(".today-list .row {")).toContain("min-height: var(--sp-44)");
+    expect(rule(".today-list .row {")).toContain("padding: 0 var(--sp-2)");
     expect(css).toContain(".today-list { gap: 0; }");
     expect(css).toContain(".kv.wk { height: var(--sp-32); }");
     // The base rules stay for the phone Today.
@@ -21,21 +21,20 @@ describe("Today pitch (Planner Designs Pass 619)", () => {
     expect(rule(".kv.wk {")).toContain("height: var(--sp-26)");
   });
 
-  it("the week column is 300 px beside the day, with a 48 px gap and 24 px sides", () => {
-    expect(css).toContain(".today-cols { grid-template-columns: minmax(0, 1fr) calc(var(--sp-280) + var(--sp-20)); gap: var(--sp-48); padding: 0 var(--sp-24) var(--sp-24); }");
-    expect(rule(".today-cols .bh {")).toContain("padding: 0 0 var(--sp-8)");
+  it("the plan and current task have a 24 px gap and a separate wide week column", () => {
+    expect(rule(".cols.today-cols {")).toContain("gap: var(--sp-24)");
+    expect(rule(".cols.today-cols {")).toContain("minmax(0, 1.1fr)");
+    expect(rule(".sheet-main[data-wide] .today-cols {")).toContain("minmax(var(--sp-380), var(--sp-520)) var(--sp-240)");
+    expect(rule(".today-cols .bh {")).toContain("padding: 0 var(--sp-2) var(--sp-8)");
   });
 
   it("All day and Until 06:00 widen the time column to 76 px for the whole day", () => {
     expect(rule(".today-cols.wide-time .row {")).toContain("var(--sp-76) var(--sp-16) minmax(0, 1fr) auto");
   });
 
-  it("a long day scrolls inside the day column, with a 30 px bottom fade and no scrollbar", () => {
-    expect(rule(".today-cols.scrolly {")).toContain("overflow: hidden");
-    const blk = rule(".today-cols.scrolly > .blk:first-child {");
-    expect(blk).toContain("overflow: auto");
-    expect(blk).toContain("mask-image: linear-gradient(to bottom, var(--btn) calc(100% - var(--sp-30)), transparent)");
-    expect(blk).toContain("scrollbar-width: none");
+  it("a long day shares the sheet scroller with the current task and week", () => {
+    expect(rule(".cols.today-cols {")).toContain("overflow: visible");
+    expect(css).not.toContain(".today-cols.scrolly");
   });
 
   it("the empty state sits under its header with the Add a task button 6 px below", () => {

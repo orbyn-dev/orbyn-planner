@@ -41,6 +41,8 @@ export interface EventKey {
 }
 
 interface Ui {
+  todaySelection: string | null;
+  selectToday: (id: string | null) => void;
   taskId: string | null;
   openTask: (id: string) => void;
   closeTask: () => void;
@@ -82,6 +84,7 @@ const ToastContext = createContext<{ toasts: ToastState[]; dismissToast: (id: nu
 let toastCounter = 0;
 
 export function UiProvider({ children, initialTaskId = null }: { children: ReactNode; /** Open this task with the panel at first paint (the match kit's panel states). */ initialTaskId?: string | null }) {
+  const [todaySelection, selectToday] = useState<string | null>(null);
   const [taskId, setTaskId] = useState<string | null>(initialTaskId);
   const [eventKey, setEventKey] = useState<EventKey | null>(null);
   const [dayKey, setDayKey] = useState<string | null>(null);
@@ -120,6 +123,7 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
 
   const value = useMemo<Ui>(
     () => ({
+      todaySelection, selectToday,
       taskId,
       // The side panel shows one thing at a time: a task or an event.
       openTask: (id: string) => {
@@ -168,7 +172,7 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
       showToast,
       dismissToast,
     }),
-    [newTaskDefaults, taskId, eventKey, dayKey, newEventDate, newEventTime, newEventTitle, listId, newTaskOpen, searchOpen, menuOpen, showToast, dismissToast],
+    [todaySelection, newTaskDefaults, taskId, eventKey, dayKey, newEventDate, newEventTime, newEventTitle, listId, newTaskOpen, searchOpen, menuOpen, showToast, dismissToast],
   );
   const toastState = useMemo(() => ({ toasts, dismissToast }), [toasts, dismissToast]);
   return <UiContext.Provider value={value}><ToastContext.Provider value={toastState}>{children}</ToastContext.Provider></UiContext.Provider>;
