@@ -213,6 +213,7 @@ export function KeysNotSaved() {
     setBusy(true);
     try {
       await auth.services.keys.moveToStorage();
+      if (auth.session) auth.services.signedOut.signedIn(auth.session.accountId);
     } catch {
       // Storage still refuses: the keys stay in memory, and approving another device is the way on.
       setFailed(true);

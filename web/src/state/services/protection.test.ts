@@ -194,6 +194,24 @@ describe("the signed protection setting", () => {
     expect((await keys.loadSession())?.deviceState).toBe("trusted");
   });
 
+  it("an action waiting behind the move to storage runs on the moved device and saves there", async () => {
+    const engine = createMockEngine();
+    const keys = createMemoryKeyStore();
+    const replace = keys.replaceDevice.bind(keys);
+    keys.replaceDevice = () => Promise.reject(new Error("quota"));
+    const a = createAuthServices({ fetch: engine.fetch, baseUrl: "http://e.test", keys, crypto: () => crypto, wrapSecret: async () => new Uint8Array(32).fill(4) });
+    const session = await signedUp(engine, a, SAM);
+    let waiting: Promise<boolean> | undefined;
+    keys.replaceDevice = async (next) => {
+      waiting = a.engine.run(session, () => a.keys.inMemory);
+      waiting.catch(() => undefined);
+      await replace(next);
+    };
+    await a.keys.moveToStorage();
+    expect(await waiting).toBe(false); // the tab was back on storage before the action began
+    expect(await keys.loadSnapshot()).not.toBeNull();
+  });
+
   it("a second device, once approved, reads the setting the first signed as verified", async () => {
     const engine = createMockEngine();
     const a = browser(engine);

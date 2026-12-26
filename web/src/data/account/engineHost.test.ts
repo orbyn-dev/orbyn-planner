@@ -189,18 +189,32 @@ describe("the engine's saved state", () => {
     expect((await keys.loadQuarantine()).map((b) => b[0])).toEqual([1, 4, 5]);
   });
 
-  it("state made for another account or device is not used, but it is quarantined, not dropped", async () => {
+  it("state made for another device of the account is not used, but it is quarantined, not dropped", async () => {
     const { keys, host, own } = await withTrusted();
     const made = (await keys.loadSnapshot())!;
-    for (const other of [{ accountId: "00000000-0000-4000-8000-0000000000ff", deviceId: ME }, { accountId: session.accountId, deviceId: "00000000-0000-4000-8000-0000000000fe" }]) {
-      await keys.saveIdentity(other);
-      const h = host();
-      expect(await h.run(session, (e) => e.verifyDevices(list([own, device(B)])))).toEqual([ME]);
-      expect(h.notice.get()).toBe(SNAPSHOT_UNREADABLE);
-      expect(await keys.loadIdentity()).toEqual({ accountId: session.accountId, deviceId: session.deviceId });
-      await h.run(session, (e) => e.verifyDevices(list([own, device(B, { approved_by: ME, approval_signature: "s" })]))); // trusts B again
-    }
-    expect((await keys.loadQuarantine())[0]).toEqual(made); // the original is what was pinned first
+    await keys.saveIdentity({ accountId: session.accountId, deviceId: "00000000-0000-4000-8000-0000000000fe", email: session.email });
+    const h = host();
+    expect(await h.run(session, (e) => e.verifyDevices(list([own, device(B)])))).toEqual([ME]);
+    expect(h.notice.get()).toBe(SNAPSHOT_UNREADABLE);
+    expect(await keys.loadIdentity()).toEqual({ accountId: session.accountId, deviceId: session.deviceId, email: session.email });
+    expect(await keys.loadQuarantine()).toEqual([made]);
+  });
+
+  it("a session for another account than the stored one is refused, and nothing is written or made", async () => {
+    const { keys } = await withTrusted();
+    const other = { accountId: "00000000-0000-4000-8000-0000000000ff", deviceId: ME, email: "other@example.com" };
+    await keys.saveIdentity(other);
+    const made = await keys.loadSnapshot();
+    const wrapSecret = vi.fn(async () => wrap.slice());
+    const act = vi.fn();
+    const h = createEngineHost({ keys, crypto: () => crypto, wrapSecret, wrapKeyPresent: async () => true, now: () => 0 });
+    await expect(h.run(session, act)).rejects.toMatchObject({ code: "unauthorized" });
+    expect(act).not.toHaveBeenCalled();
+    expect(wrapSecret).not.toHaveBeenCalled();
+    expect(await keys.loadSnapshot()).toEqual(made);
+    expect(await keys.loadIdentity()).toEqual(other);
+    expect(await keys.loadQuarantine()).toEqual([]);
+    expect(h.notice.get()).toBeNull();
   });
 
   it("the notice shows whenever something is quarantined: after a reload, and in other tabs; dismissing hides it for the page", async () => {

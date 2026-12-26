@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIdbKeyStore, createMemoryKeyStore, KEY_DB_NAME, type StoredSession } from "../data/account/keyStore";
 import { IDBFactory } from "fake-indexeddb";
 import { sessionToken } from "../data/account/session";
@@ -18,7 +18,9 @@ function State() {
   const auth = useAuth();
   return <div data-testid="account">{auth?.status}:{auth?.session?.accountId}</div>;
 }
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllEnvs(); resetCryptoLoad(); setCryptoLoader(loadRealAuthCrypto); });
+// No engine answers here. A real request to a closed port takes over a second to fail on Windows.
+beforeEach(() => { vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("offline")))); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); resetCryptoLoad(); setCryptoLoader(loadRealAuthCrypto); });
 
 describe("account identity before crypto", () => {
   it("shows a blocked upgrade and retries the saved account after the old tab closes", async () => {
