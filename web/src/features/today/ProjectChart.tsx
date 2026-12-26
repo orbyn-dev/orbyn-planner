@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { formatDueLong, MONTHS, parseDue } from "../../core/planner/dates";
+import { formatDueLong, MONTHS, parseDue, WEEKDAYS } from "../../core/planner/dates";
 import { daysBetween } from "../../core/planner/wall";
 import type { ProjectProgress } from "../projects";
 
@@ -9,6 +9,10 @@ const shortDate = (day: string) => {
 };
 
 const counted = (done: number, total: number) => `${done} of ${total} ${total === 1 ? "task" : "tasks"}`;
+
+/** Room for any one of these words: they share one cell, so it is as wide as the widest in whatever font is used. */
+const Widest = ({ of }: { of: readonly string[] }) =>
+  <span className="pc-widest">{of.map((word) => <span key={word} data-w={word.slice(0, 3)} />)}</span>;
 
 /** The plot's shapes on a 0 to 100 square: x is the days from start to end, y falls as tasks finish. */
 function plot({ points, start, end, goal, total }: ProjectProgress) {
@@ -49,7 +53,7 @@ export function ProjectChart({ name, progress, detail }: { name: string; progres
   const select = (next: number) => setDay(next >= last ? null : points[Math.max(0, next)]!.day);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const steps: Record<string, number> = {
       ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1,
       PageDown: index - 7, PageUp: index + 7, Home: 0, End: last,
@@ -69,7 +73,18 @@ export function ProjectChart({ name, progress, detail }: { name: string; progres
   const todayAt = shape.x(last);
 
   return <>
-    <div className="pc-sum"><b>{shown.percent}%</b><span>{counted(shown.done, total)} · {reading ? label(shown.day) : detail}</span></div>
+    <div className="pc-sum">
+      <div className="pc-row"><b>{shown.percent}%</b><span>{counted(shown.done, total)} · {reading ? label(shown.day) : detail}</span></div>
+      {/* Unseen, unread copies of today's line and the widest reading keep the height still, so the plot never moves under the pointer. */}
+      <div className="pc-row pc-size" aria-hidden="true"><b data-w={`${today.percent}%`} /><span data-w={`${counted(today.done, total)} · ${detail}`} /></div>
+      <div className="pc-row pc-size" aria-hidden="true">
+        <b data-w="100%" />
+        <span>
+          <span data-w={`${counted(total, total)} ·`} /> <Widest of={WEEKDAYS} /> <span data-w="00" /> <Widest of={MONTHS} />
+          {parseDue(start).date.getFullYear() !== now.getFullYear() && <> <span data-w="0000" /></>}
+        </span>
+      </div>
+    </div>
     <div className="pc-chart" role="slider" tabIndex={0} aria-label={`${name} progress by day`} aria-describedby={describedBy}
       aria-valuemin={0} aria-valuemax={last} aria-valuenow={index}
       aria-valuetext={`${label(shown.day)}: ${shown.percent}%, ${counted(shown.done, total)}`}

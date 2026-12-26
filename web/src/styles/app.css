@@ -2590,8 +2590,13 @@ body:has(.modal-back) .titlebar { z-index: 41; }
   .today-cols .active-row label { display: grid; place-items: center; }
 }
 /* A project's number line and progress chart on Today (tf-chart-read, tf-project-states). */
-.pc-sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-8); color: var(--t3); font-size: var(--fs-12-5); }
-.pc-sum b { color: var(--t1); font-size: var(--fs-20); font-weight: var(--fw-medium); line-height: 26px; font-variant-numeric: tabular-nums; }
+.pc-sum { display: grid; color: var(--t3); font-size: var(--fs-12-5); font-variant-numeric: tabular-nums; }
+.pc-row { grid-area: 1 / 1; align-self: start; display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-8); min-width: 0; }
+.pc-size { visibility: hidden; }
+.pc-size [data-w]::before { content: attr(data-w); }
+.pc-widest { display: inline-grid; }
+.pc-widest > span { grid-area: 1 / 1; }
+.pc-sum b { color: var(--t1); font-size: var(--fs-20); font-weight: var(--fw-medium); line-height: 26px; }
 .pc-chart { position: relative; border-radius: var(--r-6); }
 .pc-chart:focus-visible { outline-offset: var(--sp-4); margin-bottom: var(--sp-6); }
 .pc-plot { position: relative; height: calc(var(--sp-70) + var(--sp-2)); margin: var(--sp-6) var(--sp-5) 0 0; border-bottom: var(--bw) solid var(--line2); touch-action: pan-y; }

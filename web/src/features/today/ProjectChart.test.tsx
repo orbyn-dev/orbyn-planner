@@ -22,7 +22,7 @@ function mount(progress = progressOf(garden, "2026-11-11"), detail = "goal Wedne
   return {
     ...view, slider,
     value: () => slider.getAttribute("aria-valuetext"),
-    sum: () => view.container.querySelector(".pc-sum")!.textContent,
+    sum: () => view.container.querySelector(".pc-row")!.textContent,
     press: (key: string, extra: object = {}) => fireEvent.keyDown(slider, { key, ...extra }),
   };
 }
@@ -75,7 +75,7 @@ describe("ProjectChart", () => {
   it("leaves other keys and browser shortcuts alone, and blur returns to today", () => {
     const { slider, value, press } = mount();
     expect(press("Tab")).toBe(true);
-    for (const modifier of ["ctrlKey", "metaKey", "altKey"]) expect(press("Home", { [modifier]: true })).toBe(true);
+    for (const modifier of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(press("Home", { [modifier]: true })).toBe(true);
     expect(value()).toBe("Sat 7 Nov: 50%, 1 of 2 tasks");
     expect(press("Home")).toBe(false);
     fireEvent.blur(slider);
@@ -105,6 +105,49 @@ describe("ProjectChart", () => {
     expect(container.querySelector(".pc-pace")).toHaveAttribute("d", "M0 100L50.00 0");
   });
 
+  it("draws the history, today's dot and the read day where they belong", () => {
+    const { container, press } = mount();
+    const line = "0.00,100.00 30.00,100.00 30.00,50.00 60.00,50.00";
+    expect(container.querySelector(".pc-line")).toHaveAttribute("points", line);
+    expect(container.querySelector(".pc-area")).toHaveAttribute("points", `${line} 60.00,100 0,100`);
+    const dots = () => [...container.querySelectorAll(".pc-pt")].map((dot) => dot.getAttribute("style"));
+    const cross = () => container.querySelector(".pc-cross")?.getAttribute("style");
+    expect(dots()).toEqual(["left: 60%; bottom: 50%;"]);
+    press("Home");
+    expect(cross()).toBe("left: 0%;");
+    expect(dots()).toEqual(["left: 0%; bottom: 0%;", "left: 60%; bottom: 50%;"]);
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(cross()).toBe("left: 30%;");
+    expect(dots()).toEqual(["left: 30%; bottom: 50%;", "left: 60%; bottom: 50%;"]);
+  });
+
+  it("keeps the number line's size in hidden copies with no text of their own", () => {
+    const old = new Date(2025, 0, 1, 9).toISOString();
+    const { container } = mount(progressOf(garden.map((t) => ({ ...t, createdAt: old })), null), "no goal");
+    const [today, widest] = [...container.querySelectorAll(".pc-size")];
+    for (const sizer of [today!, widest!]) {
+      expect(sizer).toHaveAttribute("aria-hidden", "true");
+      expect(sizer.textContent!.trim()).toBe("");
+    }
+    const words = (sizer: Element) => [...sizer.querySelectorAll("[data-w]")].map((el) => el.getAttribute("data-w"));
+    expect(words(today!)).toEqual(["50%", "1 of 2 tasks · no goal"]);
+    expect(words(widest!)).toEqual(expect.arrayContaining(["100%", "2 of 2 tasks ·", "Wed", "00", "May", "0000"]));
+  });
+
+  it("stays on the read day when an earlier task moves the start and when midnight passes", () => {
+    const { rerender, value, press } = mount();
+    const show = (now: Date, tasks = garden) =>
+      rerender(<ProjectChart name="Garden" progress={progressOf(tasks, "2026-11-11", now)} detail="goal Wednesday" />);
+    press("ArrowLeft");
+    expect(value()).toBe("Fri 6 Nov: 50%, 1 of 2 tasks");
+    show(new Date(2026, 10, 7, 10), [...garden, task({ id: "c", createdAt: at(9, 28) })]);
+    expect(value()).toBe("Fri 6 Nov: 33%, 1 of 3 tasks");
+    show(new Date(2026, 10, 8, 10));
+    expect(value()).toBe("Fri 6 Nov: 50%, 1 of 2 tasks");
+  });
+
   it("draws a one-day project as a point", () => {
     const only = [task({ createdAt: at(10, 7) })];
     const { container, value, press } = mount(progressOf(only, null), "no goal");
@@ -120,6 +163,8 @@ describe("ProjectChart", () => {
     plot.getBoundingClientRect = () => ({ left: 100, width: 200 }) as DOMRect;
     fireEvent.pointerMove(plot, { clientX: 148 }); // 24% of 1 to 11 Nov
     expect(value()).toBe("Tue 3 Nov: 0%, 0 of 2 tasks");
+    fireEvent.pointerMove(plot, { clientX: 152 }); // 2.6 days in: the nearest is the third
+    expect(value()).toBe("Wed 4 Nov: 50%, 1 of 2 tasks");
     fireEvent.pointerMove(plot, { clientX: 290 });
     expect(value()).toBe("Sat 7 Nov: 50%, 1 of 2 tasks");
     fireEvent.pointerMove(plot, { clientX: 20 });
