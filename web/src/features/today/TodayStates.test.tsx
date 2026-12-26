@@ -109,3 +109,19 @@ describe("Today’s loading skeleton", () => {
     }
   });
 });
+
+it("turns to the new day by itself when left open past midnight", async () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 7, 23, 59, 30), shouldAdvanceTime: true });
+  try {
+    window.history.replaceState(null, "", "/today");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => new Date(), broadcast: false });
+    await store.ready;
+    render(<ClockProvider value={() => new Date()}><App store={store} /></ClockProvider>);
+    expect(await screen.findByText(/^Saturday 7 November/)).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByText(/^Sunday 8 November/)).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});
