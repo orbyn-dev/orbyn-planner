@@ -7,11 +7,13 @@ import type { AuthServices } from "./auth";
  * everyone again, which the server takes idempotently. It also ends the "reset" state: this device has been approved again. Best effort: sync catches up either way.
  */
 export async function resendKeysAfterApproval(services: AuthServices): Promise<void> {
+  const session = services.tokens.getSession();
+  if (!session) return;
   try {
     await services.engine.exclusive(async () => {
       const state = await services.keys.loadSyncState();
       if (state && (state.reset || Object.keys(state.keysSent).length > 0)) await services.keys.saveSyncState({ ...state, keysSent: {}, reset: false });
-    });
+    }, session);
   } catch {
     // The keys go out when the set of devices next changes.
   }

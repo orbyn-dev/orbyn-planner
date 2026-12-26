@@ -1,11 +1,14 @@
 import { deletedAccount } from "../../data/account/deletedAccount";
 import { sessionToken } from "../../data/account/session";
+import { browserStorage } from "../../lib/browserStorage";
 import { PLANNER_PAGE_URL } from "../../lib/site";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { AuthProvider, useAuth } from "../../state/account";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
+import { readFollowed, writeFollowed } from "../../state/followedChoice";
 import { ClockProvider } from "../../state/clock";
 import { SIGN_IN_UNAVAILABLE, authCryptoAvailable, registerAuthCrypto } from "../../core/account/authCrypto";
 import { loadRealAuthCrypto } from "../../data/account/realCrypto";
@@ -85,6 +88,7 @@ afterEach(() => {
   cleanup();
   deletedAccount.set(null);
   document.getElementById("root")?.remove();
+  localStorage.removeItem("orbyn-planner.test-setting");
   registerAuthCrypto(null);
 });
 
@@ -542,6 +546,18 @@ describe("keys the browser will not store", () => {
     expect(await within(onA.root).findByRole("heading", { name: "Nothing planned today" })).toBeInTheDocument();
     expect(a.keys.inMemory).toBe(true);
     onB.unmount();
+
+    // Signing out with Keep on this browser: nothing of this account can be kept, so the tab goes back to the browser's storage.
+    localStorage.setItem("orbyn-planner.test-setting", "kept");
+    expect(browserStorage.get("orbyn-planner.test-setting")).toBeNull(); // still the tab's memory
+    window.history.pushState(null, "", "/settings");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await openAccount();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: "Keep on this browser" }));
+    await screen.findByRole("heading", { name: /Your tasks and calendar/ });
+    await waitFor(() => expect(a.keys.inMemory).toBe(false));
+    await waitFor(() => expect(browserStorage.get("orbyn-planner.test-setting")).toBe("kept"));
     onA.unmount();
   });
 
@@ -892,6 +908,64 @@ describe("keys the browser will not store", () => {
     expect((await keysA.loadSession())?.deviceState).toBe("trusted");
   });
 
+  /** A tab that holds the account in memory only and went on to the planner anyway. */
+  async function wentOn() {
+    const keys = createMemoryKeyStore();
+    keys.replaceDevice = () => Promise.reject(new Error("quota"));
+    const auth = services(keys);
+    let accept!: () => void;
+    function Accept() {
+      const state = useAuth();
+      useEffect(() => { accept = () => state?.acceptMemoryOnly(); });
+      return null;
+    }
+    render(<AuthProvider services={auth}><Accept /><Probe /></AuthProvider>);
+    const pending = await signUp(auth, SAM);
+    await act(async () => { await pending.verify(engine.emailCode(pending.signupId)!); });
+    act(() => accept());
+    return { auth, keys };
+  }
+  function Probe() {
+    const state = useAuth();
+    return <output>{`${state?.keysInMemory ? "memory" : "storage"} ${state?.memoryAccepted ? "accepted" : "not accepted"}`}</output>;
+  }
+
+  it("going on without saved keys is for one account: the next one held in memory gets the warning again", async () => {
+    const { auth } = await wentOn();
+    expect(screen.getByRole("status")).toHaveTextContent("memory accepted");
+    await act(() => signOut(auth));
+    const pending = await signUp(auth, { ...SAM, email: "next@example.com" });
+    await act(async () => { await pending.verify(engine.emailCode(pending.signupId)!); });
+    expect(screen.getByRole("status")).toHaveTextContent("memory not accepted");
+  });
+
+  it("when the session of an account held in memory ends, this device's own settings are readable again and its keys stay for the next sign-in", async () => {
+    const { auth } = await wentOn();
+    localStorage.setItem("orbyn-planner.test-setting", "kept");
+    try {
+      expect(browserStorage.get("orbyn-planner.test-setting")).toBeNull();
+      engine.expireAllSessions();
+      await act(async () => { await auth.api.devices().catch(() => undefined); });
+      await waitFor(() => expect(auth.tokens.getSession()).toBeNull());
+      expect(browserStorage.get("orbyn-planner.test-setting")).toBe("kept");
+      expect(await auth.keys.loadKeys()).not.toBeNull();
+    } finally {
+      localStorage.removeItem("orbyn-planner.test-setting");
+    }
+  });
+
+  it("reading the protection level reports nothing once the session ended meanwhile, so nothing about the account is recorded after it", async () => {
+    const auth = services();
+    const session = await signedUp(engine, auth, SAM);
+    const chain = auth.api.protectionChain;
+    auth.api.protectionChain = async (from) => {
+      const answer = await chain(from);
+      await auth.tokens.clear();
+      return answer;
+    };
+    await expect(readProtection(auth, session)).rejects.toMatchObject({ code: "unauthorized" });
+  });
+
   it("signing out lets the held keys go", async () => {
     const keysA = createMemoryKeyStore();
     keysA.replaceDevice = () => Promise.reject(new Error("quota"));
@@ -903,6 +977,26 @@ describe("keys the browser will not store", () => {
     expect(a.keys.inMemory).toBe(false);
     expect(await a.keys.loadKeys()).toBeNull();
     expect(await a.keys.loadIdentity()).toBeNull();
+  });
+
+  it("Keep on this browser lets the held keys go too, and leaves another account's stored device alone", async () => {
+    const stored = createMemoryKeyStore();
+    const a = services(stored);
+    await signedUp(engine, a, SAM);
+    await signOut(a, { keepDevice: true }); // Sam's device stays in storage
+    const samKeys = await stored.loadKeys();
+    const samIdentity = await stored.loadIdentity();
+    expect(samKeys).not.toBeNull();
+
+    stored.replaceDevice = () => Promise.reject(new Error("quota"));
+    const pending = await signUp(a, { ...SAM, email: "other@example.com" });
+    await pending.verify(engine.emailCode(pending.signupId)!);
+    expect(a.keys.inMemory).toBe(true);
+
+    await signOut(a, { keepDevice: true });
+    expect(a.keys.inMemory).toBe(false);
+    expect(await stored.loadKeys()).toEqual(samKeys);
+    expect(await stored.loadIdentity()).toEqual(samIdentity);
   });
 });
 
@@ -925,6 +1019,22 @@ describe("signing out", () => {
     await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: "Keep on this browser" }));
     await screen.findByRole("heading", { name: /Your tasks and calendar/ });
     expect(Object.keys(localStorage).filter((k) => k.includes(accountId))).toEqual([]);
+  });
+
+  it.each([
+    ["Keep on this browser", ["p1"]],
+    ["Remove", null],
+  ])("%s decides whether the account's followed projects stay with its planner", async (button, expected) => {
+    const auth = await signedIn();
+    const accountId = auth.tokens.getSession()!.accountId;
+    writeFollowed(accountId, ["p1"]);
+    writeFollowed(null, ["device"]);
+    await openAccount();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: button }));
+    await screen.findByRole("heading", { name: /Your tasks and calendar/ });
+    await waitFor(() => expect(readFollowed(accountId)).toEqual(expected));
+    expect(readFollowed(null)).toEqual(["device"]);
   });
 
   it("Sign out ends the session on the server and here, and shows the landing page", async () => {
@@ -1011,7 +1121,8 @@ describe("signing out", () => {
       fetch: engine.fetch, baseUrl: "http://engine.test", keys: auth.keys, crypto: () => crypto, now: () => nowMs, poll: FAST_POLL, wrapSecret: async () => wrapFor(auth.keys).slice(),
     });
     await auth.keys.saveSnapshot(new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9, 9, 9]));
-    await otherTab.engine.run(auth.tokens.getSession()!, () => 1);
+    await otherTab.tokens.load(nowMs);
+    await otherTab.engine.run(otherTab.tokens.getSession()!, () => 1);
     expect(await screen.findByText(/saved trust state couldn’t be used/)).toBeInTheDocument();
     // A reload: a new page over the same store shows it with nothing else happening.
     cleanup();
@@ -1021,9 +1132,10 @@ describe("signing out", () => {
   });
 
   it("signing out in another tab signs this one out too", async () => {
-    await signedIn("/today");
+    const auth = await signedIn("/today");
     await todayShown();
-    const elsewhere = services(); // another tab: its own page state, the same browser channel
+    const elsewhere = services(auth.keys.root); // another tab: its own page state, the same browser channel and storage
+    await elsewhere.tokens.load(nowMs);
     await signOut(elsewhere);
     expect(await screen.findByRole("heading", { name: /Your tasks and calendar/ })).toBeInTheDocument();
   });

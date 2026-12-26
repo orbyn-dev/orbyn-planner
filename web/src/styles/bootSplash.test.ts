@@ -19,10 +19,11 @@ describe("Boot splash (Planner Designs p-splash)", () => {
     expect(html).toContain('role="status" aria-label="Opening Orbyn Planner"');
     // Parsed, so the assertions are about the element and not about a slice of the file.
     const boot = new DOMParser().parseFromString(html, "text/html").getElementById("boot");
-    // The mono drawing: the dot knocked out of the ring, then the dot itself.
-    expect(boot?.querySelector("mask#boot-knock")).not.toBeNull();
+    // The Planner timeline inside the orbit, with the family satellite.
     expect(boot?.querySelector('circle[r="124.5"]')).not.toBeNull();
-    expect(boot?.querySelector('circle[r="31"]')).not.toBeNull();
+    expect(boot?.querySelector('rect[x="211"][height="129"]')).not.toBeNull();
+    expect(boot?.querySelectorAll('g[fill="currentColor"] rect')).toHaveLength(4);
+    expect(boot?.querySelector('circle[cx="344.03"][cy="167.97"][r="31"][fill="var(--blue-solid)"]')).not.toBeNull();
     // Nothing to read on screen: the element holds the svg and no words.
     expect(boot?.textContent?.trim()).toBe("");
   });

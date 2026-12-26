@@ -8,6 +8,7 @@ export * from "./TagsRow";
 export * from "./TagsSettings";
 export * from "./TaskPanel";
 export * from "./TaskRow";
+export * from "./LinkedNotes";
 export * from "./ViewOptionsButton";
 export * from "./quickAdd";
 export * from "./reminder";
