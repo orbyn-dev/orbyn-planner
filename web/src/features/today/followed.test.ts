@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../../core/planner/types";
-import { followedProjects } from "./followed";
+import { followedProjects, goalDetail, goalLabel } from "./followed";
 
 // Saturday 7 November 2026, 10:00.
 const NOW = new Date(2026, 10, 7, 10, 0);
@@ -37,4 +37,26 @@ describe("followedProjects", () => {
 
   it("returns each chosen project once, at most three", () =>
     expect(ids(followedProjects([a, b, c, d], ["gone", "b", "b", "a", "d", "c"], NOW))).toEqual(["b", "a", "d"]));
+});
+
+describe("goal dates and years", () => {
+  it("adds the year to a date in another year, coming or past", () => {
+    for (const label of [goalLabel, goalDetail]) {
+      expect(label("2027-11-07", NOW)).toBe("goal 7 Nov 2027");
+      expect(label("2025-11-07", NOW)).toBe("goal 7 Nov 2025");
+      expect(label("2026-12-31", NOW)).toBe("goal 31 Dec");
+    }
+  });
+
+  it("keeps the near words across New Year, and dates the year once a goal there is a date", () => {
+    const eve = new Date(2026, 11, 31, 10, 0); // Thursday
+    const newYear = new Date(2027, 0, 1, 10, 0);
+    for (const label of [goalLabel, goalDetail]) {
+      expect(label("2027-01-01", eve)).toBe("goal tomorrow");
+      expect(label("2027-01-06", eve)).toBe("goal Wednesday");
+      expect(label("2027-01-07", eve)).toBe("goal 7 Jan 2027");
+    }
+    expect(goalLabel("2026-12-31", newYear)).toBe("goal yesterday");
+    expect(goalDetail("2026-12-31", newYear)).toBe("goal 31 Dec 2026");
+  });
 });
