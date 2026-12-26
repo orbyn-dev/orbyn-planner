@@ -18,15 +18,21 @@ export function usePopover(open: boolean, close: () => void, anchor: RefObject<H
       if (ref.current?.contains(target) || anchor.current?.contains(target)) return;
       onClose.current();
     };
+    // Tauri consumes mousedown on the Mac header before it reaches the document.
+    const dragPress = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.matches(".topbar-drag[data-tauri-drag-region]")) away(e);
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
       onClose.current();
       anchor.current?.focus(); // back to the control
     };
+    document.addEventListener("pointerdown", dragPress, true);
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", key, true); // capture: an open popover takes Escape before the dialog around it
     return () => {
+      document.removeEventListener("pointerdown", dragPress, true);
       document.removeEventListener("mousedown", away);
       document.removeEventListener("keydown", key, true);
     };

@@ -3,7 +3,7 @@
  * motion value comes from tokens.css (imported first, in main.tsx); do not write a literal one here.
  * Ink for everything including selected, live and in-progress states; amber only when the
  * person must act (due, overdue); red only for failures and removals. A person's list and
- * calendar colours (--c1..--c4) are content. Weights are 400 and 500, plus 600 only for compact group headers and badges.
+ * calendar colours (--c1..--c4) are content. Weights are 400 and 500, plus 600 only for compact group headers, badges and Mac titles.
  */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -2575,3 +2575,73 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 
 /* macOS overlay titlebar: the drag strip stays draggable while an app dialog is open; the scrim still covers the top row controls. */
 body:has(.modal-back) .titlebar { z-index: 41; }
+
+/* Planner for Mac v1. Only the packaged desktop window has the traffic-light overlay. */
+@media (min-width: 768px) {
+  /* Continue the sidebar behind the window controls. The drag layer stays above both surfaces. */
+  :root[data-titlebar="overlay"] .app:has(.side[data-pinned="true"]) .topbar {
+    display: flex; border: 0; background: var(--main); box-shadow: inset 0 var(--sp-n1) var(--line);
+  }
+  :root[data-titlebar="overlay"] .app:has(.side[data-pinned="true"]) .topbar::before {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--side-current) + var(--bw));
+    background: var(--bg); border-right: var(--bw) solid var(--line); pointer-events: none;
+  }
+  :root[data-titlebar="overlay"] .bar-left { padding: 0; gap: 0; }
+  :root[data-titlebar="overlay"] .bar-controls {
+    display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-14) 0 var(--sp-9);
+    pointer-events: none; min-width: max-content;
+  }
+  /* Yield the empty space after Forward first when a wide sidebar leaves little room. */
+  :root[data-titlebar="overlay"] .app:has(.side[data-pinned="true"]) .bar-controls { width: calc(var(--side-current) + var(--bw) + var(--sp-24)); }
+  :root[data-titlebar="overlay"] .bar-controls button { pointer-events: auto; }
+  :root[data-titlebar="overlay"] .bar-main { margin-left: auto; flex: none; }
+  :root[data-titlebar="overlay"] .topbar :is(.icon-btn, .shell-icon) { width: var(--sp-28); height: var(--sp-28); border-radius: var(--r-6); }
+  :root[data-titlebar="overlay"] .topbar :is(.icon-btn .ic, .shell-icon .ic, .shell-brand svg) { width: var(--sp-16); height: var(--sp-16); }
+  :root[data-titlebar="overlay"] .shell-tabs { margin: 0; flex: none; }
+  :root[data-titlebar="overlay"] .shell-tab .lbl { display: inline; }
+  :root[data-titlebar="overlay"] .shell-tab .ic { width: var(--sp-14); height: var(--sp-14); color: var(--t3); }
+  :root[data-titlebar="overlay"] .shell-tab[aria-current] .ic { color: var(--t1); }
+  :root[data-titlebar="overlay"] .shell-brand { position: relative; flex: none; padding: 0 var(--sp-24); gap: var(--sp-6); font-size: var(--fs-13); }
+  :root[data-titlebar="overlay"] .shell-profile { height: var(--sp-28); border-radius: var(--r-6); gap: var(--sp-6); font-size: var(--fs-13); }
+  :root[data-titlebar="overlay"] .shell-profile .pm-av { width: var(--sp-20); height: var(--sp-20); }
+
+  /* The same track and selection serve navigation, radio groups and project views. */
+  :root[data-titlebar="overlay"] :is(.shell-tabs, .sheet-main .view-pills, .pg-tabs) {
+    gap: 0; padding: var(--sp-2); border-radius: var(--r-7); background: var(--raise);
+  }
+  :root[data-titlebar="overlay"] .pg-tabs { align-self: flex-start; margin: 0 var(--sp-24) var(--sp-8); border: 0; }
+  :root[data-titlebar="overlay"] :is(.shell-tab, .view-pills .pill, .pg-tab) {
+    height: var(--sp-24); padding: 0 var(--sp-10); border-radius: var(--r-5); font-size: var(--fs-13);
+    font-weight: var(--fw-regular); color: var(--t2); background: transparent;
+  }
+  :root[data-titlebar="overlay"] .shell-tabs .shell-tab { gap: var(--sp-5); padding: 0 var(--sp-9); }
+  :root[data-titlebar="overlay"] :is(.shell-tab, .view-pills .pill, .pg-tab):hover { background: var(--sel); color: var(--t1); }
+  :root[data-titlebar="overlay"] :is(.shell-tab[aria-current], .view-pills .pill[aria-checked="true"], .pg-tab[aria-selected="true"]) {
+    background: var(--segment-fill); box-shadow: var(--segment-shadow); color: var(--t1); font-weight: var(--fw-medium);
+  }
+
+  :root[data-titlebar="overlay"] :is(.tasks-content, .tasks-compact, .st-main) { padding-top: 0; }
+  :root[data-titlebar="overlay"] .sheet-main :is(.today-head, .tasks-head, .compact-head, .cv-head, .pg-head, .pp-head, .list-head, .st-ph) {
+    display: flex; align-items: center; min-height: var(--sp-48); padding-block: 0; margin-block: 0;
+  }
+  :root[data-titlebar="overlay"] .sheet-main :is(.today-head, .tasks-head, .compact-head, .cv-head, .pg-head, .pp-head, .list-head, .st-ph) > :is(h1, .st-title) {
+    font-size: var(--fs-17); font-weight: var(--fw-semibold); line-height: var(--sp-22); letter-spacing: var(--ls-compact-title); margin: 0;
+  }
+  :root[data-titlebar="overlay"] .sheet-main :is(.ph, .compact-head, .cv-head, .pg-head, .pp-head) > :is(.sub, .page-sub) { font-size: var(--fs-13); line-height: var(--sp-22); }
+  :root[data-titlebar="overlay"] .tasks-head .acts { align-self: center; }
+  :root[data-titlebar="overlay"] .sheet-main :is(.pill.chip, .filter-chip, .search-tasks, .pj-find, .lists-split .search, .st-search, .srch, .pg-acts .ghost, .list-head .icon-btn) {
+    height: var(--sp-28); min-height: var(--sp-28); border-radius: var(--r-6); font-size: var(--fs-13); font-weight: var(--fw-regular);
+  }
+  :root[data-titlebar="overlay"] .list-head .icon-btn { width: var(--sp-28); }
+  :root[data-titlebar="overlay"] :is(.topbar .ghost, .pg-empty .btn.sec) { height: var(--sp-28); border-radius: var(--r-6); font-size: var(--fs-13); font-weight: var(--fw-medium); }
+  :root[data-titlebar="overlay"] .filters :is(.chip, .filter-chip) { gap: var(--sp-5); padding: 0 var(--sp-8) 0 var(--sp-10); }
+  :root[data-titlebar="overlay"] .filters :is(.chip, .filter-chip)::after {
+    content: ""; flex: none; width: var(--sp-5); height: var(--sp-5); margin-top: var(--sp-n3);
+    border: solid currentColor; border-width: 0 var(--bw-1-3) var(--bw-1-3) 0; transform: rotate(45deg);
+  }
+  :root[data-titlebar="overlay"] .pj-find { width: var(--sp-136); }
+  :root[data-titlebar="overlay"] :is(.pj-find, .st-search) input { min-width: 0; flex: 1; font-size: var(--fs-13); }
+}
+@media (max-width: 1099px) {
+  :root[data-titlebar="overlay"] .shell-brand { display: none; }
+}
