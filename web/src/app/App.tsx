@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
-import { dialogBackgroundLocked, useDialog } from "../ui/primitives/useDialog";
+import { useDialog } from "../ui/primitives/useDialog";
 import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
@@ -28,7 +28,7 @@ import { PHONE_MENU, TABS } from "./nav";
 import { NavLink } from "./NavLink";
 import { ShellBrand, ShellTabs, ShellTools } from "./ShellBar";
 import { Sidebar } from "./Sidebar";
-import { isAppShortcut } from "../lib/shortcuts";
+import { ShellShortcuts } from "./ShellShortcuts";
 import { SyncLine, useSyncStatus, withPersistence, type WaitingChange } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { RouterProvider, useRouter } from "../state/router";
@@ -181,32 +181,6 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
       <ShellTools chrome={chrome} />
     </TopBar>
   );
-}
-
-/** Ctrl+K or Cmd+K opens and closes search everywhere; New task and Settings have shortcuts in the desktop app. */
-function ShellShortcuts({ setup }: { setup: boolean }) {
-  const { searchOpen, openSearch, closeSearch, openNewTask } = useUi();
-  const { navigate } = useRouter();
-  const ready = usePlannerSelector((state) => state.ready);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (searchOpen) closeSearch();
-        else openSearch();
-        return;
-      }
-      const newTask = isAppShortcut(event, "n");
-      if (!newTask && !isAppShortcut(event, ",")) return;
-      event.preventDefault();
-      if (dialogBackgroundLocked()) return;
-      if (!newTask) navigate("/settings");
-      else if (ready && !setup) openNewTask();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen, openSearch, closeSearch, openNewTask, navigate, ready, setup]);
-  return null;
 }
 
 function Shell() {

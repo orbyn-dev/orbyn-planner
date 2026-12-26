@@ -1,6 +1,8 @@
+import type { ShortcutId } from "../core/shortcuts/actions";
 import type { MouseEvent } from "react";
 import { SyncLine } from "../features/sync";
-import { shortcutHint } from "../lib/shortcuts";
+import { hasMacShortcuts, shortcutText, useShortcuts } from "../state/shortcuts";
+import { ariaShortcut, shortcutTitle, shortcutHint } from "../lib/shortcuts";
 import { isCurrentPath } from "../state/router";
 import { Icon } from "../ui/primitives/Icon";
 import { PageActionButton } from "../ui/product/PageAction";
@@ -28,13 +30,14 @@ function ShellLink({ to, chrome, disabled, children, ...rest }: { to: string; ch
 }
 
 export function ShellTabs({ chrome, disabled = false }: { chrome: ShellChromeSnapshot; disabled?: boolean }) {
+  const shortcuts = useShortcuts();
   return (
     <nav id="primary-navigation" aria-label="Primary" className="shell-tabs">
       {TITLE_TABS.map((item) => {
         const due = item.path === "/tasks" && chrome.due > 0 ? chrome.due : 0;
         const name = due ? `${item.label}, ${due} due` : item.label;
         return (
-          <ShellLink key={item.path} to={item.path} chrome={chrome} disabled={disabled} className="shell-tab" aria-label={name} title={name}>
+          <ShellLink key={item.path} to={item.path} chrome={chrome} disabled={disabled} className="shell-tab" aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
             <Icon name={item.icon} />
             <span className="lbl">{item.label}</span>
             {due > 0 && <span className="n">{due}</span>}
@@ -69,15 +72,18 @@ const needsAttention = (kind: string) => kind === "offline" || kind === "error" 
 
 export function ShellTools({ chrome, disabled = false, onQuit }: { chrome: ShellChromeSnapshot; disabled?: boolean; onQuit?: () => void }) {
   const { sync, action, unread } = chrome;
+  const shortcuts = useShortcuts();
+  const search = hasMacShortcuts() ? shortcutText("search", shortcuts) : shortcutHint("K");
+  const keys = hasMacShortcuts() ? ariaShortcut(shortcuts.search) : "Control+K Meta+K";
   const bell = unread > 0 ? `Notifications, ${unread} unread` : "Notifications";
   return (
     <>
       {needsAttention(sync.status.kind) && <SyncLine status={sync.status} onRetry={sync.retry} waiting={sync.waiting} disabled={disabled} />}
       {action && <PageActionButton action={action} disabled={disabled} />}
-      <button type="button" className="shell-icon" aria-label="Search or add" aria-keyshortcuts="Control+K Meta+K" title={`Search or add (${shortcutHint("K")})`} disabled={disabled} onClick={chrome.openSearch}>
+      <button type="button" className="shell-icon" aria-label="Search or add" aria-keyshortcuts={keys} title={shortcutTitle("Search or add", search)} disabled={disabled} onClick={chrome.openSearch}>
         <Icon name="search" />
       </button>
-      <ShellLink to="/notifications" chrome={chrome} disabled={disabled} className="shell-icon" aria-label={bell} title={bell}>
+      <ShellLink to="/notifications" chrome={chrome} disabled={disabled} className="shell-icon" aria-label={bell} title={shortcutTitle(bell, shortcutText("notifications", shortcuts))}>
         <Icon name="bell" />
         {unread > 0 && <span className="shell-dot" aria-hidden="true" />}
       </ShellLink>

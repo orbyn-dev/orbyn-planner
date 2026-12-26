@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import type { SyncStatus } from "../features/sync";
 import { initialsOf } from "../lib/initials";
 import { isDesktop } from "../lib/platform";
+import { hasMacShortcuts, shortcutText, useShortcuts } from "../state/shortcuts";
 import { shortcutHint } from "../lib/shortcuts";
 import { setSettingsTarget } from "../state/settingsTarget";
 import { Icon } from "../ui/primitives/Icon";
@@ -52,6 +53,8 @@ function ThemePicker() {
 
 /** Who is using this planner, how it syncs, the theme, Settings and, in the Windows app, Quit. */
 export function ProfileMenu({ chrome, disabled = false, onQuit }: { chrome: ShellChromeSnapshot; disabled?: boolean; onQuit?: () => void }) {
+  const shortcuts = useShortcuts();
+  const settings = hasMacShortcuts() ? shortcutText("settings", shortcuts) : isDesktop() ? shortcutHint(",") : null;
   const [wanted, setOpen] = useState(false);
   const open = wanted && !disabled;
   const anchor = useRef<HTMLButtonElement>(null);
@@ -101,7 +104,7 @@ export function ProfileMenu({ chrome, disabled = false, onQuit }: { chrome: Shel
           <ThemePicker />
           <button type="button" className="mi" onClick={run(() => chrome.navigate("/settings"))}>
             <Icon name="gear" /><span className="what">Settings</span>
-            {isDesktop() && <kbd className="k">{shortcutHint(",")}</kbd>}
+            {settings && <kbd className="k">{settings}</kbd>}
           </button>
           {onQuit && (
             <>

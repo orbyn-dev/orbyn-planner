@@ -15,3 +15,15 @@ export function isAppShortcut(event: KeyboardEvent, key: string): boolean {
   const held = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   return held && event.key.toLowerCase() === key;
 }
+
+export const shortcutTitle = (label: string, hint: string | null): string => hint ? `${label} (${hint})` : label;
+
+// aria-keyshortcuts takes KeyboardEvent key names, not the symbols shown on screen.
+const ariaKeys: Record<string, string> = {
+  ctrl: "Control", alt: "Alt", shift: "Shift", meta: "Meta", enter: "Enter", space: "Space",
+  escape: "Escape", tab: "Tab", backspace: "Backspace", delete: "Delete",
+  up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight",
+};
+
+export const ariaShortcut = (binding: string | null): string | undefined =>
+  binding?.split("+").map((part) => ariaKeys[part] ?? part.toUpperCase()).join("+");
