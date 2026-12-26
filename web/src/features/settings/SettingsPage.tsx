@@ -1,3 +1,5 @@
+import { hasMacShortcuts } from "../../state/shortcuts";
+import { ShortcutsSettings } from "./ShortcutsSettings";
 import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
 import { ProtectionSettings } from "../account";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -27,15 +29,16 @@ const THEME_OPTIONS: readonly MenuOption<ThemeChoice>[] = THEME_ROWS.map(([value
 const DARK_OPTIONS: readonly MenuOption<DarkTheme>[] = DARK_ROWS.map(([value, label]) => ({ value, label }));
 /** The Theme row says Dark for either dark theme; the Dark theme row says which one (Planner Designs settings). */
 const themeValue = (choice: ThemeChoice) => (choice === "dark" || choice === "dim" ? "Dark" : choice === "light" ? "Light" : "System");
-const CATEGORIES = ["Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
-/** The category column icons (nf-settings-*): user, clock, bell, link, calendar, tag, shield. */
-const CATEGORY_ICON: Record<(typeof CATEGORIES)[number], IconName> = { Account: "user", Planning: "clock", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield" };
+const CATEGORIES = ["Account", "Planning", "Shortcuts", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
+/** The category column icons (nf-settings-*): user, clock, keyboard, bell, link, calendar, tag, shield. */
+const CATEGORY_ICON: Record<(typeof CATEGORIES)[number], IconName> = { Account: "user", Planning: "clock", Shortcuts: "keyboard", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield" };
 /** A settings row is the design's 44px row with a divider under it (Planner Designs settings). */
 const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" } as const;
 
 export function SettingsPage() {
+  const categories = CATEGORIES.filter((c) => c !== "Shortcuts" || hasMacShortcuts());
   const wanted = useSyncExternalStore(subscribeSettingsTarget, peekSettingsTarget);
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(() => CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(() => categories.find((c) => c === wanted.category) ?? "Planning");
   useEffect(() => consumeSettingsTarget(wanted), [wanted]);
   const [find, setFind] = useState("");
   const choice = useSyncExternalStore(subscribeTheme, currentChoice);
@@ -43,7 +46,7 @@ export function SettingsPage() {
   // The profile menu can pick Dark or Dim while this page is open.
   const darkTheme = choice === "dark" || choice === "dim" ? choice : pickedDark;
   const { prefs, setPrefs } = usePrefs();
-  const shown = CATEGORIES.filter((c) => c.toLowerCase().includes(find.trim().toLowerCase()));
+  const shown = categories.filter((c) => c.toLowerCase().includes(find.trim().toLowerCase()));
   // Under 560 px the category column becomes one "Category" row above the page, and the row opens the list (Planner Designs v69 p-narrow-settings-480).
   const flags = useContentFlags();
   // On a phone the category column becomes the list (nf-phone-settings), opened by the Category row for a detail page.
@@ -55,7 +58,7 @@ export function SettingsPage() {
   const [handled, setHandled] = useState(wanted);
   if (wanted.category && wanted !== handled) {
     setHandled(wanted);
-    setCategory(CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
+    setCategory(categories.find((c) => c === wanted.category) ?? "Planning");
     setFind("");
     setListOpen(false);
   }
@@ -185,6 +188,8 @@ export function SettingsPage() {
               </div>
               <InstallHint />
             </>
+          ) : category === "Shortcuts" ? (
+            <ShortcutsSettings />
           ) : category === "Account" ? (
             <AccountSettings />
           ) : category === "Notifications" ? (

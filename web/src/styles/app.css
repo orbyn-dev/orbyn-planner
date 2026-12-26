@@ -2797,3 +2797,25 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 @media (max-width: 1099px) {
   :root[data-titlebar="overlay"] .shell-brand { display: none; }
 }
+
+/* Mac Settings, Shortcuts (6-shortcuts-settings and 7-changing-a-shortcut). */
+.st-main .shortcut-heading { margin: 0; }
+.shortcut-intro, .shortcut-line, .shortcut-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
+.shortcut-intro, .shortcut-line { justify-content: space-between; font-size: var(--fs-13); color: var(--t3); }
+.st-main .kv.shortcut-row { flex-wrap: wrap; min-height: var(--sp-40); gap: 0 var(--sp-8); font-size: var(--fs-13); }
+.shortcut-line { width: 100%; padding: var(--sp-6) 0; color: var(--t1); }
+.shortcut-controls { margin-left: auto; justify-content: flex-end; }
+.shortcut-message, .shortcut-notice { padding-bottom: var(--sp-10); }
+.shortcut-intro button, .st-main .shortcut-controls button {
+  height: var(--sp-26); padding: 0 var(--sp-8); border-radius: var(--r-6); border: 0;
+  font-size: var(--fs-13); font-weight: var(--fw-regular); white-space: nowrap;
+}
+.shortcut-intro button, .shortcut-controls button:not(.btn) { background: transparent; color: var(--t2); }
+.shortcut-intro button:disabled { color: var(--t3); cursor: default; }
+.shortcut-intro button:enabled:hover, .shortcut-controls button:not(.btn):hover { background: var(--raise); }
+.shortcut-controls button.shortcut-key {
+  min-width: var(--sp-52); padding: 0 var(--sp-9); background: var(--main); border: var(--bw) solid var(--line2);
+  color: var(--t1); letter-spacing: var(--sp-1);
+}
+.shortcut-controls .shortcut-key[data-empty="true"] { border-style: dashed; color: var(--t3); letter-spacing: normal; }
+.shortcut-controls .shortcut-key[data-recording="true"] { border: var(--bw-2) solid var(--t1); color: var(--t3); letter-spacing: normal; outline: none; }
