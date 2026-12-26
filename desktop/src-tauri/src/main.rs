@@ -1,17 +1,25 @@
-//! The desktop shell of Orbyn Planner: a window around the web build, and nothing more.
+//! Desktop shell and opt-in per-user webview supervisor for Orbyn Planner.
 //!
 //! The page is the same app that runs in a browser. The shell may open the window, remember where
 //! it was, give it a native menu and refuse to navigate anywhere but the app. Its commands open
-//! web links, save files the person chooses, and operate the main Windows title bar. There are no plugins the page can reach, and no network code: the page talks to the
+//! web links, save files the person chooses, and operate the main Windows title bar. The page can relay authenticated local connector jobs through a mailbox. It talks to the
 //! engine itself, as far as the content security policy in `tauri.conf.json` allows.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod connector;
+mod editor;
+mod forward;
+mod owner;
+mod reminders;
+
+use forward::{Action, Rendezvous};
+use std::sync::atomic::Ordering;
+#[cfg(target_os = "macos")]
+use tauri::TitleBarStyle;
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
 use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl};
-#[cfg(target_os = "macos")]
-use tauri::TitleBarStyle;
 use tauri_plugin_dialog::DialogExt;
 use url::Url;
 
@@ -38,7 +46,9 @@ fn may_show(url: &Url, debug: bool) -> bool {
         // Windows and Android serve it from http(s)://tauri.localhost.
         "http" | "https" if url.host_str() == Some("tauri.localhost") => true,
         "http" if debug => {
-            url.host_str() == Some("localhost") && url.port() == Some(5173) && url.username().is_empty()
+            url.host_str() == Some("localhost")
+                && url.port() == Some(5173)
+                && url.username().is_empty()
         }
         "about" => url.as_str() == "about:blank",
         _ => false,
@@ -47,7 +57,10 @@ fn may_show(url: &Url, debug: bool) -> bool {
 
 /// Whether `url` may be handed to the system browser: a plain http or https address, nothing else.
 fn is_web_link(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https") && url.has_host() && url.username().is_empty() && url.password().is_none()
+    matches!(url.scheme(), "http" | "https")
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
 }
 
 /// The page's one command: open a link in the system browser. It refuses anything but http(s).
@@ -68,15 +81,25 @@ fn export_name_ok(name: &str) -> bool {
     (name.ends_with(".json") || name.ends_with(".ics") || name.ends_with(".txt"))
         && name.len() <= 100
         && !name.starts_with('.')
-        && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '))
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '))
         && !windows_reserved(name)
 }
 
 /// Windows device names (CON, NUL, COM1 …), which it refuses as file names whatever the extension.
 fn windows_reserved(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4 && stem.as_bytes()[3].is_ascii_digit() && stem.as_bytes()[3] != b'0')
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit()
+            && stem.as_bytes()[3] != b'0')
 }
 
 /// The page's second command: save an export. The person always picks the place in the system's own save dialog (the page
@@ -96,7 +119,13 @@ async fn save_export(app: AppHandle, name: String, contents: String) -> Result<b
     } else {
         "ics"
     };
-    let Some(chosen) = app.dialog().file().set_file_name(&name).add_filter("Export", &[extension]).blocking_save_file() else {
+    let Some(chosen) = app
+        .dialog()
+        .file()
+        .set_file_name(&name)
+        .add_filter("Export", &[extension])
+        .blocking_save_file()
+    else {
         return Ok(false);
     };
     let path = chosen.into_path().map_err(|e| e.to_string())?;
@@ -116,7 +145,11 @@ enum DesktopAction {
     Drag,
 }
 
-fn validate_desktop_action(windows: bool, label: &str, action: &str) -> Result<DesktopAction, String> {
+fn validate_desktop_action(
+    windows: bool,
+    label: &str,
+    action: &str,
+) -> Result<DesktopAction, String> {
     if !windows || label != "main" {
         return Err("custom window controls are only available in the main Windows window".into());
     }
@@ -133,11 +166,24 @@ fn validate_desktop_action(windows: bool, label: &str, action: &str) -> Result<D
     }
 }
 
-fn validate_menu_position(x: Option<f64>, y: Option<f64>, width: f64, height: f64) -> Result<tauri::LogicalPosition<f64>, String> {
+fn validate_menu_position(
+    x: Option<f64>,
+    y: Option<f64>,
+    width: f64,
+    height: f64,
+) -> Result<tauri::LogicalPosition<f64>, String> {
     match (x, y) {
         (Some(x), Some(y))
-            if x.is_finite() && y.is_finite() && width.is_finite() && height.is_finite()
-                && width > 0.0 && height > 0.0 && x >= 0.0 && y >= 0.0 && x <= width && y <= height =>
+            if x.is_finite()
+                && y.is_finite()
+                && width.is_finite()
+                && height.is_finite()
+                && width > 0.0
+                && height > 0.0
+                && x >= 0.0
+                && y >= 0.0
+                && x <= width
+                && y <= height =>
         {
             Ok(tauri::LogicalPosition::new(x, y))
         }
@@ -148,7 +194,12 @@ fn validate_menu_position(x: Option<f64>, y: Option<f64>, width: f64, height: f6
 /// The custom title bar operates only its own main Windows window. It takes no window label,
 /// executable, path, menu contents or script from the page. Native decorations remain until `ready`.
 #[tauri::command]
-fn desktop_shell(window: tauri::WebviewWindow, action: String, x: Option<f64>, y: Option<f64>) -> Result<bool, String> {
+fn desktop_shell(
+    window: tauri::WebviewWindow,
+    action: String,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> Result<bool, String> {
     let action = validate_desktop_action(cfg!(target_os = "windows"), window.label(), &action)?;
     if action != DesktopAction::Menu && (x.is_some() || y.is_some()) {
         return Err("only the menu accepts a position".into());
@@ -168,12 +219,21 @@ fn desktop_shell(window: tauri::WebviewWindow, action: String, x: Option<f64>, y
         }
         DesktopAction::State => {}
         DesktopAction::Menu => {
-            let menu = window.menu().ok_or_else(|| "the window menu is unavailable".to_string())?;
+            let menu = window
+                .menu()
+                .ok_or_else(|| "the window menu is unavailable".to_string())?;
             let size = window.inner_size().map_err(|e| e.to_string())?;
             let scale = window.scale_factor().map_err(|e| e.to_string())?;
-            let position = validate_menu_position(x, y, f64::from(size.width) / scale, f64::from(size.height) / scale)?;
+            let position = validate_menu_position(
+                x,
+                y,
+                f64::from(size.width) / scale,
+                f64::from(size.height) / scale,
+            )?;
             // The right-hand Menu button supplies its actual left edge and the header's bottom edge.
-            window.popup_menu_at(&menu, position).map_err(|e| e.to_string())?;
+            window
+                .popup_menu_at(&menu, position)
+                .map_err(|e| e.to_string())?;
         }
         DesktopAction::Minimize => window.minimize().map_err(|e| e.to_string())?,
         DesktopAction::ToggleMaximize => {
@@ -206,7 +266,12 @@ fn css_color(text: &str) -> Option<tauri::window::Color> {
     let blue = parts.next()?.ok()?;
     let alpha = parts.next().and_then(|value| value.ok()).unwrap_or(1.0);
     let byte = |value: f32| value.clamp(0.0, 255.0).round() as u8;
-    Some(tauri::window::Color(byte(red), byte(green), byte(blue), byte(alpha * 255.0)))
+    Some(tauri::window::Color(
+        byte(red),
+        byte(green),
+        byte(blue),
+        byte(alpha * 255.0),
+    ))
 }
 
 /// The page's third command: show the window. It is created hidden (`visible(false)` below) so the first thing on screen is
@@ -254,7 +319,10 @@ fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         app,
         "File",
         true,
-        &[&PredefinedMenuItem::close_window(app, None)?, &PredefinedMenuItem::quit(app, None)?],
+        &[
+            &PredefinedMenuItem::close_window(app, None)?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ],
     )?)?;
 
     menu.append(&Submenu::with_items(
@@ -294,67 +362,308 @@ fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Ok(menu)
 }
 
-fn main() {
+fn open_editor(app: &AppHandle, hosted: bool) -> tauri::Result<()> {
     let debug = cfg!(debug_assertions);
+    if let Some(window) = app.get_webview_window("main") {
+        window.show()?;
+        window.unminimize()?;
+        return window.set_focus();
+    }
+    // In development the window shows the dev server; otherwise the built app, which Tauri serves.
+    let url = if debug {
+        WebviewUrl::External(Url::parse(DEV_URL).expect("a valid dev URL"))
+    } else {
+        WebviewUrl::default()
+    };
+    let window = WebviewWindowBuilder::new(app, "main", url)
+        .title(TITLE)
+        .inner_size(WIDTH, HEIGHT)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .on_page_load(|window, payload| {
+            // A reload can fail before JavaScript mounts. Each new document starts with
+            // a working system frame; only its mounted custom title bar can hide it again.
+            if cfg!(target_os = "windows")
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
+            {
+                if let Err(error) = window.set_decorations(true) {
+                    eprintln!("restore window frame for page load: {error}");
+                }
+                if let Err(error) = window.show_menu() {
+                    eprintln!("restore window menu for page load: {error}");
+                }
+            }
+        })
+        // Hidden until the page shows it, so a launch never flashes an empty window first (see `show_window`).
+        .visible(false)
+        .on_navigation(move |url| {
+            may_show(url, debug)
+                && (!hosted
+                    || !matches!(
+                        url.path(),
+                        "/cancel-deletion" | "/delete-unused" | "/owner.html"
+                    ))
+        })
+        // A link that wants a new window gets none: the shell opens no other windows.
+        .on_new_window(|_, _| NewWindowResponse::Deny);
+    // macOS: the page draws up to the top edge and the traffic lights sit over it (Components `window-title-row`):
+    // 16 px from the left edge, centred on the 44 px row. The page marks the draggable parts of the row.
+    #[cfg(target_os = "macos")]
+    let window = window
+        .title_bar_style(TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(
+            TRAFFIC_LIGHT_X,
+            TRAFFIC_LIGHT_Y,
+        ));
+    let window = if hosted {
+        window.initialization_script(
+            "Object.defineProperty(window,'__PLANNER_HOSTED__',{value:true})",
+        )
+    } else {
+        window
+    };
+    let editor = window.build()?;
+    if hosted {
+        let app = app.clone();
+        editor.on_window_event(move |event| {
+            let mailbox = app.state::<connector::Mailbox>();
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    mailbox.editor.closing.store(true, Ordering::Release);
+                }
+                tauri::WindowEvent::Destroyed => mailbox.editor.invalidate(),
+                _ => {}
+            }
+        });
+    }
+    // The window starts hidden and the page shows it. A page that never asks (a failed load, a script the policy
+    // refused) still gets a window: it is shown after this long anyway, so the app is never invisible.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        if let Some(window) = handle.get_webview_window("main") {
+            let _ = window.show();
+        }
+    });
+
+    Ok(())
+}
+
+fn supervise(handle: AppHandle, mut forward: Rendezvous, login: bool) {
+    std::thread::spawn(move || {
+        let mut lifecycle = editor::Lifecycle::new();
+        if login {
+            lifecycle.background();
+        }
+        #[cfg(feature = "owner-package")]
+        let mut heartbeat = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let mailbox = handle.state::<connector::Mailbox>();
+            let now = std::time::Instant::now();
+            mailbox.watch.supervise(now);
+            if mailbox.watch.expired(now) {
+                handle.exit(1);
+                break;
+            }
+            #[cfg(feature = "owner-package")]
+            if heartbeat.is_none_or(|previous| {
+                now.saturating_duration_since(previous) >= std::time::Duration::from_secs(4)
+            }) {
+                forward.health(mailbox.health());
+                heartbeat = Some(now);
+            }
+            let Ok(request) = forward.poll() else {
+                handle.exit(1);
+                break;
+            };
+            let window = handle.get_webview_window("main");
+            use editor::Step;
+            let result = match lifecycle.tick(&mailbox.editor, request, window.is_some()) {
+                Step::Wait => continue,
+                Step::Exit => {
+                    // After editor release let the owner finish its current command,
+                    // drain local persistence and withdraw native notifications.
+                    if mailbox.editor.ready.load(Ordering::Acquire) {
+                        mailbox.stopping.store(true, Ordering::Release);
+                        continue;
+                    }
+                    handle.exit(0);
+                    break;
+                }
+                Step::Destroy => window.expect("editor was present").destroy(),
+                // Synchronous WebView2 creation inside event handlers can deadlock.
+                Step::Open => open_editor(&handle, true),
+            };
+            if result.is_err() {
+                handle.exit(1);
+                break;
+            }
+        }
+    });
+}
+
+#[cfg(feature = "owner-package")]
+fn registered() -> bool {
+    std::env::current_exe()
+        .is_ok_and(|exe| planner_bridge::package::login_enabled(&exe) == Ok(true))
+}
+
+fn main() {
+    #[cfg(feature = "owner-package")]
+    let login = {
+        use planner_bridge::package;
+        let marker = concat!(
+            "ORB-PAIR[owner:planner-owner/1/bridge/1/mcp/2025-06-18/",
+            env!("CARGO_PKG_VERSION"),
+            "]"
+        );
+        if package::peer(true, marker).is_err() {
+            std::process::exit(2);
+        }
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args
+            .iter()
+            .any(|arg| arg.to_string_lossy().starts_with("--planner-login"))
+        {
+            if args.len() != 1
+                || args[0] != std::ffi::OsString::from(package::login_arg())
+                || !registered()
+            {
+                std::process::exit(2);
+            }
+            true
+        } else {
+            false
+        }
+    };
+    #[cfg(not(feature = "owner-package"))]
+    let login = {
+        if std::env::args_os()
+            .skip(1)
+            .any(|arg| arg.to_string_lossy().starts_with("--planner-login"))
+        {
+            std::process::exit(2);
+        }
+        false
+    };
+    let debug = cfg!(debug_assertions);
+    let account = std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == "--planner-account");
+    #[cfg(feature = "owner-package")]
+    let opted_in = registered();
+    #[cfg(not(feature = "owner-package"))]
+    let opted_in = false;
+    let requested = login
+        || opted_in
+        || account
+        || std::env::args_os()
+            .skip(1)
+            .any(|arg| arg == "--planner-owner-probe" || arg == "--planner-owner");
+    let disable = std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == "--disable-planner-owner");
+    let Ok(mode) = owner::Mode::select(requested, cfg!(feature = "persistent-owner")) else {
+        std::process::exit(2);
+    };
     tauri::Builder::default()
         // Remembers the window's size, position and whether it is maximised between runs.
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[owner::LABEL])
+                .build(),
+        )
         // Used by `open_link` only: the plugin's own commands are not in any capability, so the page cannot reach them.
         .plugin(tauri_plugin_opener::init())
         // Used by `save_export` only, the same way.
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_link, save_export, desktop_shell, show_window])
+        .invoke_handler(tauri::generate_handler![
+            open_link,
+            save_export,
+            desktop_shell,
+            show_window,
+            connector::planner_bridge
+        ])
         .menu(menu)
         .setup(move |app| {
-            // In development the window shows the dev server; otherwise the built app, which Tauri serves.
-            let url = if debug {
-                WebviewUrl::External(Url::parse(DEV_URL).expect("a valid dev URL"))
-            } else {
-                WebviewUrl::default()
-            };
-            let window = WebviewWindowBuilder::new(app, "main", url)
-                .title(TITLE)
-                .inner_size(WIDTH, HEIGHT)
-                .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
-                .on_page_load(|window, payload| {
-                    // A reload can fail before JavaScript mounts. Each new document starts with
-                    // a working system frame; only its mounted custom title bar can hide it again.
-                    if cfg!(target_os = "windows") && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-                        if let Err(error) = window.set_decorations(true) {
-                            eprintln!("restore window frame for page load: {error}");
-                        }
-                        if let Err(error) = window.show_menu() {
-                            eprintln!("restore window menu for page load: {error}");
-                        }
-                    }
-                })
-                // Hidden until the page shows it, so a launch never flashes an empty window first (see `show_window`).
-                .visible(false)
-                .on_navigation(move |url| may_show(url, debug))
-                // A link that wants a new window gets none: the shell opens no other windows.
-                .on_new_window(|_, _| NewWindowResponse::Deny);
-            // macOS: the page draws up to the top edge and the traffic lights sit over it (Components `window-title-row`):
-            // 16 px from the left edge, centred on the 44 px row. The page marks the draggable parts of the row.
-            #[cfg(target_os = "macos")]
-            let window = window
-                .title_bar_style(TitleBarStyle::Overlay)
-                .hidden_title(true)
-                .traffic_light_position(tauri::LogicalPosition::new(TRAFFIC_LIGHT_X, TRAFFIC_LIGHT_Y));
-            window.build()?;
-            let _ = app.get_webview_window("main");
-            // The window starts hidden and the page shows it. A page that never asks (a failed load, a script the policy
-            // refused) still gets a window: it is shown after this long anyway, so the app is never invisible.
-            let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(3));
-                if let Some(window) = handle.get_webview_window("main") {
-                    let _ = window.show();
+            // Acquire before either runtime opens a profile or listens for bridge calls.
+            let root = app.path().app_local_data_dir()?;
+            let lease = match mode.acquire(&root) {
+                Err(e) if login && e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::process::exit(0)
                 }
-            });
+                Ok(_) if disable => std::process::exit(0),
+                Ok(file) => file,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    let action = if disable {
+                        Action::Disable
+                    } else if account {
+                        Action::Account
+                    } else {
+                        Action::Show
+                    };
+                    std::process::exit(if Rendezvous::forward(&root, action).is_ok() {
+                        0
+                    } else {
+                        1
+                    });
+                }
+                Err(error) => return Err(error.into()),
+            };
+            if !app.manage(lease) {
+                return Err("Planner process lease already registered".into());
+            }
+            #[cfg(feature = "owner-package")]
+            if login && !registered() {
+                std::process::exit(2);
+            }
+            app.manage(connector::start(mode, login, root.clone()));
+            if mode == owner::Mode::Persistent {
+                let url = if debug {
+                    WebviewUrl::External(Url::parse(DEV_URL)?.join("owner.html")?)
+                } else {
+                    WebviewUrl::App("owner.html".into())
+                };
+                app.state::<connector::Mailbox>()
+                    .editor
+                    .account
+                    .store(account, Ordering::Release);
+                let runtime = WebviewWindowBuilder::new(app, owner::LABEL, url)
+                    .title(TITLE)
+                    .inner_size(WIDTH, HEIGHT)
+                    .visible(false)
+                    .skip_taskbar(true)
+                    .focused(false)
+                    .on_navigation(move |url| may_show(url, debug) && url.path() == "/owner.html")
+                    .on_new_window(|_, _| NewWindowResponse::Deny)
+                    .build()?;
+                let prompt = runtime.clone();
+                runtime.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = prompt.hide();
+                    }
+                });
+                supervise(app.handle().clone(), Rendezvous::start(&root)?, login);
+                return Ok(());
+            }
+            open_editor(app.handle(), false)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("run Orbyn Planner");
+        .build(tauri::generate_context!())
+        .expect("build Orbyn Planner")
+        .run(|_app, _event| {
+            // Finder and Dock activations may not start another process.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                _app.state::<connector::Mailbox>()
+                    .editor
+                    .reopen
+                    .store(true, Ordering::Release);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -401,7 +710,15 @@ mod tests {
         let ok = |u: &str| is_web_link(&Url::parse(u).expect("url"));
         assert!(ok("https://example.com/a?b=1"));
         assert!(ok("http://example.com/"));
-        for bad in ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi", "ftp://example.com/", "tauri://localhost/", "mailto:a@b.c", "https://user:pw@example.com/"] {
+        for bad in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "ftp://example.com/",
+            "tauri://localhost/",
+            "mailto:a@b.c",
+            "https://user:pw@example.com/",
+        ] {
             if let Ok(u) = Url::parse(bad) {
                 assert!(!is_web_link(&u), "{bad}");
             }
@@ -412,10 +729,30 @@ mod tests {
 
     #[test]
     fn only_plain_json_and_ics_names_are_saved() {
-        for ok in ["orbyn-planner-2026-11-07.json", "orbyn-planner-2026-11-07.ics", "My planner.json", "COM0.json", "CONSOLE.json"] {
+        for ok in [
+            "orbyn-planner-2026-11-07.json",
+            "orbyn-planner-2026-11-07.ics",
+            "My planner.json",
+            "COM0.json",
+            "CONSOLE.json",
+        ] {
             assert!(export_name_ok(ok), "{ok}");
         }
-        for bad in ["", ".json", "a.exe", "../a.json", "a/b.json", "a\\b.ics", "a.json.exe", "a\n.json", "CON.json", "nul.ics", "Com1.json", "LPT9.ics", &format!("{}.json", "x".repeat(100))] {
+        for bad in [
+            "",
+            ".json",
+            "a.exe",
+            "../a.json",
+            "a/b.json",
+            "a\\b.ics",
+            "a.json.exe",
+            "a\n.json",
+            "CON.json",
+            "nul.ics",
+            "Com1.json",
+            "LPT9.ics",
+            &format!("{}.json", "x".repeat(100)),
+        ] {
             assert!(!export_name_ok(bad), "{bad:?}");
         }
     }
