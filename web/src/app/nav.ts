@@ -17,6 +17,11 @@ export const NAV: readonly NavItem[] = [
 
 export const SETTINGS: NavItem = { path: "/settings", label: "Settings", icon: "gear" };
 
+export const LISTS: NavItem = NAV[3]!;
+
+/** The title bar tabs. Lists live in the sidebar, and Notifications is the bell. */
+export const TITLE_TABS: readonly NavItem[] = [NAV[0]!, NAV[1]!, NAV[2]!, NAV[4]!];
+
 /**
  * Reached from the round button at the right of the phone's Today header (Planner Designs p-phone-menu), which has no More tab to
  * hold them. Booking is drawn too, and is added when Booking is built.

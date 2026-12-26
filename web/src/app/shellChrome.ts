@@ -8,14 +8,24 @@ export interface ShellChromeSync {
   waiting: WaitingChange[];
 }
 
+/** Everything the top row draws, on every desktop platform. */
 export interface ShellChromeSnapshot {
-  sync: ShellChromeSync | null;
+  sync: ShellChromeSync;
   action: PageAction | null;
+  path: string;
+  navigate: (to: string) => void;
+  /** Tasks due today or earlier, beside the Tasks tab. */
+  due: number;
+  unread: number;
+  openSearch: () => void;
+  /** Who is signed in, or null for the planner of this device alone. */
+  account: { name?: string; email: string } | null;
+  /** Null where accounts are off. */
+  signIn: (() => void) | null;
 }
 
-function sameSync(a: ShellChromeSync | null, b: ShellChromeSync | null): boolean {
+function sameSync(a: ShellChromeSync, b: ShellChromeSync): boolean {
   if (a === b) return true;
-  if (!a || !b) return false;
   if (a.retry !== b.retry || a.waiting !== b.waiting) return false;
   const x = a.status;
   const y = b.status;
@@ -27,6 +37,10 @@ function sameSync(a: ShellChromeSync | null, b: ShellChromeSync | null): boolean
     default: return true;
   }
 }
+
+const same = (a: ShellChromeSnapshot, b: ShellChromeSnapshot): boolean =>
+  sameSync(a.sync, b.sync) && a.action === b.action && a.path === b.path && a.navigate === b.navigate && a.due === b.due && a.unread === b.unread
+  && a.openSearch === b.openSearch && a.signIn === b.signIn && a.account?.name === b.account?.name && a.account?.email === b.account?.email;
 
 let owner: symbol | null = null;
 let snapshot: ShellChromeSnapshot | null = null;
@@ -51,7 +65,7 @@ export function registerShellChrome(initial: ShellChromeSnapshot): { update: (ne
   return {
     update(next) {
       if (owner !== token) return;
-      if (snapshot && sameSync(snapshot.sync, next.sync) && snapshot.action === next.action) return;
+      if (snapshot && same(snapshot, next)) return;
       snapshot = next;
       notify();
     },

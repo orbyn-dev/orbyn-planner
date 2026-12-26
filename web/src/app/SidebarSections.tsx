@@ -1,0 +1,92 @@
+import { useCallback, useMemo } from "react";
+import { addDays, dateKey, dateOf } from "../core/planner/dates";
+import { expandEvents } from "../core/planner/occurrences";
+import { lastDayOf } from "../core/planner/wall";
+import { openCount } from "../features/tasks";
+import { requestCalendarDay } from "../state/calendarTarget";
+import { useNow } from "../state/clock";
+import { usePrefs } from "../state/prefs";
+import { useRouter } from "../state/router";
+import { usePlannerSelector, useStore } from "../state/store";
+import { Icon } from "../ui/primitives/Icon";
+import { MonthGrid } from "../ui/product/MonthGrid";
+import { useUi } from "../ui/product/UiProvider";
+
+/** Beyond this many, the rest are under All lists. */
+const SHOWN_LISTS = 8;
+
+/** The month: days with events are dotted, and a day opens in Calendar. */
+export function SideMonth() {
+  const events = usePlannerSelector((state) => state.events);
+  const calendars = usePlannerSelector((state) => state.calendars);
+  const today = dateKey(useNow());
+  const { prefs } = usePrefs();
+  const { navigate } = useRouter();
+  const shown = useMemo(() => {
+    const visible = new Set(calendars.filter((c) => c.visible).map((c) => c.id));
+    return events.filter((e) => visible.has(e.calendarId));
+  }, [events, calendars]);
+  const marks = useCallback((from: string, to: string) => {
+    const days = new Set<string>();
+    for (const o of expandEvents(shown, from, to)) {
+      const last = lastDayOf(o.start, o.end, o.allDay);
+      const end = last < to ? last : to;
+      for (let day = o.date > from ? o.date : from; day <= end; day = dateKey(addDays(dateOf(day), 1))) days.add(day);
+    }
+    return days;
+  }, [shown]);
+  return (
+    <section aria-label="Month" className="side-month">
+      <MonthGrid value="" today={today} weekStart={prefs.weekStart} label="Open a day in Calendar" marks={marks} onPick={(day) => { requestCalendarDay(day); navigate("/calendar"); }} />
+    </section>
+  );
+}
+
+/** Inbox, then the person's lists, each with its open tasks; a zero count is hidden. */
+export function SideLists() {
+  const lists = usePlannerSelector((state) => state.lists);
+  const tasks = usePlannerSelector((state) => state.tasks);
+  const ui = useUi();
+  const { path, navigate } = useRouter();
+  const inbox = lists.find((l) => l.isInbox);
+  const rows = useMemo(
+    () => [...lists.filter((l) => l.isInbox), ...lists.filter((l) => !l.isInbox).slice(0, SHOWN_LISTS)].map((list) => ({ list, open: openCount(tasks, list.id) })),
+    [lists, tasks],
+  );
+  const current = path === "/lists" ? (ui.listId ?? inbox?.id) : null;
+  return (
+    <nav aria-label="Lists" className="side-group">
+      <div className="grp" aria-hidden="true">Lists</div>
+      {rows.map(({ list, open }) => (
+        <button key={list.id} type="button" className={current === list.id ? "nav on" : "nav"} aria-current={current === list.id ? "page" : undefined} onClick={() => { ui.selectList(list.id); navigate("/lists"); }}>
+          {list.isInbox ? <Icon name="inbox" /> : <span className="side-mark" aria-hidden="true"><span className="sw" style={{ background: `var(--${list.colour})` }} /></span>}
+          <span className="lbl">{list.name}</span>
+          {open > 0 && <span className="n" aria-label={`${open} open`}>{open}</span>}
+        </button>
+      ))}
+      <button type="button" className="nav" onClick={() => navigate("/lists")}>
+        <Icon name="list" />
+        <span className="lbl">All lists</span>
+      </button>
+    </nav>
+  );
+}
+
+/** The person's calendars: unticked ones are hidden from every view, as in Calendar's own menu. */
+export function SideCalendars() {
+  const store = useStore();
+  const ready = usePlannerSelector((state) => state.ready);
+  const calendars = usePlannerSelector((state) => state.calendars);
+  if (calendars.length === 0) return null;
+  return (
+    <div role="group" aria-label="Calendars" className="side-group">
+      <div className="grp" aria-hidden="true">Calendars</div>
+      {calendars.map((c) => (
+        <button key={c.id} type="button" role="checkbox" aria-checked={c.visible} disabled={!ready} className="nav side-cal" onClick={() => store.updateCalendar(c.id, { visible: !c.visible })}>
+          <span className="side-tick" style={c.visible ? { background: `var(--${c.colour})`, borderColor: "transparent" } : undefined} aria-hidden="true">{c.visible && <Icon name="check2" />}</span>
+          <span className="lbl">{c.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

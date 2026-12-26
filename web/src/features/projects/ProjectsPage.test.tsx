@@ -206,7 +206,7 @@ describe("Project page", () => {
     const cell = document.querySelector('[data-day="2026-11-09"]') as HTMLElement;
     expect(within(cell).getByRole("button", { name: "Choose kitchen tiles" })).toBeInTheDocument();
     expect(screen.getByText("1 task has no date")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Next month" }));
     expect(screen.getByText("December 2026")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choose kitchen tiles" })).not.toBeInTheDocument();
   });

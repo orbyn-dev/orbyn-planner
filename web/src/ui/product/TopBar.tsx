@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Icon } from "../primitives/Icon";
 
 /**
- * The one 44 px top row across the sidebar and the sheet: window controls on the left, the global sync state and the page-action slot on
- * the right. The old title row was macOS-only and carried no sync or action; this row is the app.shell top row.
+ * The one 44 px top row across the sidebar and the sheet, in browsers and on macOS: window controls and the tabs on the left, the app's mark in
+ * the centre, and the page action, search, notifications and profile on the right. Windows draws the same parts in its own title row.
  */
 export function TopBar({
   mac,
@@ -13,6 +13,8 @@ export function TopBar({
   canForward,
   onBack,
   onForward,
+  tabs,
+  brand,
   children,
 }: {
   mac: boolean;
@@ -22,6 +24,8 @@ export function TopBar({
   canForward: boolean;
   onBack: () => void;
   onForward: () => void;
+  tabs?: ReactNode;
+  brand?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -38,7 +42,9 @@ export function TopBar({
         <button type="button" className={canForward ? "icon-btn" : "icon-btn dim"} aria-label="Forward" disabled={!canForward} onClick={canForward ? onForward : undefined}>
           <Icon name="right" />
         </button>
+        {tabs}
       </div>
+      {brand}
       <div className="bar-main">{children}</div>
     </header>
   );

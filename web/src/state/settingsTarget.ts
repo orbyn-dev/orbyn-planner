@@ -1,16 +1,29 @@
-/** Where Settings opens next: a screen that sends the person to a category says so here. */
-let target: string | null = null;
-let revision = 0;
-export const setSettingsTarget = (category: string) => { target = category; revision++; };
-export function takeSettingsTarget(): string | null {
-  const value = target;
-  target = null;
-  revision++;
-  return value;
+/** A fresh object distinguishes two requests for the same category, even across interrupted renders. */
+type SettingsTarget = { readonly category: string | null };
+let target: SettingsTarget = { category: null };
+const listeners = new Set<() => void>();
+
+export function subscribeSettingsTarget(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
-/** A render can be interrupted; only its later commit may consume the observed request. */
-export const peekSettingsTarget = () => ({ category: target, revision });
-export function consumeSettingsTarget(expected: ReturnType<typeof peekSettingsTarget>): void {
-  if (revision === expected.revision) { target = null; revision++; }
+export const peekSettingsTarget = () => target;
+
+function publish(category: string | null): void {
+  target = { category };
+  listeners.forEach((listener) => listener());
+}
+
+export const setSettingsTarget = (category: string) => publish(category);
+
+export function takeSettingsTarget(): string | null {
+  const { category } = target;
+  if (category !== null) publish(null);
+  return category;
+}
+
+/** Only a committed render may consume the request it observed. */
+export function consumeSettingsTarget(expected: SettingsTarget): void {
+  if (target === expected) takeSettingsTarget();
 }

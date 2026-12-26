@@ -113,7 +113,7 @@ describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-
   it("an empty list says so, offers Add a task, and the add field puts a task in that list", async () => {
     const store = await open("/lists");
     const errands = store.addList("Errands", "c4");
-    await userEvent.click(await screen.findByRole("button", { name: /Errands/ }));
+    await userEvent.click(await within(screen.getByRole("navigation", { name: "Your lists" })).findByRole("button", { name: /Errands/ }));
     expect(await screen.findByRole("heading", { name: "No tasks in Errands" })).toBeInTheDocument();
     expect(screen.getByText("Add the first one, or move a task here from another list.")).toBeInTheDocument();
     expect(screen.getByText("0 open")).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-
       const done = store.addTask({ title: "done one", listId: home.id });
       store.setDone(done.id, true);
     });
-    await userEvent.click(await screen.findByRole("button", { name: /Home/ }));
+    await userEvent.click(await within(screen.getByRole("navigation", { name: "Your lists" })).findByRole("button", { name: /Home/ }));
     const header = document.querySelector(".ph")!;
     expect(within(header as HTMLElement).getByText("1 open")).toBeInTheDocument(); // the done row is not counted
     expect([...header.querySelectorAll(".acts button")].map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim())).toEqual(["More", "Add a task"]);
@@ -251,7 +251,7 @@ describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-
   it("the … menu lists Rename, Colour and Completed and deleted; Escape closes it and focus returns to the button", async () => {
     const store = await open("/lists");
     store.addList("Home", "c4");
-    await userEvent.click(await screen.findByRole("button", { name: /Home/ }));
+    await userEvent.click(await within(screen.getByRole("navigation", { name: "Your lists" })).findByRole("button", { name: /Home/ }));
     const more = screen.getByRole("button", { name: "More" });
     await userEvent.click(more);
     expect(within(screen.getByRole("menu", { name: "List menu" })).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Colour", "Completed and deleted"]);

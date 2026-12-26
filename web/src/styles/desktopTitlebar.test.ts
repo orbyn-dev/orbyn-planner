@@ -6,11 +6,13 @@ const cwd = (globalThis as { process?: { cwd(): string } }).process!.cwd();
 const css = fs.readFileSync(`${cwd}/src/styles/app.css`, "utf8");
 
 describe("the native Windows title row geometry", () => {
-  it("uses the 44 px top row, compact navigation and Menu on the right", () => {
+  it("uses the 44 px top row, and centres the mark between the tabs and the tools", () => {
     expect(css).toContain(':root[data-titlebar="windows"] { --titlebar: var(--sp-44); }');
     expect(css).toMatch(/\.desktop-navigation \{[^}]*display: flex;[^}]*gap: var\(--sp-2\)/);
-    expect(css).toMatch(/\.desktop-main \{[^}]*margin-left: auto;[^}]*gap: var\(--sp-8\)/);
-    expect(css).toMatch(/\.desktop-titlebar \.desktop-chrome \{[^}]*height: var\(--sp-28\);[^}]*min-width: var\(--sp-29\)/);
+    for (const row of ["desktop-titlebar", "topbar"]) expect(css).toMatch(new RegExp(`\\n\\.${row} \\{[^}]*grid-template-columns: minmax\\(max-content, 1fr\\) auto minmax\\(max-content, 1fr\\)`));
+    expect(css).toMatch(/\.desktop-main \{[^}]*grid-column: 3;[^}]*justify-self: end/);
+    expect(css).toMatch(/\.shell-brand \{[^}]*pointer-events: none/); // the window drags through it
+    expect(css).toMatch(/\.desktop-titlebar \.desktop-chrome \{[^}]*width: var\(--sp-30\)/);
     expect(css).toMatch(/\.desktop-caption button \{[^}]*width: var\(--sp-46\)/);
   });
 

@@ -30,12 +30,12 @@ const seed = (s: LocalStore) => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Tasks with the native top-row action", () => {
-  it("puts Add a task in the shell top row, once, and leaves the page head to View options", async () => {
+describe("Tasks and the sidebar's New task", () => {
+  it("adds tasks from the sidebar, with no second button in the top row or the page head", async () => {
     await openTasks(seed);
-    const add = screen.getByRole("button", { name: "Add a task" });
-    expect(add.closest(".topbar")).not.toBeNull();
-    expect(screen.getAllByRole("button", { name: "Add a task" })).toHaveLength(1);
+    const add = screen.getByRole("button", { name: "New task" });
+    expect(add.closest(".side")).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: "New task" })).toHaveLength(1);
     expect(add).toBeEnabled();
     expect(screen.getByRole("button", { name: "View options" })).toBeInTheDocument();
   });
@@ -56,19 +56,19 @@ describe("Tasks beside an open task panel", () => {
     expect(screen.queryByRole("button", { name: /^Due date:/ })).toBeNull();
     expect(document.querySelector(".tbl .tr.h.tasks")).toHaveClass("compact");
     // The top-row Add a task stays enabled while the panel is open.
-    expect(screen.getByRole("button", { name: "Add a task" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "New task" })).toBeEnabled();
     await userEvent.click(within(panel).getByRole("button", { name: "Close" }));
     expect(document.querySelector(".tasks-compact")).toBeNull();
     expect(document.querySelector(".tr.tasks.active")).toBeNull();
   });
 
-  it("shows the compact page and the error notice when its task is not there, with Add a task still enabled", async () => {
+  it("shows the compact page and the error notice when its task is not there, with New task still enabled", async () => {
     await openTasks(seed, { initialTaskId: "missing-task" });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveClass("error-card");
     expect(alert).toHaveTextContent("Couldn’t open this task");
     expect(document.querySelector(".tasks-compact")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Add a task" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "New task" })).toBeEnabled();
     expect(document.querySelector(".tr.compact.active")).toBeNull();
   });
 
@@ -91,7 +91,7 @@ describe("Tasks beside an open task panel", () => {
       const panel = screen.getByRole("complementary", { name: "Task" });
       expect(panel.querySelector(".tp-loading")).toHaveTextContent("Loading this task");
       expect(panel.querySelectorAll(".tp-props > .kv")).toHaveLength(5);
-      expect(screen.getByRole("button", { name: "Add a task" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "New task" })).toBeDisabled();
     } finally {
       vi.useRealTimers();
     }
