@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
+import { readFollowed, writeFollowed } from "../../state/followedChoice";
 import { ClockProvider } from "../../state/clock";
 import { SIGN_IN_UNAVAILABLE, authCryptoAvailable, registerAuthCrypto } from "../../core/account/authCrypto";
 import { loadRealAuthCrypto } from "../../data/account/realCrypto";
@@ -1018,6 +1019,22 @@ describe("signing out", () => {
     await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: "Keep on this browser" }));
     await screen.findByRole("heading", { name: /Your tasks and calendar/ });
     expect(Object.keys(localStorage).filter((k) => k.includes(accountId))).toEqual([]);
+  });
+
+  it.each([
+    ["Keep on this browser", ["p1"]],
+    ["Remove", null],
+  ])("%s decides whether the account's followed projects stay with its planner", async (button, expected) => {
+    const auth = await signedIn();
+    const accountId = auth.tokens.getSession()!.accountId;
+    writeFollowed(accountId, ["p1"]);
+    writeFollowed(null, ["device"]);
+    await openAccount();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: button }));
+    await screen.findByRole("heading", { name: /Your tasks and calendar/ });
+    await waitFor(() => expect(readFollowed(accountId)).toEqual(expected));
+    expect(readFollowed(null)).toEqual(["device"]);
   });
 
   it("Sign out ends the session on the server and here, and shows the landing page", async () => {

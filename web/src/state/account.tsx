@@ -6,6 +6,7 @@ import { setSessionToken } from "../data/account/session";
 import { closePlanner, removeAccountPlanner } from "../data/local/planners";
 import { signOut as signOutFlow } from "./services/flows";
 import { holdMemoryOnly } from "../lib/browserStorage";
+import { forgetFollowed } from "./followedChoice";
 import { forgetProtectionNotice } from "./protectionNotice";
 import type { AuthServices } from "./services/auth";
 import { cryptoLoad } from "./crypto";
@@ -232,8 +233,10 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
         if (accountId) forgetProtectionNotice(accountId);
         // The app is on the device-only planner now. This account's stays on disk or goes, as the person chose.
         if (accountId) {
-          if (options?.removePlanner) await removeAccountPlanner(accountId).catch(() => setProblem("Signed out, but this account’s planner couldn’t be removed from this browser."));
-          else closePlanner(accountId);
+          if (options?.removePlanner) {
+            forgetFollowed(accountId); // First: deleting the planner can wait for another tab to let go of it.
+            await removeAccountPlanner(accountId).catch(() => setProblem("Signed out, but this account’s planner couldn’t be removed from this browser."));
+          } else closePlanner(accountId);
         }
         setOverlay(null);
       },
@@ -246,4 +249,10 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
 /** The account state, or null when this build runs without accounts. */
 export function useAuth(): AuthApiValue | null {
   return useContext(AuthContext);
+}
+
+/** Whose planner is open: the account's while a trusted device is signed in to it, otherwise null for this device's own. */
+export function usePlannerAccountId(): string | null {
+  const auth = useAuth();
+  return auth?.status === "signedIn" && auth.session ? auth.session.accountId : null;
 }

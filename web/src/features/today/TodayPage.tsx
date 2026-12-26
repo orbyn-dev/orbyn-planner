@@ -23,6 +23,7 @@ import { groupToday } from "../tasks";
 import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
+import { followedProjects } from "./followed";
 import { useSyncController, useSyncState } from "../../state/sync";
 import { usePageAction } from "../../ui/product/PageAction";
 
@@ -206,14 +207,10 @@ export function TodayPage() {
   const comingUp = week.reduce((n, d) => n + d.total, 0);
 
   // Up to three projects with a goal in the next 30 days, nearest first; none, and Progress is not shown.
-  const progress = useMemo(() => {
-    const last = dateKey(addDays(startOfDay(now), 30));
-    return projects
-      .filter((p) => !p.archived && p.goal !== null && p.goal.slice(0, 10) >= key && p.goal.slice(0, 10) <= last)
-      .sort((a, b) => a.goal!.localeCompare(b.goal!))
-      .slice(0, 3)
-      .map((p) => ({ project: p, percent: projectStats(tasks, p.id).percent }));
-  }, [projects, tasks, now, key]);
+  const progress = useMemo(
+    () => followedProjects(projects, null, now).map((p) => ({ project: p, percent: projectStats(tasks, p.id).percent })),
+    [projects, tasks, now],
+  );
 
   const todayOpen = g.today.filter((t) => !t.done).length;
   // The header counts everything scheduled or due today, done included, and a task whose time has already passed today is still today's.
