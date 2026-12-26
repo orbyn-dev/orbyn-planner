@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState, typ
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { coversWindow } from "../../core/planner/coverage";
 import { useContentFlags } from "../../lib/contentWidth";
-import { useNow } from "../../state/clock";
+import { useMinute } from "../../state/clock";
 import { useRouter } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
 import { useAuth } from "../../state/account";
@@ -145,11 +145,9 @@ export function TodayPage() {
   const phone = useMediaQuery(PHONE_QUERY);
   const { narrow, tight } = useContentFlags();
   const [weekOpen, setWeekOpen] = useState(false);
-  const clockNow = useNow();
   // Everything below reads the day and the time to the minute, so the page is worked out once a minute, not on every render (the
   // rows of a long list arrive a frame at a time, and each step renders again).
-  const minute = Math.floor(clockNow.getTime() / 60_000);
-  const now = useMemo(() => new Date(minute * 60_000), [minute]);
+  const now = useMinute();
   const covered = usePlannerSelector((state) => coversWindow(state, "today", dateKey(now), dateKey(addDays(now, 6))));
   const waiting = useMemo(() => {
     const latest = new Map<string, string>();
