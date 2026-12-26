@@ -268,7 +268,7 @@ async function walkProtection(services: AuthServices, engine: ApprovalEngine, de
 /** Reads the server's protection chain and verifies it on this device. Never signs anything. */
 export async function readProtection(services: AuthServices, session: StoredSession): Promise<ProtectionReport> {
   const devices = await services.api.devices();
-  return services.engine.run(session, async (engine) => {
+  const report = await services.engine.run(session, async (engine): Promise<ProtectionReport> => {
     engine.verifyDevices(devices);
     const before = engine.protection.level();
     let head: ProtectionLink | null = null;
@@ -299,6 +299,9 @@ export async function readProtection(services: AuthServices, session: StoredSess
       changedBy: !problem && signer && !signer.thisDevice && before.seq > 0 && head!.seq > before.seq && now.seq === head!.seq ? { id: signer.id } : null,
     };
   });
+  // The session can end while this reads. Its caller records the report, which must not happen after that (a tab-only account's would reach storage).
+  if (services.tokens.getSession()?.accountId !== session.accountId) throw new ApiFailure("unauthorized", 401, "Your session ended. Sign in again.");
+  return report;
 }
 
 /**
