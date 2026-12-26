@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { coversWindow } from "../../core/planner/coverage";
 import { useContentFlags } from "../../lib/contentWidth";
@@ -150,12 +150,6 @@ export function TodayPage() {
   // rows of a long list arrive a frame at a time, and each step renders again).
   const minute = Math.floor(clockNow.getTime() / 60_000);
   const now = useMemo(() => new Date(minute * 60_000), [minute]);
-  // Nothing else draws the page again on its own, so one left open turns to the new day here.
-  const [, turnDay] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const timer = setTimeout(turnDay, addDays(startOfDay(now), 1).getTime() - now.getTime());
-    return () => clearTimeout(timer);
-  }, [now]);
   const covered = usePlannerSelector((state) => coversWindow(state, "today", dateKey(now), dateKey(addDays(now, 6))));
   const waiting = useMemo(() => {
     const latest = new Map<string, string>();
@@ -291,8 +285,9 @@ export function TodayPage() {
     ));
   };
 
-  // Above the day and the week when they sit side by side; between them in one column.
-  const projectFocus = <ProjectFocus now={now} />;
+  // Above the day and the week when they sit side by side; between them in one column. The keys here and on the columns let it move
+  // without starting over, so an open dialog and the loading bars stay as they are.
+  const projectFocus = <ProjectFocus key="projects" now={now} />;
 
   if (!covered && persistence.status === "failed") return <TodayError onRetry={() => window.location.reload()} />;
   if (!covered) {
@@ -307,8 +302,8 @@ export function TodayPage() {
             <div className="stat" key={l}><small>{l}</small><b>{skeleton ? <span className="skel" /> : "\u00a0"}</b></div>
           ))}
         </div>
-        {!stacked && projectFocus}
-        <div className="cols today-cols">
+        <div className="cols today-cols" key="columns">
+          {!stacked && projectFocus}
           <div className="blk" aria-busy="true"><div className="bh"><b>Today</b><span></span></div>{skeleton && <ul>{loadingRows(6)}</ul>}</div>
           {placeholder}
           {stacked && projectFocus}
@@ -351,8 +346,8 @@ export function TodayPage() {
       </div>
 
       <span className="sr-only" aria-live="polite">{current && `Showing ${current.title}`}</span>
-      {!stacked && projectFocus}
-      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} ref={columns}>
+      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} key="columns" ref={columns}>
+        {!stacked && projectFocus}
         {stacked && card}
         <div className="blk today-plan">
           {current && <InProgress tasks={active} current={current} complete={complete} unsynced={unsynced} />}

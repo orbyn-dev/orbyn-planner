@@ -38,6 +38,19 @@ const ProjectCard = memo(function ProjectCard({ project, day }: { project: Proje
     return { current, next: open.find((t) => t !== current && statusOf(t) !== "blocked"), blocked: open.filter((t) => statusOf(t) === "blocked") };
   }, [tasks]);
 
+  // Adding the first task takes the Add task button away. Focus then goes to the project's name, unless it is already somewhere.
+  const name = useRef<HTMLButtonElement>(null);
+  const adding = useRef(false);
+  useEffect(() => {
+    if (ui.newTaskOpen || !adding.current) return;
+    adding.current = false;
+    if (!document.activeElement || document.activeElement === document.body) name.current?.focus();
+  }, [ui.newTaskOpen]);
+  const addTask = () => {
+    adding.current = true;
+    ui.openNewTask({ projectId: project.id });
+  };
+
   const openProject = () => navigate(`/projects/${project.id}`);
   const link = (text: string, onClick: () => void) => <button type="button" className="link-btn pf-link" onClick={onClick}>{text}</button>;
   const row = (task: Task | undefined, none: string): ReactNode => task ? link(task.title, () => ui.openTask(task.id)) : <span className="t3">{none}</span>;
@@ -46,13 +59,13 @@ const ProjectCard = memo(function ProjectCard({ project, day }: { project: Proje
     <article className="pf-card" aria-label={project.name}>
       <div className="pf-top">
         <Swatch colour={project.colour} />
-        <h3>{link(project.name, openProject)}</h3>
+        <h3><button ref={name} type="button" className="link-btn pf-link" onClick={openProject}>{project.name}</button></h3>
         {status && <span className={NEEDS_ATTENTION.has(status) ? "pf-status amber" : "pf-status"}>{STATUS_WORDS[status]}</span>}
       </div>
       {progress ? <ProjectChart name={project.name} progress={progress} detail={detail} /> : (
         <div className="pf-none">
           <span>No tasks yet</span>
-          <button type="button" className="ghost sm" onClick={() => ui.openNewTask({ projectId: project.id })}><Icon name="plus" small />Add task</button>
+          <button type="button" className="ghost sm" onClick={addTask}><Icon name="plus" small />Add task</button>
         </div>
       )}
       {progress && status !== "done" && (

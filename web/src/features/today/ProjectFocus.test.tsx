@@ -37,6 +37,45 @@ function task(s: LocalStore, projectId: string, title: string, due: string | nul
   return added;
 }
 
+/** A window that can be made phone-sized and wide again. */
+function resizable() {
+  let phone = false;
+  const listeners = new Set<(e: { matches: boolean }) => void>();
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    get matches() { return phone; },
+    media,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }));
+  return (to: "phone" | "wide") => act(() => {
+    phone = to === "phone";
+    listeners.forEach((f) => f({ matches: phone }));
+  });
+}
+
+/** Today over a planner that is still loading: `load` moves it on. */
+async function openLoading(seed: (s: LocalStore) => void) {
+  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
+  await store.ready;
+  seed(store);
+  const full = store.getState();
+  const steps = {
+    nothing: { ...full, ready: false, projects: [], tasks: [], coverage: { ...full.coverage!, phase: "loading" as const, metadata: false, openTasks: false } },
+    day: { ...full, ready: false, coverage: { ...full.coverage!, phase: "partial" as const, metadata: true, today: { start: "2026-11-07", end: "2026-11-13" } } },
+    all: full,
+  };
+  let state: typeof full = steps.nothing;
+  const listeners = new Set<() => void>();
+  showToday(Object.assign(Object.create(store) as LocalStore, {
+    getState: () => state,
+    subscribe: (f: () => void) => { listeners.add(f); return () => listeners.delete(f); },
+  }));
+  return (step: keyof typeof steps) => act(() => {
+    state = steps[step];
+    listeners.forEach((f) => f());
+  });
+}
+
 describe("a project card", () => {
   it("shows the name, status, tasks done, goal and chart, and opens the project", async () => {
     await openToday((s) => {
@@ -95,6 +134,43 @@ describe("a project card", () => {
     expect(section()).not.toHaveTextContent("%");
     click(card("Winter trip").getByRole("button", { name: "Add task" }));
     expect(screen.getByRole("combobox", { name: "Project" })).toHaveValue(id);
+  });
+
+  it("moves focus to the project's name when the first task takes Add task away, and nowhere if it is already elsewhere", async () => {
+    await openToday((s) => void [project(s, "Garden"), project(s, "Taxes")]);
+    const addFrom = (name: string, meanwhile = () => {}) => {
+      const add = card(name).getByRole("button", { name: "Add task" });
+      add.focus();
+      click(add);
+      const form = within(screen.getByRole("dialog", { name: "New task" }));
+      fireEvent.change(form.getByLabelText("Title"), { target: { value: "Dig" } });
+      meanwhile();
+      click(form.getByRole("button", { name: "Add task" }));
+      expect(card(name).getByText("0 of 1 task · goal Friday")).toBeVisible();
+    };
+    addFrom("Garden");
+    expect(button("Garden")).toHaveFocus();
+    addFrom("Taxes", () => button("Choose").focus());
+    expect(button("Choose")).toHaveFocus();
+  });
+
+  it("returns focus to Add task when no task is added", async () => {
+    await openToday((s) => void project(s, "Garden"));
+    const add = card("Garden").getByRole("button", { name: "Add task" });
+    add.focus();
+    click(add);
+    click(within(screen.getByRole("dialog", { name: "New task" })).getByRole("button", { name: "Cancel" }));
+    expect(add).toHaveFocus();
+  });
+
+  it("leaves deleted tasks out of its rows and its count", async () => {
+    await openToday((s) => {
+      const p = project(s, "Garden");
+      task(s, p.id, "Kept");
+      for (const status of ["in_progress", "todo", "blocked"] as const) s.deleteTask(task(s, p.id, `Gone ${status}`, "2026-11-05", status).id);
+    });
+    expect(rows("Garden")).toEqual(["Now", "Nothing in progress", "Next", "Kept"]);
+    expect(card("Garden").getByText("0 of 1 task · goal Friday")).toBeVisible();
   });
 
   it("reads Done and 100%, without rows, once the last task is finished", async () => {
@@ -236,6 +312,35 @@ describe("choosing projects", () => {
     expect(button("Choose")).toHaveFocus();
   });
 
+  it("keeps the open dialog and its ticks when the window changes between wide and one column", async () => {
+    const resize = resizable();
+    await openToday(four);
+    button("Choose").focus();
+    click(button("Choose"));
+    tick("A");
+    tick("D");
+    resize("phone");
+    expect(dialog().getAllByRole("checkbox", { checked: true }).map((b) => b.getAttribute("aria-label"))).toEqual(["B", "C", "D"]);
+    resize("wide");
+    resize("phone");
+    click(dialog().getByRole("button", { name: "Save" }));
+    expect(cards()).toEqual(["B", "C", "D"]);
+    expect(button("Choose")).toHaveFocus();
+  });
+
+  it("keeps a New project name being typed when the window changes, and focuses New project after", async () => {
+    const resize = resizable();
+    await openToday();
+    click(button("New project"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Gard" } });
+    resize("phone");
+    expect(screen.getByLabelText("Name")).toHaveValue("Gard");
+    resize("wide");
+    expect(screen.getByLabelText("Name")).toHaveValue("Gard");
+    click(screen.getByRole("button", { name: "Cancel" }));
+    expect(button("New project")).toHaveFocus();
+  });
+
   it("reads and saves the choice of the account whose planner is open", async () => {
     account.id = "acc";
     let ids: string[] = [];
@@ -267,20 +372,35 @@ describe("the section on the page", () => {
     expect(follows(section(), screen.getByRole("button", { name: /^Next 7 days/ }))).toBe(true);
   });
 
-  it("shows placeholders and no percentages until every task is loaded", async () => {
-    const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
-    await store.ready;
-    task(store, project(store, "Garden").id, "Dig");
-    const partial = { ...store.getState(), ready: false, coverage: { ...store.getState().coverage!, phase: "partial" as const, metadata: true, today: { start: "2026-11-07", end: "2026-11-13" } } };
-    showToday(Object.assign(Object.create(store) as LocalStore, { getState: () => partial }));
-    expect(section()).toHaveAttribute("aria-busy", "true");
-    expect(section().querySelectorAll(".pf-wait")).toHaveLength(1);
-    expect(section()).not.toHaveTextContent(/%|Garden/);
-    expect(button("Choose")).toBeDisabled();
-    await waitFor(() => expect(section().querySelectorAll(".skel")).toHaveLength(5));
+  it("sits between the day and the week in a narrow desktop window", async () => {
+    // jsdom measures every element as 0 px wide, so with an observer the page is narrow.
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    await openToday((s) => void project(s, "Garden"));
+    expect(document.querySelector(".week-fold")).toBeNull(); // not the phone
+    expect(follows(document.querySelector(".today-plan")!, section())).toBe(true);
+    expect(follows(section(), document.querySelector(".aside")!)).toBe(true);
   });
 
-  it("rebuilds a card's history for its own tasks or a new day, not each minute or for other tasks", async () => {
+  it("shows placeholders without numbers until every task is loaded, and never starts them over", async () => {
+    const load = await openLoading((s) => void task(s, project(s, "Garden").id, "Dig"));
+    const first = section();
+    const waiting = () => first.querySelectorAll(".pf-wait").length;
+    expect(first).toHaveAttribute("aria-busy", "true");
+    expect(waiting()).toBe(3); // the projects are not known yet
+    await waitFor(() => expect(first.querySelectorAll(".skel")).toHaveLength(15));
+    load("day");
+    expect(screen.getByRole("list", { name: "The week at a glance" })).toBeVisible();
+    expect(section()).toBe(first);
+    expect(waiting()).toBe(1);
+    expect(first.querySelectorAll(".skel")).toHaveLength(5); // at once, not after another 400 ms
+    expect(first).not.toHaveTextContent(/%|Garden/);
+    expect(button("Choose")).toBeDisabled();
+    load("all");
+    expect(section()).toBe(first);
+    expect(cards()).toEqual(["Garden"]);
+  });
+
+  it("rebuilds a card's history for its own tasks, not each minute or for other tasks", async () => {
     let now = NOW;
     let mine = "";
     const store = await openToday((s) => {
@@ -295,18 +415,5 @@ describe("the section on the page", () => {
     expect(built).not.toHaveBeenCalled();
     act(() => store.setDone(mine, true));
     expect(built).toHaveBeenCalledTimes(1);
-  });
-
-  it("turns to the new day by itself when left open past midnight", async () => {
-    vi.useFakeTimers({ now: new Date(2026, 10, 7, 23, 59, 30) });
-    await openToday((s) => {
-      const garden = project(s, "Garden", "2026-11-07");
-      task(s, garden.id, "Dig");
-      writeFollowed(null, [garden.id]);
-    }, () => new Date());
-    expect(card("Garden").getByText("0 of 1 task · goal today")).toBeVisible();
-    await act(() => vi.advanceTimersByTimeAsync(60_000));
-    expect(card("Garden").getByText("Late")).toBeVisible();
-    expect(card("Garden").getByText("0 of 1 task · goal 7 Nov")).toBeVisible();
   });
 });

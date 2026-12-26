@@ -42,7 +42,7 @@ describe("A long Today", () => {
     expect(document.querySelector(".today-cols")).not.toHaveClass("scrolly");
     expect(document.querySelector(".today-cols > .today-card")).not.toBeNull();
     expect(document.querySelector(".today-cols > .aside")).not.toBeNull();
-    expect(document.querySelector(".today-cols > .blk:first-child")).not.toBeNull();
+    expect(document.querySelector(".today-cols > .today-plan")).not.toBeNull();
   });
 
   it("does not scroll a short day", async () => {
