@@ -46,12 +46,13 @@ describe("Today’s All day and overnight groups", () => {
 });
 
 describe("A long Today", () => {
-  it("scrolls the day column inside the page, with the fade class, only when the day is longer than the frame", async () => {
+  it("keeps the plan, current task and week on the same scroller for long days", async () => {
     await openToday((s) => {
       for (let i = 0; i < 9; i++) s.addTask({ title: `Task ${i + 1}`, due: "2026-11-07" });
     });
-    expect(document.querySelector(".today-cols")).toHaveClass("scrolly");
-    // The week column and Progress stay put; the day column is the scrolling part.
+    expect(document.querySelector(".today-cols")).not.toHaveClass("scrolly");
+    expect(document.querySelector(".today-cols > .today-card")).not.toBeNull();
+    expect(document.querySelector(".today-cols > .aside")).not.toBeNull();
     expect(document.querySelector(".today-cols > .blk:first-child")).not.toBeNull();
   });
 
@@ -88,7 +89,7 @@ describe("Today when storage cannot be opened", () => {
 });
 
 describe("Today’s loading skeleton", () => {
-  it("draws six sk-row skeleton rows", async () => {
+  it("draws six sk-row skeleton rows and compact stat skeletons", async () => {
     await act(async () => undefined);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -102,6 +103,7 @@ describe("Today’s loading skeleton", () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(450)));
       expect(document.querySelectorAll(".sk-row")).toHaveLength(6);
       expect(document.querySelectorAll(".sk-row .skel.dot")).toHaveLength(6);
+      expect(document.querySelector(".today-stats .skel")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
