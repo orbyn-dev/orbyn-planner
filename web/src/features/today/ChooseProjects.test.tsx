@@ -143,14 +143,23 @@ describe("ChooseProjects", () => {
     expect(onSave).toHaveBeenLastCalledWith(["b"]);
   });
 
-  it("keeps Escape working when the focused row is archived elsewhere", async () => {
+  it("keeps the keyboard inside when the focused row is archived elsewhere", async () => {
     const user = userEvent.setup();
     const { onClose, update } = open();
     box("Garden").focus();
     update(all.map((p) => (p.id === "g" ? { ...p, archived: true } : p)));
-    expect(screen.getByRole("dialog")).toHaveFocus();
+    expect(box("Spring launch")).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("leaves focus alone when other rows change", () => {
+    const { update } = open();
+    box("Garden").focus();
+    update([...all, project("n", "New roof")]);
+    expect(box("Garden")).toHaveFocus();
   });
 
   it("wraps Tab from Save to the first row", async () => {

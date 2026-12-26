@@ -23,7 +23,7 @@ const goalDate = (date: Date, now: Date) => {
   return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
 };
 
-/** "goal today", "goal tomorrow", "goal Wednesday" (the next six days), "goal 14 Nov"; and backwards: "goal yesterday", the weekday, the date. */
+/** "goal today", "goal tomorrow", "goal Wednesday" (the next six days), "goal 14 Nov" (with the year when it is not this one); and backwards: "goal yesterday", the weekday, the date. */
 export function goalLabel(goal: string, now: Date): string {
   const date = parseDue(goal).date;
   const diff = Math.round((startOfDay(date).getTime() - startOfDay(now).getTime()) / 86_400_000);

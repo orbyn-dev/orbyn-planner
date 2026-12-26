@@ -30,7 +30,7 @@ export function ChooseProjects({ projects, selected, now, onSave, onClose }: Pro
   // A focused row that goes away (archived elsewhere) drops focus on the body, where Escape no longer reaches the dialog.
   const rowIds = JSON.stringify(rows.map((p) => p.id));
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus();
+    if (document.activeElement === document.body) ref.current?.querySelector<HTMLElement>("input, button")?.focus();
   }, [rowIds]);
 
   const tick = (id: string, on: boolean) =>
