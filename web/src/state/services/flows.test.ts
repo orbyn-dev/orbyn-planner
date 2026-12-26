@@ -444,3 +444,52 @@ describe("an engine action whose session ended while it waited", () => {
     expect(await keys.loadQuarantine()).toEqual([]);
   });
 });
+
+describe("two tabs of one browser, signed in to different accounts", () => {
+  const OTHER = { ...SAM, email: "other@example.com" };
+
+  async function tabs() {
+    const engine = createMockEngine();
+    const keys = createMemoryKeyStore();
+    const tab = () => createAuthServices({ fetch: engine.fetch, baseUrl: "http://e.test", keys, crypto: () => crypto, wrapSecret: async () => new Uint8Array(32).fill(4) });
+    const one = tab();
+    const first = await signedUp(engine, one, SAM);
+    await one.engine.run(first, () => 1);
+    return { engine, keys, one, two: tab(), first };
+  }
+
+  it("the first tab's next action leaves the account the second tab signed in to alone", async () => {
+    const { engine, keys, one, two, first } = await tabs();
+    await signedUp(engine, createAuthServices({ fetch: engine.fetch, baseUrl: "http://e.test", keys: createMemoryKeyStore(), crypto: () => crypto, wrapSecret: async () => new Uint8Array(32).fill(4) }), OTHER);
+    const second = await signIn(two, { ...OTHER, replaceKeys: true });
+    await two.engine.run(second, () => 1);
+    await keys.saveSyncState({ ...emptySyncState(), zones: ["list:inbox"], staged: { "task:t1": "k1" } });
+    const read = async () => ({ keys: await keys.loadKeys(), snapshot: await keys.loadSnapshot(), identity: await keys.loadIdentity(), quarantine: await keys.loadQuarantine(), sync: await keys.loadSyncState() });
+    const before = await read();
+    expect(before.snapshot).not.toBeNull();
+    expect(before.identity).toEqual({ accountId: second.accountId, deviceId: second.deviceId, email: OTHER.email });
+
+    const act = vi.fn(() => 1);
+    const outcome = await one.engine.run(first, act).catch((error: unknown) => error);
+
+    expect(await read()).toEqual(before);
+    expect(outcome).toMatchObject({ code: "unauthorized" });
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it("a sign-up stores its keys only after an action in the other tab has saved", async () => {
+    const { engine, keys, one, two, first } = await tabs();
+    const old = await keys.loadKeys();
+    let release!: () => void;
+    const action = one.engine.run(first, () => new Promise<void>((r) => (release = r)));
+    const signingUp = signedUp(engine, two, OTHER);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(await keys.loadKeys()).toEqual(old); // not replaced while the action runs
+    release();
+    await action;
+    const second = await signingUp;
+    // Had the keys been replaced first, the action would have saved its own state and identity over them.
+    expect(await keys.loadSnapshot()).toBeNull();
+    expect(await keys.loadIdentity()).toEqual({ accountId: second.accountId, deviceId: second.deviceId, email: OTHER.email });
+  });
+});
