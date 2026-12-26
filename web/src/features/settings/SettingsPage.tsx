@@ -2,6 +2,7 @@ import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } fr
 import { ProtectionSettings } from "../account";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { applyChoice, chooseTheme, currentChoice, readDarkTheme, setDarkTheme, subscribeTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
+import { useOwnerAccount } from "../../state/store";
 import { usePrefs } from "../../state/prefs";
 import { InstallHint } from "../../ui/product/InstallHint";
 import { Icon } from "../../ui/primitives/Icon";
@@ -35,6 +36,7 @@ const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var
 
 export function SettingsPage() {
   const wanted = useSyncExternalStore(subscribeSettingsTarget, peekSettingsTarget);
+  const openOwnerAccount = useOwnerAccount();
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(() => CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
   useEffect(() => consumeSettingsTarget(wanted), [wanted]);
   const [find, setFind] = useState("");
@@ -77,6 +79,7 @@ export function SettingsPage() {
                 className={c === category ? "ps-cat on" : "ps-cat"}
                 aria-current={c === category ? "true" : undefined}
                 onClick={() => {
+                  if (c === "Account" && openOwnerAccount) return openOwnerAccount();
                   setCategory(c);
                   setFind("");
                   setListOpen(false);
@@ -102,7 +105,7 @@ export function SettingsPage() {
           <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
         {shown.map((c) => (
-          <button key={c} type="button" className={c === category ? "nav st-navitem on" : "nav st-navitem"} aria-current={c === category ? "true" : undefined} onClick={() => setCategory(c)}>
+          <button key={c} type="button" className={c === category ? "nav st-navitem on" : "nav st-navitem"} aria-current={c === category ? "true" : undefined} onClick={() => c === "Account" && openOwnerAccount ? openOwnerAccount() : setCategory(c)}>
             <Icon name={CATEGORY_ICON[c]} />
             <span className="lbl">{c}</span>
           </button>
@@ -203,7 +206,7 @@ export function SettingsPage() {
             </>
           ) : category === "Privacy" ? (
             <>
-              <ProtectionSettings onReviewDevices={() => setCategory("Account")} />
+              <ProtectionSettings onReviewDevices={() => openOwnerAccount ? openOwnerAccount() : setCategory("Account")} />
               <ExportSettings>
                 <DeleteAccountRow />
               </ExportSettings>

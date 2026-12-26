@@ -103,9 +103,9 @@ export function SearchDialog() {
   const pick = (item: Item | undefined) => {
     if (!ready || !item) return;
     if (item.kind === "add-task") {
-      const task = store.addTask({ title: parsed.title, due: parsed.due, listId: parsed.listId ?? undefined, priority: parsed.priority, repeat: parsed.repeat });
+      const added = store.commands.ui.create({ title: parsed.title, due: parsed.due, listId: parsed.listId ?? undefined, priority: parsed.priority, repeat: parsed.repeat });
       ui.closeSearch();
-      ui.showToast(`Added “${task.title}”`);
+      void added.then(task => { if (task) ui.showToast(`Added “${task.title}”`); });
     } else if (item.kind === "add-event") {
       ui.closeSearch();
       if (parsed.due) {

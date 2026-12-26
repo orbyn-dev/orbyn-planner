@@ -69,6 +69,27 @@ const open_ = async () => {
 const reminders = () => screen.getByRole("switch", { name: "Remind me about tasks" });
 
 describe("Settings · Notifications", () => {
+  it("keeps existing copy and asks only the native adapter on user opt-in", async () => {
+    const { request, shown } = stubNotification("granted");
+    const native = vi.fn(async (ask: boolean) => ({
+      permission: ask ? "granted" : "default", worker: true, connector: false,
+    }));
+    await open("/settings", store => {
+      Object.defineProperty(store, "ownerClient", { value: true });
+      Object.assign(store, { reminderPermission: native });
+      store.addTask({ title: "Owned", due: "2026-11-07T10:00", reminder: 0 });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    expect(await screen.findByText("Reminders are off on this device.")).toBeInTheDocument();
+    expect(screen.queryByText(/Worker running|Connector unavailable/)).toBeNull();
+    expect(native).not.toHaveBeenCalledWith(true);
+    await userEvent.click(reminders());
+    expect(native).toHaveBeenCalledWith(true);
+    expect(prefs().reminders).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    expect(shown).toEqual([]);
+  });
+
   it("off: never asks the browser on load, and says reminders are off on this device", async () => {
     const { request } = stubNotification("default");
     await open_();

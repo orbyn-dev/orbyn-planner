@@ -7,6 +7,15 @@ export function StoreProvider({ store, children }: { store: PlannerStore; childr
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
 
+/** Settings is also rendered outside a planner in browser-only shells. */
+export function useReminderPermission() {
+  return useContext(StoreContext)?.reminderPermission;
+}
+
+export function useOwnerAccount() {
+  return useContext(StoreContext)?.openOwnerAccount;
+}
+
 export function useStore(): PlannerStore {
   const store = useContext(StoreContext);
   if (!store) throw new Error("useStore needs a StoreProvider");

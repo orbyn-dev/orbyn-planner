@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { usePrefs } from "./prefs";
 import { formatDue } from "../core/planner/dates";
-import { usePlannerSelector } from "./store";
+import { usePlannerSelector, useStore } from "./store";
 import { ReminderScheduler, type Reminder } from "../core/planner/reminderSchedule";
-import { listenShown, loadShown, rememberShown } from "../data/local/remindersShown";
+import { listenShown, loadShown, rememberShown, shownPrefix } from "../data/local/remindersShown";
 
 export type PermissionState = "unsupported" | "default" | "granted" | "denied";
 
@@ -63,7 +63,9 @@ export function useReminders(onProblem?: (message: string) => void): void {
     latest.current = tasks;
     problem.current = onProblem;
   });
-  const wanted = ready && prefs.reminders && permissionState() === "granted";
+  const store = useStore();
+  const prefix = shownPrefix(store.commands.profileId);
+  const wanted = !store.ownerClient && ready && prefs.reminders && permissionState() === "granted";
   const enabled = useLeader(wanted);
 
   useEffect(() => {
@@ -76,8 +78,8 @@ export function useReminders(onProblem?: (message: string) => void): void {
       const s = new ReminderScheduler({
         now: () => new Date(),
         quiet: () => quiet.current,
-        shown,
-        onShown: (key) => rememberShown(key),
+        shown: [...shown].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)),
+        onShown: (key) => rememberShown(prefix + key),
         onShownError: () => problem.current?.("Couldn’t save that a reminder was shown, so it may appear again if another tab takes over."),
         notify: (r: Reminder) => {
           try {
@@ -88,7 +90,7 @@ export function useReminders(onProblem?: (message: string) => void): void {
         },
       });
       scheduler.current = s;
-      const unlisten = listenShown((key) => s.markShown(key));
+      const unlisten = listenShown((key) => { if (key.startsWith(prefix)) s.markShown(key.slice(prefix.length)); });
       s.update(latest.current);
       const rebuild = setInterval(() => s.update(latest.current), REBUILD_MS);
       // Timers are unreliable in a hidden tab: look again, and show what came due, when it is back.
@@ -108,7 +110,7 @@ export function useReminders(onProblem?: (message: string) => void): void {
       stopped = true;
       cleanup();
     };
-  }, [enabled]);
+  }, [enabled, prefix]);
 
   useEffect(() => {
     scheduler.current?.update(tasks);
