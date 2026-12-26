@@ -1,7 +1,7 @@
-import { consumeSettingsTarget, peekSettingsTarget } from "../../state/settingsTarget";
+import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
 import { ProtectionSettings } from "../account";
-import { useEffect, useState } from "react";
-import { applyChoice, chooseTheme, readDarkTheme, readStoredChoice, setDarkTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { applyChoice, chooseTheme, currentChoice, readDarkTheme, setDarkTheme, subscribeTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
 import { usePrefs } from "../../state/prefs";
 import { InstallHint } from "../../ui/product/InstallHint";
 import { Icon } from "../../ui/primitives/Icon";
@@ -34,12 +34,14 @@ const CATEGORY_ICON: Record<(typeof CATEGORIES)[number], IconName> = { Account: 
 const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" } as const;
 
 export function SettingsPage() {
-  const [wanted] = useState(peekSettingsTarget);
+  const wanted = useSyncExternalStore(subscribeSettingsTarget, peekSettingsTarget);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(() => CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
   useEffect(() => consumeSettingsTarget(wanted), [wanted]);
   const [find, setFind] = useState("");
-  const [choice, setChoice] = useState<ThemeChoice>(readStoredChoice);
-  const [darkTheme, setDark] = useState<DarkTheme>(readDarkTheme);
+  const choice = useSyncExternalStore(subscribeTheme, currentChoice);
+  const pickedDark = useSyncExternalStore(subscribeTheme, readDarkTheme);
+  // The profile menu can pick Dark or Dim while this page is open.
+  const darkTheme = choice === "dark" || choice === "dim" ? choice : pickedDark;
   const { prefs, setPrefs } = usePrefs();
   const shown = CATEGORIES.filter((c) => c.toLowerCase().includes(find.trim().toLowerCase()));
   // Under 560 px the category column becomes one "Category" row above the page, and the row opens the list (Planner Designs v69 p-narrow-settings-480).
@@ -48,6 +50,15 @@ export function SettingsPage() {
   const phone = useMediaQuery(PHONE_QUERY);
   const tight = flags.tight || phone;
   const [listOpen, setListOpen] = useState(() => phone && !wanted.category);
+
+  // The profile menu can request Account without navigating away from this page.
+  const [handled, setHandled] = useState(wanted);
+  if (wanted.category && wanted !== handled) {
+    setHandled(wanted);
+    setCategory(CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
+    setFind("");
+    setListOpen(false);
+  }
 
   if (tight && listOpen) {
     return (
@@ -147,7 +158,6 @@ export function SettingsPage() {
                       onPick={(c) => {
                         // Dark uses the dark theme chosen below.
                         const next: ThemeChoice = c === "dark" ? darkTheme : c;
-                        setChoice(next);
                         chooseTheme(next);
                         close();
                       }}
@@ -162,11 +172,9 @@ export function SettingsPage() {
                       options={DARK_OPTIONS}
                       selected={darkTheme}
                       onPick={(d) => {
-                        setDark(d);
                         setDarkTheme(d);
                         // Chosen Dark now follows it; System follows it when the system is dark.
                         if (choice === "dark" || choice === "dim") {
-                          setChoice(d);
                           chooseTheme(d);
                         } else applyChoice(choice);
                         close();

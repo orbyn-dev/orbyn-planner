@@ -26,7 +26,6 @@ import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
 import { followedProjects } from "./followed";
 import { useSyncController, useSyncState } from "../../state/sync";
-import { usePageAction } from "../../ui/product/PageAction";
 
 /** Morning is 05:00 to 11:59, afternoon 12:00 to 17:59 and evening 18:00 to 04:59, by the local clock. */
 export function greetingAt(now: Date): string {
@@ -273,8 +272,6 @@ export function TodayPage() {
   const dateLabel = `${dayName.slice(0, 3)} ${now.getDate()} ${MONTHS[now.getMonth()]!.slice(0, 3)}`;
   // "All day" and "Until 06:00" do not fit the 44 px base column: widen it to 76 px for the whole day when either is drawn.
   const wideTime = allDay.length > 0 || todayEvents.some((o) => !o.allDay && o.start.slice(0, 10) < key);
-  // On desktop the shell's top-row action is the Today page's one ink CTA; the phone keeps its own New task pill in the header.
-  usePageAction(phone ? null : { label: "New task", icon: "plus", onClick: ui.openNewTask, disabled: !ready || !covered });
 
   // Only while the device is offline do rows say their change has not left it (as the designs draw it).
   const unsynced = new Set(status.kind === "offline" ? waiting.map((w) => w.id) : []);

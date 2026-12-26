@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -15,7 +15,7 @@ describe("the search shortcut hint", () => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
       render(<App />);
       const button = screen.getByRole("button", { name: "Search or add" });
-      expect(within(button).getByText(hint)).toBeInTheDocument();
+      expect(button).toHaveAttribute("title", `Search or add (${hint})`);
       button.focus();
       await userEvent.keyboard(`{${modifier}>}k{/${modifier}}`);
       expect(screen.getByRole("dialog", { name: "Search or add" })).toBeInTheDocument();

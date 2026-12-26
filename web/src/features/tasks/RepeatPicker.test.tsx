@@ -188,7 +188,7 @@ describe("repeat in the task panel and the new task dialog", () => {
       const p = s.addProject({ name: "Home", colour: "c3" });
       s.addSection(p.id, "Kitchen");
     });
-    await userEvent.click(screen.getByRole("button", { name: "Add a task" }));
+    await userEvent.click(screen.getByRole("button", { name: "New task" }));
     const dialog = screen.getByRole("dialog", { name: "New task" });
     await userEvent.type(within(dialog).getByLabelText("Title"), "Wipe the hob");
     await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "Repeat" }), "weekdays");
