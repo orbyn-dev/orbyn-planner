@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests, type ShellRequest } from "../../state/shellRequests";
+import { hasMacShortcuts } from "../../state/shortcuts";
 import { formatTime } from "../../core/planner/dates";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { LIST_COLOURS, type ListColour, type PlannerCalendar } from "../../core/planner/types";
@@ -9,11 +11,21 @@ import { FeedError, feedAddress, refreshCalendar, subscriptionsAvailable } from 
 
 const COLOUR_NAMES: Record<ListColour, string> = { c1: "Blue", c2: "Green", c3: "Purple", c4: "Orange" };
 
-function Row({ calendar }: { calendar: PlannerCalendar }) {
+function Row({ calendar, request }: { calendar: PlannerCalendar; request: ShellRequest | null }) {
   const store = useStore();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(calendar.name);
   const feed = calendar.kind.type === "subscribed" ? calendar.kind : null;
+
+  const rename = () => {
+    setName(calendar.name);
+    setRenaming(true);
+  };
+  const [handled, setHandled] = useState<ShellRequest | null>(null);
+  if (request?.kind === "rename-calendar" && request.id === calendar.id && request !== handled) {
+    setHandled(request);
+    rename();
+  }
 
   const save = () => {
     const next = name.trim();
@@ -50,7 +62,7 @@ function Row({ calendar }: { calendar: PlannerCalendar }) {
             ))}
           </span>
           {!renaming && (
-            <button type="button" className="ghost" onClick={() => { setName(calendar.name); setRenaming(true); }}>
+            <button type="button" className="ghost" onClick={rename}>
               Rename
             </button>
           )}
@@ -86,10 +98,15 @@ function Row({ calendar }: { calendar: PlannerCalendar }) {
 /** Every calendar, with its colour, name and whether it is shown. Subscribed ones show their refresh state. */
 export function CalendarList() {
   const calendars = usePlannerSelector((state) => state.calendars);
+  const asked = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = hasMacShortcuts() ? asked : null;
+  useEffect(() => {
+    if (request?.kind === "rename-calendar") consumeShellRequest(request);
+  }, [request]);
   return (
     <ul className="cal-list" aria-label="Calendars">
       {calendars.map((c) => (
-        <Row key={c.id} calendar={c} />
+        <Row key={c.id} calendar={c} request={request} />
       ))}
     </ul>
   );

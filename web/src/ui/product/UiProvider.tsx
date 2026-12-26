@@ -40,6 +40,13 @@ export interface EventKey {
   date: string;
 }
 
+interface NewTaskDefaults {
+  projectId?: string | null;
+  sectionId?: string | null;
+  listId?: string;
+  due?: string;
+}
+
 interface Ui {
   todaySelection: string | null;
   selectToday: (id: string | null) => void;
@@ -64,9 +71,9 @@ interface Ui {
   listId: string | null;
   selectList: (id: string) => void;
   newTaskOpen: boolean;
-  /** Where a new task starts out, when opened from a project. */
-  newTaskDefaults: { projectId?: string | null; sectionId?: string | null };
-  openNewTask: (defaults?: { projectId?: string | null; sectionId?: string | null }) => void;
+  /** Where a new task starts out, when opened from a project, list or day. */
+  newTaskDefaults: NewTaskDefaults;
+  openNewTask: (defaults?: NewTaskDefaults) => void;
   closeNewTask: () => void;
   /** The phone menu sheet (the round button in the Today header). */
   menuOpen: boolean;
@@ -95,7 +102,7 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [newTaskDefaults, setNewTaskDefaults] = useState<{ projectId?: string | null; sectionId?: string | null }>({});
+  const [newTaskDefaults, setNewTaskDefaults] = useState<NewTaskDefaults>({});
   const [toasts, setToasts] = useState<ToastState[]>([]);
 
   const showToast = useCallback((message: string, undo?: () => void, options?: ToastOptions) => {
