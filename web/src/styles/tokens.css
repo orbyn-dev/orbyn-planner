@@ -112,8 +112,8 @@
 /* ---- Border and outline widths ---- */
 :root {
   --bw: 1px; --bw-1-5: 1.5px; --bw-1-6: 1.6px; --bw-2: 2px; --bw-3: 3px;
-  /* Lucide uses a two-unit stroke on its 24-unit grid. */
-  --icon-stroke: 2;
+  /* Lucide icons on their 24-unit grid, at the weight Orbyn Notes uses. */
+  --icon-stroke: 1.5;
 }
 /* ---- Spacing and sizes (px): gaps, padding, margins, offsets, widths, heights ---- */
 :root {

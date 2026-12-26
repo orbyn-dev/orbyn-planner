@@ -27,7 +27,7 @@ html, body, #root { height: 100%; }
 .desktop-main { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: var(--sp-4); height: 100%; min-width: 0; pointer-events: none; }
 .desktop-caption { display: flex; align-self: stretch; margin-left: var(--sp-4); }
 .desktop-caption button { width: var(--sp-46); border-radius: 0; }
-.desktop-caption svg { width: var(--sp-11); height: var(--sp-11); fill: none; stroke: currentColor; stroke-width: var(--bw); stroke-linecap: round; stroke-linejoin: round; }
+.desktop-caption svg { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .desktop-caption .desktop-close:hover { background: var(--danger-bg); color: var(--on-red); }
 .desktop-window-error { position: absolute; top: 100%; right: var(--sp-8); display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-5); box-shadow: var(--sh-pop); background: var(--main); color: var(--t2); font-size: var(--fs-12); }
 .desktop-window-error button { padding: var(--sp-4) var(--sp-8); border-radius: var(--r-5); color: var(--t1); }

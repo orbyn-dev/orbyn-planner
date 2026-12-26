@@ -22,6 +22,7 @@ import {
   Link,
   List,
   Lock,
+  Minus,
   PanelLeft,
   Paperclip,
   Pencil,
@@ -30,6 +31,7 @@ import {
   Search,
   Shield,
   SlidersHorizontal,
+  Square,
   SquareCheck,
   Tag,
   TriangleAlert,
@@ -77,6 +79,9 @@ export const ICONS = {
   check2: Check,
   ok: CircleCheck,
   cloudoff: CloudOff,
+  minimize: Minus,
+  maximize: Square,
+  restore: Copy,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

@@ -63,10 +63,10 @@ describe("native base controls (app.css)", () => {
     expect(block(".modal-back .authcard")).toContain("box-shadow: var(--sh-sheet)");
   });
 
-  it("icons use the shared Lucide stroke and native captions keep their thin lines, and mono text never ligates", () => {
+  it("icons and window buttons use the shared Lucide stroke, and mono text never ligates", () => {
     expect(block(".ic")).toContain("stroke-width: var(--icon-stroke)");
     expect(block(".desktop-chrome svg")).toContain("stroke-width: var(--icon-stroke)");
-    expect(block(".desktop-caption svg")).toContain("stroke-width: var(--bw)");
+    expect(block(".desktop-caption svg")).toContain("stroke-width: var(--icon-stroke)");
     expect(block(".ic")).not.toContain("1.6");
     expect(app).toMatch(/code, kbd, samp, pre, \.mono[^{]*\{[^}]*font-variant-ligatures: none/);
     expect(app).toContain(".mono-input");

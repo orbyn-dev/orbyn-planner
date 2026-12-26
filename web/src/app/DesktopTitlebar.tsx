@@ -83,9 +83,9 @@ export function DesktopTitlebar() {
       <div className="desktop-main">
         {chrome && <ShellTools chrome={chrome} disabled={appBlocked} onQuit={() => { void run("close"); }} />}
         <div className="desktop-caption">
-          <button type="button" aria-label="Minimize window" onClick={() => { void run("minimize"); }}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h10" /></svg></button>
-          <button type="button" aria-label={maximized ? "Restore window" : "Maximize window"} onClick={() => { void run("toggle_maximize"); }}><svg viewBox="0 0 12 12" aria-hidden="true">{maximized ? <path d="M3 3V1h8v8H9M1 3h8v8H1Z" /> : <rect x="1.5" y="1.5" width="9" height="9" />}</svg></button>
-          <button type="button" className="desktop-close" aria-label="Close window" onClick={() => { void run("close"); }}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 1.5 9 9m0-9-9 9" /></svg></button>
+          <button type="button" aria-label="Minimize window" onClick={() => { void run("minimize"); }}><Icon name="minimize" size={12} /></button>
+          <button type="button" aria-label={maximized ? "Restore window" : "Maximize window"} onClick={() => { void run("toggle_maximize"); }}>{maximized ? <Icon name="restore" size={11} /> : <Icon name="maximize" size={10} />}</button>
+          <button type="button" className="desktop-close" aria-label="Close window" onClick={() => { void run("close"); }}><Icon name="x" size={13} /></button>
         </div>
       </div>
       {failed && <div className="desktop-window-error" role="alert">Window controls unavailable.<button type="button" onClick={() => { void run("ready"); }}>Retry</button></div>}
