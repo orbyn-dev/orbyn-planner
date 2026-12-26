@@ -5,25 +5,9 @@ import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
 import { groupToday } from "../tasks";
+import { NOW, openToday } from "../../testing/openToday";
 import { goalLabel } from "./followed";
 import { TodayError } from "./TodayPage";
-
-// Saturday 7 November 2026, 10:00.
-const NOW = new Date(2026, 10, 7, 10, 0);
-
-async function openToday(seed?: (store: LocalStore) => void, now: Date = NOW) {
-  window.history.replaceState(null, "", "/today");
-  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => now });
-  await store.ready;
-  seed?.(store);
-  render(
-    <ClockProvider value={() => now}>
-      <App store={store} />
-    </ClockProvider>,
-  );
-  return store;
-}
 
 beforeEach(() => vi.unstubAllGlobals());
 
@@ -38,7 +22,6 @@ describe("Today page", () => {
     expect(screen.getByText("Saturday 7 November · nothing planned")).toBeInTheDocument();
     expect(stats()).toEqual(["Today0", "Overdue0", "Coming up0", "Done today0"]);
     expect(within(screen.getByRole("list", { name: "The week at a glance" })).getAllByRole("listitem")).toHaveLength(6);
-    expect(screen.queryByText("Progress")).toBeNull(); // no project has a goal in the next 30 days
   });
 
   it("groups overdue and today in time order, with the week from tomorrow and the four numbers", async () => {
@@ -171,24 +154,6 @@ describe("Today page", () => {
     expect(titles).toEqual(["Early · day 2 of 2", "Zed trip · day 1 of 2", "Alpha", "Beta"]);
   });
 
-  it("shows up to three projects with a goal in the next 30 days, nearest first, and says 'goal today' for today", async () => {
-    await openToday((s) => {
-      const near = s.addProject({ name: "Spring launch", colour: "c1", goal: "2026-11-07" });
-      s.addProject({ name: "Garden", colour: "c2", goal: "2026-11-20" });
-      s.addProject({ name: "Taxes", colour: "c3", goal: "2026-12-01" });
-      s.addProject({ name: "Later", colour: "c4", goal: "2026-12-05" });
-      s.addProject({ name: "Too far", colour: "c1", goal: "2027-03-01" });
-      s.addProject({ name: "No goal", colour: "c2", goal: null });
-      const a = s.addTask({ title: "a", projectId: near.id });
-      s.addTask({ title: "b", projectId: near.id });
-      s.setDone(a.id, true);
-    });
-    const progress = screen.getByText("Progress", { selector: "b" }).parentElement!.parentElement!;
-    const lines = Array.from(progress.querySelectorAll(".kv")).filter((el) => el.textContent?.includes("%")).map((el) => el.firstElementChild!.textContent);
-    expect(lines).toEqual(["Spring launch", "Garden", "Taxes"]);
-    expect(screen.getByText("50% · goal today")).toBeInTheDocument();
-  });
-
   it("keeps every overdue row and the full total when measurement is unavailable", async () => {
     await openToday((s) => {
       for (let i = 0; i < 100; i++) s.addTask({ title: `late ${i}`, due: "2026-11-05" });
@@ -197,30 +162,6 @@ describe("Today page", () => {
     expect(count()).toBe(100); // jsdom has no ResizeObserver, so the list falls back to complete markup
     expect(stats()[1]).toBe("Overdue100");
   }, 30_000);
-
-  it("goals more than 30 days away, goals already past and projects with no goal are left out, and the rest come nearest first whatever order they were made in", async () => {
-    await openToday((s) => {
-      s.addProject({ name: "Far", colour: "c1", goal: "2026-12-08" }); // 31 days on
-      s.addProject({ name: "Late", colour: "c1", goal: "2026-11-06" }); // yesterday
-      s.addProject({ name: "Edge", colour: "c2", goal: "2026-12-07" }); // exactly 30 days on
-      s.addProject({ name: "Soon", colour: "c3", goal: "2026-11-09" });
-      s.addProject({ name: "Now", colour: "c4", goal: "2026-11-07" });
-    });
-    const progress = screen.getByText("Progress", { selector: "b" }).parentElement!.parentElement!;
-    const names = Array.from(progress.querySelectorAll(".kv")).filter((el) => el.textContent?.includes("%")).map((el) => el.firstElementChild!.textContent);
-    expect(names).toEqual(["Now", "Soon", "Edge"]); // made in another order; Far and Late are out
-  });
-
-  it("with fewer than three goals, one 31 days out still does not show: the 30-day bound stands on its own, apart from the cap of three", async () => {
-    await openToday((s) => {
-      s.addProject({ name: "Far", colour: "c1", goal: "2026-12-08" }); // 31 days on
-      s.addProject({ name: "Now", colour: "c3", goal: "2026-11-07" });
-      s.addProject({ name: "Edge", colour: "c2", goal: "2026-12-07" }); // exactly 30 days on
-    });
-    const progress = screen.getByText("Progress", { selector: "b" }).parentElement!.parentElement!;
-    const names = Array.from(progress.querySelectorAll(".kv")).filter((el) => el.textContent?.includes("%")).map((el) => el.firstElementChild!.textContent);
-    expect(names).toEqual(["Now", "Edge"]);
-  });
 
   it("greets by the clock: morning from 05:00, afternoon from 12:00, evening from 18:00, and until 04:59", async () => {
     const { greetingAt } = await import("./TodayPage");

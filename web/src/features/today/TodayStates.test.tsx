@@ -4,20 +4,9 @@ import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
+import { NOW, openToday } from "../../testing/openToday";
 
 // The remaining Today states (Planner Designs Pass 619: nf-today-all-day, nf-today-overnight, nf-today-long, nf-today-error).
-const NOW = new Date(2026, 10, 7, 10, 0);
-
-async function openToday(seed?: (s: LocalStore) => void) {
-  window.history.replaceState(null, "", "/today");
-  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
-  await store.ready;
-  seed?.(store);
-  render(<ClockProvider value={() => NOW}><App store={store} /></ClockProvider>);
-  await screen.findByRole("heading", { name: "Good morning" });
-  return store;
-}
 
 afterEach(() => vi.unstubAllGlobals());
 

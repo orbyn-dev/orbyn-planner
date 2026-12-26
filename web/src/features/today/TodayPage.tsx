@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useMemo, useState, type ReactNode } from "react";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { coversWindow } from "../../core/planner/coverage";
 import { useContentFlags } from "../../lib/contentWidth";
@@ -9,7 +9,6 @@ import { useAuth } from "../../state/account";
 import { initialsOf } from "../../lib/initials";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useSlow } from "../../lib/useSlow";
-import { projectStats } from "../projects";
 import { PageHeader } from "../../ui/primitives/EmptyState";
 import { Icon } from "../../ui/primitives/Icon";
 import { MONTHS, WEEKDAYS, addDays, dateKey, formatTime, isDueToday, parseDue, startOfDay } from "../../core/planner/dates";
@@ -24,7 +23,8 @@ import { groupToday, useComplete } from "../tasks";
 import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
-import { followedProjects, goalLabel } from "./followed";
+import { goalLabel } from "./followed";
+import { ProjectFocus } from "./ProjectFocus";
 import { useSyncController, useSyncState } from "../../state/sync";
 import { usePageAction } from "../../ui/product/PageAction";
 
@@ -150,6 +150,12 @@ export function TodayPage() {
   // rows of a long list arrive a frame at a time, and each step renders again).
   const minute = Math.floor(clockNow.getTime() / 60_000);
   const now = useMemo(() => new Date(minute * 60_000), [minute]);
+  // Nothing else draws the page again on its own, so one left open turns to the new day here.
+  const [, turnDay] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const timer = setTimeout(turnDay, addDays(startOfDay(now), 1).getTime() - now.getTime());
+    return () => clearTimeout(timer);
+  }, [now]);
   const covered = usePlannerSelector((state) => coversWindow(state, "today", dateKey(now), dateKey(addDays(now, 6))));
   const waiting = useMemo(() => {
     const latest = new Map<string, string>();
@@ -227,12 +233,6 @@ export function TodayPage() {
   );
   const comingUp = week.reduce((n, d) => n + d.total, 0);
 
-  // Up to three projects with a goal in the next 30 days, nearest first; none, and Progress is not shown.
-  const progress = useMemo(
-    () => followedProjects(projects, null, now).map((p) => ({ project: p, percent: projectStats(tasks, p.id).percent })),
-    [projects, tasks, now],
-  );
-
   const todayOpen = g.today.filter((t) => !t.done).length;
   // The header counts everything scheduled or due today, done included, and a task whose time has already passed today is still today's.
   const lateToday = g.overdue.filter((t) => isDueToday(t.due!, now)).length;
@@ -291,6 +291,9 @@ export function TodayPage() {
     ));
   };
 
+  // Above the day and the week when they sit side by side; between them in one column.
+  const projectFocus = <ProjectFocus now={now} />;
+
   if (!covered && persistence.status === "failed") return <TodayError onRetry={() => window.location.reload()} />;
   if (!covered) {
     return (
@@ -304,9 +307,11 @@ export function TodayPage() {
             <div className="stat" key={l}><small>{l}</small><b>{skeleton ? <span className="skel" /> : "\u00a0"}</b></div>
           ))}
         </div>
+        {!stacked && projectFocus}
         <div className="cols today-cols">
           <div className="blk" aria-busy="true"><div className="bh"><b>Today</b><span></span></div>{skeleton && <ul>{loadingRows(6)}</ul>}</div>
           {placeholder}
+          {stacked && projectFocus}
           <div className="blk aside">
             <div className="bh"><b>Next 7 days</b><span></span></div>
           {skeleton && Array.from({ length: 5 }, (_, i) => (
@@ -346,6 +351,7 @@ export function TodayPage() {
       </div>
 
       <span className="sr-only" aria-live="polite">{current && `Showing ${current.title}`}</span>
+      {!stacked && projectFocus}
       <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} ref={columns}>
         {stacked && card}
         <div className="blk today-plan">
@@ -394,33 +400,22 @@ export function TodayPage() {
               )}
             </div>
           )}
-          {phone && (
-            <div className="week-fold">
-              <button type="button" className="kv link-btn" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>
-                <span>Next 7 days</span>
-                <b>{countWords(comingUp, "item", "items")} <Icon name={weekOpen ? "down" : "right"} small /></b>
-              </button>
-              {weekOpen && weekList}
-            </div>
-          )}
         </div>
 
-        {!stacked && card}
+        {stacked ? projectFocus : card}
+        {phone && (
+          <div className="blk week-fold">
+            <button type="button" className="kv link-btn" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>
+              <span>Next 7 days</span>
+              <b>{countWords(comingUp, "item", "items")} <Icon name={weekOpen ? "down" : "right"} small /></b>
+            </button>
+            {weekOpen && weekList}
+          </div>
+        )}
         {!phone && (
         <div className="blk aside">
           <div className="bh"><b>Next 7 days</b><span></span></div>
           {weekList}
-          {progress.length > 0 && (ready ? (
-            <>
-              <div className="bh" style={{ paddingTop: "var(--sp-16)" }}><b>Progress</b><span></span></div>
-              {progress.map(({ project, percent }) => (
-                <div key={project.id}>
-                  <div className="kv"><span>{project.name}</span><b>{percent}% · {goalLabel(project.goal!, now)}</b></div>
-                  <div className="meter" role="progressbar" aria-label={`${project.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
-                </div>
-              ))}
-            </>
-          ) : <div className="bh" aria-busy="true"><b>Progress</b><span className="skel" /></div>)}
         </div>
         )}
       </div>
