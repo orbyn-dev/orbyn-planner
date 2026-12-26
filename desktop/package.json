@@ -8,6 +8,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "dev": "node scripts/tauri.mjs dev",
+    "package:owner": "node scripts/owner-package.mjs",
     "build": "node scripts/tauri.mjs build",
     "icons": "tauri icon app-icon.svg --output src-tauri/icons",
     "test": "node --test scripts/*.test.mjs"
