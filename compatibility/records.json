@@ -1,0 +1,37 @@
+{
+  "stamp": { "millis": 12345, "counter": 2, "device": 7 },
+  "records": [
+    ["task", {
+      "id": "t", "title": "Verify", "listId": "inbox", "notes": "Synthetic",
+      "projectId": "p", "sectionId": "s", "priority": "high", "status": "future_lane",
+      "due": "2028-01-31", "reminder": 0, "done": false, "completedAt": null, "deletedAt": null,
+      "overrideOf": null, "tag:b01cd126-640d-48b5-8929-cef11aa28901": true,
+      "checklist": [
+        { "id": "a", "order": "V", "title": "First", "done": true, "extension": ["opaque"] },
+        { "id": "b", "order": "k", "title": "Second", "done": false }
+      ],
+      "repeat": { "start": "2028-01-31", "repeat": { "frequency": "monthly", "interval": 1, "weekdays": [], "end": { "type": "count", "value": 6 } }, "extension": { "v": 3 } },
+      "repeat.skip.2028-03-31": true, "extension": { "unknown": [1, null, true] }
+    }],
+    ["task", {
+      "id": "copy", "title": "Moved", "listId": "inbox", "overrideOf": { "id": "t", "date": "2028-03-31" },
+      "due": "2028-04-01T10:00", "repeat": null, "checklist": [], "done": false
+    }],
+    ["project", { "id": "p", "name": "Example", "section.s.name": "Next", "section.s.order": "V", "section.s.extension": 7 }],
+    ["tag", { "id": "b01cd126-640d-48b5-8929-cef11aa28901", "name": "Blue", "colour": "c2" }],
+    ["calendar", { "id": "personal", "name": "Local", "colour": "c1", "extension": false }],
+    ["event", {
+      "id": "e", "title": "Meeting", "calendarId": "personal", "zone": "America/New_York", "allDay": false,
+      "start": "2028-03-11T09:00", "end": "2028-03-11T10:00", "overrideOf": null,
+      "repeat": { "start": "2028-03-11", "repeat": { "frequency": "daily", "interval": 1, "weekdays": [], "end": { "type": "until", "value": "2028-03-16" } }, "extension": 42 },
+      "repeat.skip.2028-03-13": true, "people": ["Synthetic"], "extension": "retained"
+    }],
+    ["event", {
+      "id": "once", "title": "Day", "calendarId": "personal", "zone": null, "allDay": true,
+      "start": "2028-03-15", "end": "2028-03-16", "overrideOf": { "id": "e", "date": "2028-03-13" }, "repeat": null
+    }]
+  ],
+  "zone": "America/New_York",
+  "walls": ["2028-03-11T09:00", "2028-03-12T09:00", "2028-03-12T02:30", "2028-11-05T01:30"],
+  "split": ["2028-05-31", "2028-03-14"]
+}
