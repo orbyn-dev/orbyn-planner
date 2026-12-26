@@ -47,6 +47,25 @@ function publish(over: Partial<ShellChromeSnapshot> = {}) {
 }
 
 describe("Windows title row with tabs", () => {
+  it("draws every icon but the mark with Lucide, at the sizes Orbyn Notes uses for the window buttons", async () => {
+    registerApp();
+    publish();
+    render(<DesktopTitlebar />);
+    const glyph = (name: string) => screen.getByRole("button", { name }).querySelector("svg")!;
+    for (const [name, lucide, size] of [["Minimize window", "lucide-minus", 12], ["Maximize window", "lucide-square", 10], ["Close window", "lucide-x", 13]] as const) {
+      expect(glyph(name)).toHaveClass(lucide);
+      expect(glyph(name)).toHaveStyle({ width: `${size}px`, height: `${size}px` });
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Maximize window" }));
+    await screen.findByRole("button", { name: "Restore window" });
+    expect(glyph("Restore window")).toHaveClass("lucide-copy");
+    expect(glyph("Restore window")).toHaveStyle({ width: "11px", height: "11px" });
+    const brand = screen.getByText("Orbyn Planner").parentElement!;
+    const drawn = [...screen.getByRole("banner", { name: "Window" }).querySelectorAll("svg")].filter((svg) => !brand.contains(svg));
+    expect(drawn.length).toBeGreaterThanOrEqual(8);
+    for (const svg of drawn) expect(svg).toHaveClass("lucide");
+  });
+
   it("shows the mark and name, and no tabs or profile before the planner is open", async () => {
     render(<DesktopTitlebar />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("desktop_shell", { action: "ready" }));

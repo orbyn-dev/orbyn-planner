@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createRoot } from "react-dom/client";
+import { Icon } from "../ui/primitives/Icon";
 import { dialogBackgroundLocked, subscribeDialogBackground } from "../ui/primitives/useDialog";
 import { getShellNavigation, invokeDesktopShell, isWindowsShell, runShellNavigation, subscribeShellNavigation, type DesktopShellAction } from "./desktopShell";
 import { getSidebarSnapshot, subscribeSidebar } from "./sidebarControls";
@@ -68,13 +69,13 @@ export function DesktopTitlebar() {
     <header className="desktop-titlebar" aria-label="Window" onMouseDown={drag}>
       <div className="desktop-navigation">
         <button type="button" className="desktop-chrome" data-sidebar-toggle aria-label={sidebar?.pinned === false ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={sidebar?.pinned ?? false} aria-expanded={sidebar?.expanded ?? false} disabled={appBlocked || !sidebar} onClick={toggleSidebar}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
+          <Icon name="sidebar" />
         </button>
         <button type="button" className="desktop-chrome" aria-label="Back" disabled={appBlocked || !navigation?.canGoBack} onClick={() => { runShellNavigation("back"); }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+          <Icon name="left" />
         </button>
         <button type="button" className="desktop-chrome" aria-label="Forward" disabled={appBlocked || !navigation?.canGoForward} onClick={() => { runShellNavigation("forward"); }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+          <Icon name="right" />
         </button>
         {chrome && <ShellTabs chrome={chrome} disabled={appBlocked} />}
       </div>
@@ -82,9 +83,9 @@ export function DesktopTitlebar() {
       <div className="desktop-main">
         {chrome && <ShellTools chrome={chrome} disabled={appBlocked} onQuit={() => { void run("close"); }} />}
         <div className="desktop-caption">
-          <button type="button" aria-label="Minimize window" onClick={() => { void run("minimize"); }}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h10" /></svg></button>
-          <button type="button" aria-label={maximized ? "Restore window" : "Maximize window"} onClick={() => { void run("toggle_maximize"); }}><svg viewBox="0 0 12 12" aria-hidden="true">{maximized ? <path d="M3 3V1h8v8H9M1 3h8v8H1Z" /> : <rect x="1.5" y="1.5" width="9" height="9" />}</svg></button>
-          <button type="button" className="desktop-close" aria-label="Close window" onClick={() => { void run("close"); }}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 1.5 9 9m0-9-9 9" /></svg></button>
+          <button type="button" aria-label="Minimize window" onClick={() => { void run("minimize"); }}><Icon name="minimize" size={12} /></button>
+          <button type="button" aria-label={maximized ? "Restore window" : "Maximize window"} onClick={() => { void run("toggle_maximize"); }}>{maximized ? <Icon name="restore" size={11} /> : <Icon name="maximize" size={10} />}</button>
+          <button type="button" className="desktop-close" aria-label="Close window" onClick={() => { void run("close"); }}><Icon name="x" size={13} /></button>
         </div>
       </div>
       {failed && <div className="desktop-window-error" role="alert">Window controls unavailable.<button type="button" onClick={() => { void run("ready"); }}>Retry</button></div>}
