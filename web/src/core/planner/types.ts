@@ -334,6 +334,7 @@ export interface PlannerStore {
   }>;
   /** Hand account settings to the exclusive desktop owner. */
   openOwnerAccount?(): void;
+  readonly commands: PlannerCommands;
   subscribe(listener: () => void): () => void;
   getState(): PlannerState;
   readonly ready: Promise<void>;

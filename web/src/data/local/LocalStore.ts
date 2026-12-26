@@ -1,7 +1,10 @@
 import { repeatFields } from "../../core/planner/eventRecord";
 import { applyFields, sectionFields, storedOf, TAG_PREFIX, viewOf } from "../../core/planner/records";
 import { coalesce, refKey, type AnyRecord, type Patch, type Ref } from "../../core/planner/outbox";
-import { DEVICE_DB, defaultPersistence, JournalHistoryGap, StaleOperation, type ApplyResult, type DatabaseStamp, type InitialView, type Snapshot, type Persistence } from "./persistence";
+import { DEVICE_DB, defaultPersistence, IdbPersistence, JournalHistoryGap, revisionOf, StaleOperation, type ApplyResult, type DatabaseStamp, type InitialView, type Snapshot, type Persistence, type TaskWrite } from "./persistence";
+import { CommandError, editEntry, creationInput, validateMutation, validText } from "../../core/planner/commands";
+import { actions } from "../../core/planner/domain";
+import { digestOf, mutation, type Access } from "./bridge";
 import { type Acknowledged } from "../../core/planner/types";
 import { addDays, dateKey, startOfWeek } from "../../core/planner/dates";
 import { inOrder, keyBetween } from "../../core/planner/order";
@@ -12,6 +15,9 @@ import {
   RESTORE_DAYS,
   type CalendarEvent,
   type CalendarPatch,
+  type CommandReceipt,
+  type PlannerCommands,
+  type PlannerMutation,
   type EventPatch,
   type FeedEvent,
   type ListColour,
@@ -69,6 +75,8 @@ function describe(error: unknown, doing: "write" | "open"): string {
 }
 
 export class LocalStore implements PlannerStore {
+  get ownerClient() { return Boolean(this.persistence.captureEditorWrite); }
+  readonly commands: PlannerCommands;
   readonly ready: Promise<void>;
   private state: PlannerState = { ready: false, coverage: { phase: "loading", metadata: false, taskRecords: "partial", eventRecords: "partial", outbox: "loading" }, tasks: [], lists: [], events: [], calendars: [], projects: [], tags: [], outbox: [], persistence: { status: "ok" } };
   private listeners = new Set<() => void>();
@@ -104,6 +112,54 @@ export class LocalStore implements PlannerStore {
     this.persistence = options.persistence ?? defaultPersistence(options.dbName);
     this.now = options.now ?? (() => new Date());
     this.newId = options.newId ?? (() => crypto.randomUUID());
+    const name = this.persistence instanceof IdbPersistence ? this.persistence.dbName : options.dbName ?? DEVICE_DB;
+    this.commands = {
+      version: 1,
+      profileId: name === DEVICE_DB ? "device" : name.replace(/^orbyn-planner-account-/, ""),
+      get: (profile, id) => this.readTask(profile, id),
+      execute: request => this.execute(request),
+      dispatch: async (input, signal, loginBinding) => {
+        const call = structuredClone(input);
+        if (call.version !== 1 || !validText(call.grant) || !call.args || typeof call.args !== "object") throw new CommandError("invalid_input");
+        await this.ready;
+        this.requireProfile(call.profile);
+        if (call.profile !== "device" && !loginBinding) throw new CommandError("grant_revoked");
+        if (!(this.persistence instanceof IdbPersistence)) throw new CommandError("unavailable");
+        if (["reminder.status", "reminder.snooze", "reminder.dismiss", "event.get", "plan.preview", "task.get", "task.search", "organization.get", "pair", "revoke"].includes(call.action)) {
+          await this.flush();
+          this.requireProfile(call.profile);
+          const result = await this.persistence.bridge(call, signal, loginBinding);
+          this.requireProfile(call.profile);
+          if (signal.aborted) throw new CommandError("cancelled");
+          return result;
+        }
+        const access = { profile: call.profile, grant: call.grant, signal, loginBinding };
+        if (actions.includes(call.action)) {
+          const { operation_id, revision } = call.args;
+          if (!validText(operation_id) || !validText(revision)) throw new CommandError("invalid_input");
+          const planDigest = call.action === "plan.apply" ? await digestOf(call.args.plan) : undefined;
+          const request = { profile_id: call.profile, operation_id, revision, command: call.action, args: call.args, version: 1 };
+          return this.submit(structuredClone(request), access, () => ({ patches: [], domain: { call, newId: this.newId, planDigest } }));
+        }
+        return this.execute(mutation(call), access);
+      },
+      ui: {
+        get: (tasks, id) => tasks.find(task => task.id === id && task.deletedAt === null),
+        create: async input => {
+          this.assertReady();
+          const task = this.buildTask(input);
+          // A failed write stays visible under the store's existing persistence warning.
+          // Only an accepted write may trigger the UI's Added toast.
+          return this.commit([{ type: "task", id: task.id, op: "create", record: task }], false, true, undefined, {})
+            .then(() => task, () => null);
+        },
+        complete: (id, entry_id, done) => {
+          const completion = { entry_id, done };
+          this.change(id, "update", { checklist: editEntry(this.task(id), completion) }, { step: completion });
+        },
+        setReminder: (id, reminder) => this.change(id, "update", { reminder }, {}),
+      },
+    };
     const day = this.now();
     this.initialView = options.initialView ?? { kind: "today", start: dateKey(day), end: dateKey(addDays(day, 6)), completedSince: startOfWeek(day).toISOString() };
     this.state = { ...this.state, persistence: this.persistence.durable ? { status: "ok" } : { status: "memory" } };
@@ -266,6 +322,19 @@ export class LocalStore implements PlannerStore {
     if (!this.deferredRefresh.size) this.deferredReadError = undefined;
   }
 
+  /** Reconcile a committed owner delta without clearing a failed optimistic edit. */
+  async refreshEditor() {
+    await this.flush();
+    if (this.closed || !this.persistence.captureEditorWrite || !this.stamp || !this.persistence.changes) return;
+    if (this.state.persistence.status !== "ok") return;
+    const boundary = this.writes;
+    const result = await this.persistence.changes(this.stamp);
+    if (this.closed || this.writes !== boundary || result.stamp?.revision === this.stamp.revision) return;
+    this.reconcile(result);
+    this.stamp = result.stamp;
+    this.emit();
+  }
+
   private defaults(): void {
     if (!this.state.lists.some(l => l.isInbox)) this.commit([{ type: "list", id: INBOX_ID, op: "create", record: { id: INBOX_ID, name: "Inbox", colour: "c1", isInbox: true } }]);
     if (!this.state.calendars.some(c => c.kind.type === "local")) this.commit([{ type: "calendar", id: PERSONAL_CALENDAR_ID, op: "create", record: { id: PERSONAL_CALENDAR_ID, name: "Personal", colour: "c2", visible: true, kind: { type: "local" } } }]);
@@ -281,7 +350,8 @@ export class LocalStore implements PlannerStore {
         if (!first.stamp) throw new Error("The planner revision is missing");
         this.install(first);
         for (const [type, key] of Object.entries(KEY_OF)) for (const record of this.state[key]) this.hydrationSeen.add(refKey({ type: type as RecordType, id: record.id }));
-        this.defaults();
+        // Background attachment must not seed, repair or purge the existing profile.
+        if (!(adapter instanceof IdbPersistence && adapter.owner)) this.defaults();
         await this.flush();
         if (this.closed) return;
         const view = this.initialView;
@@ -329,11 +399,11 @@ export class LocalStore implements PlannerStore {
         const snapshot = await adapter.load();
         if (this.closed) return;
         this.install(snapshot);
-        this.defaults();
+        if (!adapter.captureEditorWrite) this.defaults();
       }
       this.hydrationSeen = null;
       this.state = { ...this.state, ready: true, coverage: { ...this.state.coverage, phase: "complete", metadata: true, openTasks: true, taskRecords: "complete", eventRecords: "complete", outbox: "complete" } };
-      if (!this.hasDeferredReads()) this.purgeDeleted();
+      if (!this.ownerClient && !(adapter instanceof IdbPersistence && adapter.owner) && !this.hasDeferredReads()) this.purgeDeleted();
       if (typeof performance !== "undefined") performance.mark("planner:store-ready");
       this.emit();
     } catch (error) {
@@ -576,15 +646,18 @@ export class LocalStore implements PlannerStore {
   }
 
   /** Makes a change: on screen now, in storage and the outbox next, and tells other tabs. */
-  private commit(inputs: PatchInput[], complete = false, propagate = false, captured?: DatabaseStamp): Promise<void> {
+  private commit(inputs: PatchInput[], complete = false, propagate = false, captured?: DatabaseStamp, command?: TaskWrite): Promise<void> {
     if (complete) this.assertCompleteView();
-    const expected = captured ?? (complete || !this.state.ready ? this.stamp : undefined);
+    const remote = this.persistence.captureEditorWrite;
+    const fenced = remote || (this.persistence instanceof IdbPersistence && this.persistence.owner);
+    const expected = captured ?? (fenced || complete || !this.state.ready ? this.stamp : undefined);
     const covered = !this.state.ready ? inputs.filter(p => p.type === "task").map(p => ({ id: p.id })) : undefined;
     let failure: unknown;
     const at = this.now().toISOString();
     const patches = inputs.map((p) => ({ ...p, key: this.newId() }) as Patch);
     // What is stored and sent is the engine's shape; the app holds events with their skips gathered.
     const wire = patches.map((p) => (p.op === "create" ? { ...p, record: storedOf(p.type, p.record) } : p));
+    const send = remote?.();
     this.applyLocal(patches, wire, at);
     this.emit();
     if (!this.writable) return propagate ? Promise.reject(new Error("The planner is not writable")) : Promise.resolve();
@@ -606,8 +679,9 @@ export class LocalStore implements PlannerStore {
         // while an earlier edit was pending. Such candidates must be rebuilt after recovery.
         if (complete && this.hasDeferredReads()) throw new StaleOperation();
         let fence = expected;
-        if (fence && !propagate) { while (this.ownRevisions.has(fence.revision + 1)) fence = { ...fence, revision: fence.revision + 1 }; }
-        const result = await this.persistence.apply({ at, patches: wire }, fence, covered);
+        if (fence && (!propagate || send)) { while (this.ownRevisions.has(fence.revision + 1)) fence = { ...fence, revision: fence.revision + 1 }; }
+        if (send && !fence) throw new StaleOperation();
+        const result = send ? await send(fence!) : await this.persistence.apply({ at, patches: wire }, fence, covered, command);
         if (result.stamp && result.before && result.stamp.revision === result.before.revision + 1) {
           this.ownRevisions.add(result.stamp.revision);
           if (this.ownRevisions.size > 4096) this.ownRevisions.delete(this.ownRevisions.values().next().value!);
@@ -623,17 +697,17 @@ export class LocalStore implements PlannerStore {
         // This result proves only our own refs. A skipped revision must still be replayed before
         // complete-set operations; advancing over it would hide a lost broadcast from another tab.
         if (result.stamp && result.before && this.stamp && result.before.generation === this.stamp.generation && result.before.revision === this.stamp.revision) this.stamp = result.stamp;
-        this.channel?.postMessage({ tab: this.tab, refs: patches.map((p) => ({ type: p.type, id: p.id })) });
+        this.broadcast(patches);
       } catch (error) {
         failure = error;
         if (!settled) for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 1) - 1);
         if (this.closed) return;
         // Storage failures retain unsaved edits. A stale candidate is recoverable from a fresh snapshot.
-        if (error instanceof StaleOperation) {
+        if (error instanceof StaleOperation || error instanceof CommandError && error.code === "not_found") {
           // Roll back this operation's optimistic effects from authoritative storage. Other pending
           // edits remain protected by install(). No stale batch ever reached records or outbox.
           try { this.install(await this.persistence.load()); } catch { /* Keep the visible failure if recovery cannot read. */ }
-          this.setPersistence({ status: "failed", reason: error.message });
+          this.setPersistence({ status: "failed", reason: new StaleOperation().message });
         } else this.setPersistence({ status: "failed", reason: describe(error, "write") });
       }
       if (settled && !failure && !this.closed) {
@@ -650,6 +724,95 @@ export class LocalStore implements PlannerStore {
     return this.writes.then(() => { if (propagate && failure) throw failure; });
   }
 
+  private broadcast(patches: Ref[]) {
+    // The durable journal is authoritative. A lost cross-tab hint cannot undo a commit.
+    try { this.channel?.postMessage({ tab: this.tab, refs: patches.map(({ type, id }) => ({ type, id })) }); }
+    catch { /* Other readers catch up through changes(). */ }
+  }
+
+  private requireProfile(profile: string) {
+    if (profile !== this.commands.profileId) throw new CommandError("wrong_profile");
+    if (this.closed || !this.writable || !this.state.ready || this.state.persistence.status !== "ok"
+      || !(this.persistence instanceof IdbPersistence)) throw new CommandError("unavailable");
+  }
+
+  private async readTask(profile: string, id: string) {
+    if (!validText(id)) throw new CommandError("invalid_input");
+    await this.ready;
+    await this.flush();
+    this.requireProfile(profile);
+    const result = await this.persistence.read([{ type: "task", id }]).catch(() => { throw new CommandError("persistence_failed"); });
+    this.requireProfile(profile);
+    const record = result.records[0]?.record;
+    if (!record || !result.stamp) throw new CommandError("not_found");
+    const task = viewOf("task", record) as Task;
+    if (task.deletedAt !== null) throw new CommandError("not_found");
+    return { task, revision: revisionOf(result.stamp) };
+  }
+
+  /** Retryable calls reserve a place in the normal writer queue but publish only committed records.
+   * A replay must never install a newly allocated optimistic task or replace newer UI edits. */
+  private async execute(input: PlannerMutation, access?: Access): Promise<CommandReceipt> {
+    let request: PlannerMutation;
+    try { request = structuredClone(input); }
+    catch { throw new CommandError("invalid_input"); }
+    validateMutation(request);
+    return this.submit(request, access, at => {
+      const key = this.newId();
+      let patch: Patch;
+      if (request.command === "task.create") {
+        const task = this.buildTask(creationInput(request.args, this.newId));
+        patch = { type: "task", id: task.id, op: "create", record: storedOf("task", task), key };
+      } else {
+        const fields = request.command === "reminder.set" ? { reminder: request.args.reminder } : {};
+        patch = { type: "task", id: request.args.task_id, op: "update", fields: { ...fields, updatedAt: at }, key };
+      }
+      return { patches: [patch], step: request.command === "checklist.complete" || request.command === "checklist.rename" ? request.args : undefined };
+    }) as Promise<CommandReceipt>;
+  }
+
+  private async submit(request: { profile_id: string; operation_id: string; revision?: string }, access: Access | undefined,
+    prepare: (at: string) => { patches: Patch[] } & Pick<TaskWrite, "step" | "domain">) {
+    await this.ready;
+    this.requireProfile(request.profile_id);
+    const run = this.writes.then(async () => {
+      this.requireProfile(request.profile_id);
+      const digest = await digestOf(request);
+      this.requireProfile(request.profile_id);
+      const at = this.nowIso();
+      const { patches, step, domain } = prepare(at);
+      const result = await this.persistence.apply({ at, patches }, undefined, undefined, {
+        access, step, domain,
+        journal: {
+          operationId: request.operation_id, digest, revision: "revision" in request ? request.revision : undefined,
+          sync: request.profile_id === "device" ? "unavailable" : "queued",
+          permissionBlocked: !(this.persistence instanceof IdbPersistence && this.persistence.owner) && typeof Notification !== "undefined" && Notification.permission === "denied",
+        },
+      });
+      const receipt = result.domain ?? result.receipt;
+      if (!receipt) throw new CommandError("persistence_failed");
+      if (!this.closed && result.records.length) {
+        const contiguous = result.before && this.stamp && result.before.generation === this.stamp.generation && result.before.revision === this.stamp.revision;
+        try {
+          this.reconcile(result);
+          if (contiguous) this.stamp = result.stamp;
+        } catch (error) {
+          for (const patch of patches) this.deferredRefresh.set(refKey(patch), { type: patch.type, id: patch.id });
+          this.deferredReadError = error;
+        }
+        this.broadcast(patches);
+      }
+      return receipt;
+    });
+    this.writes = run.then(() => undefined, () => undefined);
+    try { return await run; }
+    catch (error) {
+      if (access?.signal.aborted) throw new CommandError("cancelled");
+      if (error instanceof CommandError) throw error;
+      throw new CommandError("persistence_failed");
+    }
+  }
+
   // Tasks ---------------------------------------------------------------------------------------
 
   private task(id: string): Task {
@@ -658,7 +821,7 @@ export class LocalStore implements PlannerStore {
     return found;
   }
 
-  private change(id: string, op: "update" | "delete", fields: Record<string, unknown>): void {
+  private change(id: string, op: "update" | "delete", fields: Record<string, unknown>, command?: TaskWrite): void {
     if (this.closed) this.assertReady();
     const task = this.task(id);
     if (!this.state.ready && (!this.state.coverage?.metadata || task.repeat || task.overrideOf || "repeat" in fields || "overrideOf" in fields || "deletedAt" in fields || this.state.coverage.phase === "failed")) this.assertReady();
@@ -666,14 +829,13 @@ export class LocalStore implements PlannerStore {
     for (const tagId of task.tags) {
       if (this.purgedTags.has(tagId) && !this.state.tags.some((t) => t.id === tagId) && !(`${TAG_PREFIX}${tagId}` in fields)) fields = { ...fields, [`${TAG_PREFIX}${tagId}`]: false };
     }
-    this.commit([{ type: "task", id, op, fields: { ...fields, updatedAt: this.now().toISOString() } }], Boolean(task.repeat || task.overrideOf || "repeat" in fields || "deletedAt" in fields));
+    this.commit([{ type: "task", id, op, fields: { ...fields, updatedAt: this.now().toISOString() } }], Boolean(task.repeat || task.overrideOf || "repeat" in fields || "deletedAt" in fields), false, undefined, command);
   }
 
-  addTask(input: NewTask): Task {
-    this.assertReady();
+  private buildTask(input: NewTask): Task {
     const inbox = this.state.lists.find((l) => l.isInbox);
     const stamp = this.now().toISOString();
-    const task: Task = {
+    return {
       id: this.newId(),
       title: input.title.trim(),
       notes: input.notes ?? "",
@@ -694,6 +856,11 @@ export class LocalStore implements PlannerStore {
       createdAt: stamp,
       updatedAt: stamp,
     };
+  }
+
+  addTask(input: NewTask): Task {
+    this.assertReady();
+    const task = this.buildTask(input);
     this.commit([{ type: "task", id: task.id, op: "create", record: task }]);
     return task;
   }
