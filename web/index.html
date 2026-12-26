@@ -32,16 +32,14 @@
          before the bundle runs. src/app/bootSplash.ts takes it away once the first real screen has painted. -->
     <div id="boot" role="status" aria-label="Opening Orbyn Planner">
       <svg class="boot-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
-        <defs>
-          <mask id="boot-knock" maskUnits="userSpaceOnUse" x="-44" y="-44" width="600" height="600">
-            <rect x="-44" y="-44" width="600" height="600" fill="#fff" />
-            <circle cx="256" cy="131.5" r="45" fill="#000" />
-          </mask>
-        </defs>
-        <g mask="url(#boot-knock)">
-          <circle cx="256" cy="256" r="124.5" fill="none" stroke="currentColor" stroke-width="29" />
+        <circle cx="256" cy="256" r="124.5" fill="none" stroke="currentColor" stroke-width="29" />
+        <g fill="currentColor">
+          <rect x="211" y="193" width="20" height="129" rx="10" />
+          <rect x="246" y="200" width="71" height="31" rx="12" />
+          <rect x="246" y="250" width="54" height="31" rx="12" />
+          <rect x="246" y="300" width="71" height="22" rx="11" />
         </g>
-        <circle cx="256" cy="131.5" r="31" fill="currentColor" />
+        <circle cx="344.03" cy="167.97" r="31" fill="var(--blue-solid)" />
       </svg>
     </div>
     <script>
