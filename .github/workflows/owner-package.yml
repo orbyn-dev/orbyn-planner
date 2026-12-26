@@ -1,0 +1,52 @@
+name: Experimental owner package smoke
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Build and inspect unsigned disposable bundles
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: inputs.build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.5
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev patchelf
+      - run: npm ci --prefix ../web
+      - run: npm ci
+      - run: npm test
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --workspace --features owner-package --all-targets -- -D warnings
+      - run: cargo build --manifest-path src-tauri/Cargo.toml --locked --workspace --features owner-package
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace --features owner-package
+      - name: Extract and check both roles without installation, registration or a profile
+        env:
+          ORBYN_ENGINE_URL: https://engine.example.invalid
+          PLANNER_EXTRACT_SMOKE: '1'
+        run: npm run package:owner -- --build
