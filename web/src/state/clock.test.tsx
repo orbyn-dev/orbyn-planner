@@ -48,6 +48,19 @@ it("draws nothing when it is looked at in the same minute, or while hidden", () 
   expect(drew).not.toHaveBeenCalled();
 });
 
+it("draws nothing more when it is looked at after a render that already showed the new minute", () => {
+  now = new Date(2026, 10, 7, 22, 0);
+  const clock = () => now;
+  const page = () => <ClockProvider value={clock}><Shown /></ClockProvider>;
+  const { rerender } = render(page());
+  now = new Date(2026, 10, 7, 22, 5);
+  rerender(page());
+  expect(screen.getByText("7 at 22:5")).toBeVisible();
+  drew.mockClear();
+  lookBack.focused();
+  expect(drew).not.toHaveBeenCalled();
+});
+
 it("waits on when the timer fires just before midnight, and turns every midnight after", async () => {
   vi.setSystemTime(new Date(2026, 10, 7, 23, 59, 30));
   let behind = 0;

@@ -31,7 +31,8 @@ export function useMinute(): Date {
       clearTimeout(timer);
       const at = clock();
       if (minuteOf(at) !== drawn.current) redraw();
-      timer = setTimeout(look, addDays(startOfDay(at), 1).getTime() - at.getTime());
+      // The outer startOfDay is for days that begin at 01:00, where the clocks change at midnight.
+      timer = setTimeout(look, startOfDay(addDays(startOfDay(at), 1)).getTime() - at.getTime());
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") look();
