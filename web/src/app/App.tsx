@@ -1,3 +1,5 @@
+import { signedInBridge } from "../state/services/bridgeSession";
+import { mountPlannerBridge } from "./plannerBridge";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
@@ -9,7 +11,7 @@ import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
-import { StoreProvider, usePlannerSelector } from "../state/store";
+import { StoreProvider, usePlannerSelector, useStore } from "../state/store";
 import type { PlannerState, PlannerStore } from "../core/planner/types";
 import { Toast } from "../ui/primitives/Toast";
 import { useNow } from "../state/clock";
@@ -113,6 +115,18 @@ function PhoneMenu({ onClose }: { onClose: () => void }) {
 
 /** Store subscriptions for background work must not make the whole shell render. */
 function PlannerEffects() {
+  const { commands, ownerClient } = useStore();
+  const available = usePlannerSelector(s => s.ready && s.persistence.status === "ok");
+  const { status, session, services, keysInMemory } = useAuth() ?? {};
+  useLayoutEffect(() => {
+    if (!available || ownerClient) return;
+    if (commands.profileId === "device") {
+      if (!status || status === "local") return mountPlannerBridge(commands);
+      return;
+    }
+    if (status === "signedIn" && session && services && !keysInMemory)
+      return mountPlannerBridge(signedInBridge(commands, services));
+  }, [commands, available, ownerClient, status, session, services, keysInMemory]);
   const ui = useUi();
   useSubscriptionRefresh();
   useReminders((message) => ui.showToast(message));

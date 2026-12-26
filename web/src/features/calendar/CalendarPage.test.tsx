@@ -729,12 +729,18 @@ describe("the week header, today's column and the arrow keys", () => {
 
   it("the left and right arrow keys step a week when nothing has focus, and do nothing while something does", async () => {
     await openAt(saturday);
-    (document.activeElement as HTMLElement | null)?.blur();
+    // The heading can mount before the lazy route's document key listener is active.
+    // Flush the initial commit and verify each key starts in the intended focus state.
+    await act(async () => { (document.activeElement as HTMLElement | null)?.blur(); });
+    expect(document.body).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByText("9 – 15 Nov")).toBeInTheDocument();
+    expect(await screen.findByText("9 – 15 Nov")).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
-    expect(screen.getByText("26 Oct – 1 Nov")).toBeInTheDocument();
-    screen.getByRole("button", { name: "Next" }).focus(); // something has focus
+    expect(await screen.findByText("26 Oct – 1 Nov")).toBeInTheDocument();
+    const next = screen.getByRole("button", { name: "Next" });
+    next.focus();
+    expect(next).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByText("26 Oct – 1 Nov")).toBeInTheDocument();
   });

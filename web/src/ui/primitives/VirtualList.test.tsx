@@ -16,6 +16,7 @@ function List({ rows = items, pinnedKeys = [] }: { rows?: Item[]; pinnedKeys?: s
   </div>;
 }
 
+const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class {
     constructor(private callback: ResizeObserverCallback) {}
@@ -33,13 +34,26 @@ beforeEach(() => {
     const top = this.tagName === "UL" ? -(this.parentElement?.scrollTop ?? 0) : 0;
     return { top, left: 0, right: 300, bottom: top + height, width: 300, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
   });
+  // The virtualizer reads offsetHeight before ResizeObserver runs. Zero-height
+  // jsdom rows would bring the whole list into the initial viewport.
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.getBoundingClientRect().height;
+  });
   HTMLElement.prototype.scrollTo = function (options?: ScrollToOptions | number, y?: number) {
-    this.scrollTop = typeof options === "number" ? y ?? 0 : options?.top ?? 0;
-    this.dispatchEvent(new Event("scroll"));
+    const top = typeof options === "number" ? y ?? 0 : options?.top ?? 0;
+    if (this.scrollTop === top) return;
+    this.scrollTop = top;
+    // Browsers deliver changed offsets after the current commit, never inside scrollTo.
+    queueMicrotask(() => { if (this.isConnected) this.dispatchEvent(new Event("scroll")); });
   };
   vi.stubGlobal("CSS", { escape: (value: string) => value });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollTo", originalScroll);
+  else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("VirtualList", () => {
   it("measures logical rows while a deleted row's motion ghost is still mounted", () => {
@@ -179,6 +193,8 @@ it("preserves child ARIA through virtualization, including a value matching the 
 
 it("reveals and focuses a moved card in an offscreen virtualized destination after commit", async () => {
   const moved = { id: "moved-card", height: 40 };
+  // The last row also needs a real scroll range for end alignment.
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(items.length * 40 + moved.height);
   function Board() {
     const [done, setDone] = useState(false);
     return <div style={{ overflowY: "auto" }}>
@@ -188,7 +204,11 @@ it("reveals and focuses a moved card in an offscreen virtualized destination aft
     </div>;
   }
   render(<Board />);
+  const destination = screen.getByRole("list", { name: "Destination" });
+  expect(destination.querySelectorAll("[data-row-id]").length).toBeLessThan(50);
+  expect(screen.getByText("moved-card").closest('[aria-label="Source"]')).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Move" }));
   await waitFor(() => expect(screen.getByText("moved-card")).toHaveFocus());
+  expect(destination.querySelectorAll("[data-row-id]").length).toBeLessThan(50);
   expect(screen.getByText("moved-card").closest('[aria-label="Destination"]')).not.toBeNull();
 });
