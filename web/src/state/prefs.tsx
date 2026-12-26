@@ -21,7 +21,7 @@ export const DEFAULT_PREFS: Prefs = { weekStart: "mon", weekDays: 7, reminders: 
 const isTime = (v: unknown): v is string => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
 export const PREFS_KEY = "orbyn-planner.prefs";
 
-function read(): Prefs {
+export function readPrefs(): Prefs {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<Prefs>;
     return {
@@ -48,7 +48,7 @@ interface PrefsApi {
 const PrefsContext = createContext<PrefsApi | null>(null);
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
-  const [prefs, setState] = useState<Prefs>(read);
+  const [prefs, setState] = useState<Prefs>(readPrefs);
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
     setState((current) => {
       const next = { ...current, ...patch };
