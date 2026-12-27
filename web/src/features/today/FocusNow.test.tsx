@@ -19,6 +19,9 @@ const row = (title: string) => section().getByRole("button", { name: new RegExp(
 const box = (title: string) => section().getByRole("checkbox", { name: `Complete ${title}` });
 const card = () => within(screen.getByTestId("today-current-task"));
 const shown = () => card().getByRole("heading").textContent;
+const dayRow = (title: string) => within(document.querySelector<HTMLElement>(".today-plan")!).getByRole("button", { name: title });
+const byTitle = (s: LocalStore, title: string) => s.getState().tasks.find((t) => t.title === title)!.id;
+const use = (el: HTMLElement) => act(() => { el.focus(); el.click(); });
 const day = () => [...document.querySelectorAll(".today-plan [data-row-id] .what")].map((el) => el.textContent);
 const head = (name: string) => within(document.querySelector<HTMLElement>(".today-plan")!).getByText(name, { selector: "b" }).parentElement!.textContent;
 const click = (el: HTMLElement) => act(() => el.click());
@@ -44,6 +47,8 @@ describe("Focus now", () => {
     expect(within(screen.getByRole("list", { name: "Focus now" })).getAllByRole("listitem")).toHaveLength(3);
     expect(shown()).toBe("Plant");
     expect(row("Plant")).toHaveAttribute("aria-current", "true");
+    expect(section().getAllByText("In progress")[0]).not.toHaveClass("amber");
+    expect(card().getByRole("button", { name: /Garden/ })).toHaveTextContent("Garden · 0%goal Friday");
   });
 
   it("shows the chosen task as the current one, also when it is not in progress", async () => {
@@ -80,6 +85,28 @@ describe("Focus now", () => {
     expect(head("Overdue")).toBe("Overdue4 · 3 in Focus now");
   });
 
+  it("counts as left neither what is done nor events that have ended", async () => {
+    await openToday((s) => {
+      s.setDone(add(s, "Dishes", { due: "2026-11-07" }).id, true);
+      s.addEvent({ title: "Breakfast", start: "2026-11-07T08:00", end: "2026-11-07T09:00" });
+    });
+    expect(day()).toEqual(["Breakfast", "Dishes"]);
+    expect(head("Today")).toBe("Today0 left");
+  });
+
+  it("draws no empty list under Overdue when all of it is in Focus now", async () => {
+    await openToday((s) => add(s, "Call", { due: "2026-11-05" }));
+    expect(head("Overdue")).toBe("Overdue1 · 1 in Focus now");
+    expect(document.querySelectorAll(".today-plan ul")).toHaveLength(0);
+  });
+
+  it("says offline which change has not left the device", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await openToday((s) => { add(s, "Call", { due: "2026-11-05" }); active(s, "Sort"); });
+    expect(rows().map((r) => r[2])).toEqual(["not synced yet", "2 days late · not synced yet"]);
+    online.mockRestore();
+  });
+
   it("does not call the day empty when all of it is in Focus now", async () => {
     await openToday((s) => add(s, "Call", { due: "2026-11-07" }));
     expect(titles()).toEqual(["Call"]);
@@ -87,11 +114,11 @@ describe("Focus now", () => {
     expect(screen.queryByText("Nothing planned today")).toBeNull();
   });
 
-  it("offers to add a task when there is nothing to suggest, and keeps focus near the new one", async () => {
+  it.each(["Focus now", "the day"])("offers to add a task when there is nothing to suggest, and keeps focus near the new one: %s", async (place) => {
     const store = await openToday((s) => add(s, "Someday"));
     expect(section().getByText("Nothing to focus on")).toBeVisible();
     expect(screen.queryByTestId("today-current-task")).toBeNull();
-    const button = section().getByRole("button", { name: "Add a task" });
+    const button = place === "the day" ? dayRow("Add a task") : section().getByRole("button", { name: "Add a task" });
     button.focus();
     click(button);
     const dialog = within(await screen.findByRole("dialog", { name: "New task" }));
@@ -154,7 +181,16 @@ describe("when the suggestions change by themselves", () => {
     card().getByRole("button", { name: "Complete" }).focus();
     act(() => store.setDone(store.getState().tasks.find((t) => t.title === "A")!.id, true));
     expect(shown()).toBe("B");
-    expect(row("B")).toHaveFocus();
+    expect(dayRow("A")).toHaveFocus(); // done, so it is with the day now
+  });
+
+  it("does not choose a task again when it comes back", async () => {
+    const store = await openToday(four);
+    click(row("B"));
+    act(() => store.updateTask(byTitle(store, "B"), { status: "blocked" }));
+    act(() => store.updateTask(byTitle(store, "B"), { status: "todo" }));
+    expect(titles()).toEqual(["A", "B", "C"]);
+    expect(shown()).toBe("A");
   });
 
   it("turns Due today into Late past midnight", async () => {
@@ -163,6 +199,7 @@ describe("when the suggestions change by themselves", () => {
     expect(rows()).toEqual([["Call", "Due today", ""]]);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(rows()).toEqual([["Call", "Late", "1 day late"]]);
+    expect(section().getByText("Late")).toHaveClass("amber");
   });
 
   it("follows a new choice of projects at once", async () => {
@@ -181,6 +218,83 @@ describe("when the suggestions change by themselves", () => {
     click(dialog.getByRole("button", { name: "Save" }));
     expect(rows()).toEqual([["File", "Next in Taxes", ""]]);
     expect(shown()).toBe("File");
+  });
+});
+
+describe("when a task moves while the keyboard is on it", () => {
+  const panel = () => within(screen.getByRole("complementary", { name: "Task" }));
+  const closePanel = () => fireEvent.keyDown(panel().getByRole("button", { name: /^(Complete|Mark not done)$/ }), { key: "Escape" });
+
+  it("follows a day row up into Focus now when loading ends, without scrolling", async () => {
+    const load = await openLoading((s) => void four(s));
+    load("day");
+    act(() => dayRow("B").focus());
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    load("all");
+    expect(row("B")).toHaveFocus();
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+  });
+
+  it("follows a task that was started in the task panel once the panel closes", async () => {
+    const store = await openToday(four);
+    use(dayRow("D"));
+    act(() => store.updateTask(byTitle(store, "D"), { status: "in_progress" }));
+    expect(titles()).toEqual(["D", "A", "B"]);
+    expect(row("D")).not.toHaveFocus(); // the panel is still in use
+    closePanel();
+    expect(row("D")).toHaveFocus();
+  });
+
+  it("follows the current task to the day when it was completed in the task panel", async () => {
+    await openToday(four);
+    use(card().getByRole("button", { name: "Open task" }));
+    use(panel().getByRole("button", { name: "Complete" }));
+    closePanel();
+    expect(shown()).toBe("B");
+    expect(dayRow("A")).toHaveFocus();
+  });
+
+  it("goes to the current task when the task is on no list any more", async () => {
+    const store = await openToday(four);
+    act(() => row("B").focus());
+    act(() => store.deleteTask(byTitle(store, "B")));
+    expect(row("A")).toHaveFocus();
+  });
+
+  it("also when the window was in the background", async () => {
+    const store = await openToday(four);
+    act(() => row("B").focus());
+    fireEvent.blur(row("B")); // the window loses focus; the row is still the page's active element
+    expect(row("B")).toHaveFocus();
+    act(() => store.deleteTask(byTitle(store, "B")));
+    expect(row("A")).toHaveFocus();
+  });
+
+  it("leaves the keyboard alone once the person has moved on", async () => {
+    const store = await openToday(four);
+    const outside = screen.getByRole("button", { name: "New task" });
+    act(() => row("B").focus());
+    act(() => outside.focus());
+    act(() => store.deleteTask(byTitle(store, "B")));
+    expect(outside).toHaveFocus();
+    act(() => row("C").focus());
+    act(() => row("C").blur()); // a click on nothing
+    act(() => store.deleteTask(byTitle(store, "C")));
+    expect(document.body).toHaveFocus();
+  });
+
+  it("does not take focus from something that took it while the row went", async () => {
+    const store = await openToday(four);
+    const outside = screen.getByRole("button", { name: "New task" });
+    act(() => row("B").focus());
+    // Focus moves without the page hearing of it, as when another part takes it in the same update.
+    const stop = (e: Event) => e.stopImmediatePropagation();
+    window.addEventListener("focusout", stop, true);
+    act(() => outside.focus());
+    window.removeEventListener("focusout", stop, true);
+    act(() => store.deleteTask(byTitle(store, "B")));
+    expect(outside).toHaveFocus();
   });
 });
 

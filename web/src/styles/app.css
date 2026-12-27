@@ -2695,7 +2695,8 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .pf-empty { min-height: var(--sp-56); }
 @media (max-width: 767px) {
   /* One column on every phone, also at 720 to 767 px. */
-  .cols.today-cols { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-24); }
+  /* With the header's own 8 px, 24 px between its buttons and Focus now. */
+  .cols.today-cols { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-24); padding-top: var(--sp-16); }
   .pf-cards { grid-template-columns: minmax(0, 1fr); }
   .pf-head { flex-wrap: wrap; gap: 0 var(--sp-12); }
   .pf-legend { order: 1; width: 100%; }

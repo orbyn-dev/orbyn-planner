@@ -1,3 +1,6 @@
+/** True when the keyboard is on nothing, which is where the browser leaves it when the control it was on goes away. */
+export const focusIsNowhere = () => !document.activeElement || document.activeElement === document.body;
+
 /**
  * Puts focus back on a row after something took it away, such as Undo restoring a deleted item.
  * Rows carry `data-row-id`; the row's own button (its title) gets focus. Waits a tick for the row to be drawn.

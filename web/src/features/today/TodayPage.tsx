@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { coversWindow } from "../../core/planner/coverage";
 import { useContentFlags } from "../../lib/contentWidth";
@@ -28,6 +28,8 @@ import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
 import { followedProjects, goalLabel } from "./followed";
 import { ProjectFocus } from "./ProjectFocus";
+import { useAddTask } from "./useAddTask";
+import { useKeepFocus } from "./useKeepFocus";
 import { useSyncController, useSyncState } from "../../state/sync";
 
 /** Morning is 05:00 to 11:59, afternoon 12:00 to 17:59 and evening 18:00 to 04:59, by the local clock. */
@@ -180,26 +182,17 @@ export function TodayPage() {
   const stacked = narrow || phone;
   const completeTask = useComplete();
   const columns = useRef<HTMLDivElement>(null);
-  const completed = useRef(false);
-  /** The control in use in Focus now or the current task. */
-  const inUse = useRef<Element | null>(null);
+  const { markCompleted, onFocus, onBlur } = useKeepFocus(columns, current?.id);
+  // The task just added can take the day's own Add a task button away.
+  const addTask = useAddTask(useCallback(() => focusNowTarget(columns.current), []));
   const complete = (task: Task) => {
-    completed.current = true;
+    markCompleted();
     completeTask(task, true);
     if (task === current && items && items.length > 1) ui.selectToday(items[(items.findIndex(i => i.task === task) + 1) % items.length]!.task.id);
   };
   useEffect(() => {
     if (items && ui.todaySelection && !focused.has(ui.todaySelection)) ui.selectToday(null);
   }, [items, focused, ui]);
-  // The keyboard goes to the current task's row after completing one, and when the control it was on is no longer drawn (another
-  // task became current, or the width changed). Focus that is anywhere else stays there.
-  useLayoutEffect(() => {
-    if (!completed.current && (!inUse.current || inUse.current.isConnected)) return;
-    completed.current = false;
-    inUse.current = null;
-    focusNowTarget(columns.current)?.focus();
-  });
-
   /** The current task's place while the tasks load: tf-loading's box, with its bars after 400 ms. */
   const waitingCard = (
     <div className="today-card" aria-busy="true">
@@ -355,8 +348,7 @@ export function TodayPage() {
       </div>
 
       <span className="sr-only" aria-live="polite">{current && `Showing ${current.title}`}</span>
-      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} key="columns" ref={columns}
-        onFocus={(e) => { inUse.current = e.target.closest(".focus-now, .today-card") && e.target; }} onBlur={() => { inUse.current = null; }}>
+      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} key="columns" ref={columns} onFocus={onFocus} onBlur={onBlur}>
         {focusNow}
         {card}
         {!stacked && projectFocus}
@@ -372,10 +364,10 @@ export function TodayPage() {
               {phone ? (
                 <div className="empty-actions">
                   <button type="button" className="ghost lg" onClick={() => navigate("/calendar")}>Open the week</button>
-                  <button type="button" className="btn lg" onClick={() => ui.openNewTask()}><Icon name="plus" small />Add a task</button>
+                  <button type="button" className="btn lg" onClick={() => addTask()}><Icon name="plus" small />Add a task</button>
                 </div>
               ) : (
-                <button type="button" className="ghost" onClick={() => ui.openNewTask()}><Icon name="plus" small />Add a task</button>
+                <button type="button" className="ghost" onClick={() => addTask()}><Icon name="plus" small />Add a task</button>
               )}
             </div>
           ) : (
@@ -398,9 +390,9 @@ export function TodayPage() {
                     <b className="amber">Overdue</b>
                     <span>{g.overdue.length}{inFocus(g.overdue)}</span>
                   </div>
-                  <VirtualList estimateSize={44} items={overdue} getKey={(t) => `task:${t.id}`} getRowId={(t) => t.id}>
+                  {overdue.length > 0 && <VirtualList estimateSize={44} items={overdue} getKey={(t) => `task:${t.id}`} getRowId={(t) => t.id}>
                     {(t, i) => <TodayRow task={t} unsynced={unsynced.has(t.id)} late={lateDays(t.due!)} quietLate={phone} at={overdue.length > 40 ? { index: i, of: overdue.length } : undefined} />}
-                  </VirtualList>
+                  </VirtualList>}
                 </>
               )}
             </div>
