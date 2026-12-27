@@ -1,8 +1,64 @@
+import { compilePlan, eventMutation } from "../../core/planner/schedule";
+import { authorizeReplay, object, planMutation, type Proof, type Inputs } from "../../core/planner/domain";
+import { jobKey, jobRange, queueJob, type Job } from "./reminderJobs";
+import { viewOf } from "../../core/planner/records";
 import { coalesce, refKey, type AnyRecord, type PatchBatch, type Ref } from "../../core/planner/outbox";
-import type { Acknowledged, CalendarEvent, OutboxEntry, PlannerCalendar, Project, RecordType, Tag, Task, TaskList } from "../../core/planner/types";
+import type { Acknowledged, CalendarEvent, CommandReceipt, OutboxEntry, PlannerCalendar, Project, RecordType, Tag, Task, TaskList } from "../../core/planner/types";
+import { CommandError, editEntry, operationId, type ChecklistChange } from "../../core/planner/commands";
+import { PREVIEW_SLOT, type Preview, GRANT_SLOT, bridgeRead, cancelTransaction, checkAccess, grantRequest, type Access, type Grant } from "./bridge";
+import type { BridgeCall } from "../../core/planner/types";
 
 export interface CoveredTaskGuard { id: string }
 export interface DatabaseStamp { generation: string; revision: number }
+export const revisionOf = (stamp: DatabaseStamp) => `${stamp.generation}:${stamp.revision}`;
+
+/** A journaled command can touch multiple records. The journal key is local to this profile's database. */
+export interface TaskWrite {
+  access?: Access;
+  domain?: { call: BridgeCall; newId: () => string; planDigest?: string };
+  step?: ChecklistChange;
+  journal?: {
+    operationId: string;
+    digest: string;
+    revision?: string;
+    sync: "queued" | "unavailable";
+    permissionBlocked: boolean;
+  };
+}
+
+interface SavedCommand { digest: string; receipt: CommandReceipt; sourceList?: string; grant?: string }
+type DomainReceipt = Omit<CommandReceipt, "task_id"> & Record<string, unknown>;
+interface SavedDomain { digest: string; domain: DomainReceipt; proof: Proof }
+
+/** Read only the requested tasks unless a cascade needs all overrides or section members. */
+function domainInputs(tx: IDBTransaction, call: BridgeCall, proof: Proof | undefined, ready: (data: Inputs) => void) {
+  const calendarRows = proof?.calendars?.length || call.action.startsWith("event.") || call.action === "plan.apply"
+    ? tx.objectStore("calendars").getAll() : undefined;
+  const eventStore = tx.objectStore("events");
+  const master = !proof && call.action === "event.reschedule" ? call.args.event_id : undefined;
+  const all = typeof master === "string" ? eventStore.getAll() : undefined;
+  const replayRows = (proof?.events ?? []).map(id => eventStore.get(id));
+  const lists = tx.objectStore("lists").getAll();
+  const projects = tx.objectStore("projects").getAll();
+  const tags = tx.objectStore("tags").getAll();
+  const purged = tx.objectStore("purgedTags").getAllKeys();
+  const store = tx.objectStore("tasks");
+  const cascade = !proof && ["task.repeat", "task.trash", "section.edit"].includes(call.action);
+  const ids = proof ? proof.tasks.map(t => t.id) : typeof call.args.task_id === "string" ? [call.args.task_id] : [];
+  const rows = cascade ? store.getAll() : undefined;
+  const requests = rows ? [] : ids.map(id => store.get(id));
+  const last = rows ?? requests.at(-1) ?? purged;
+  last.onsuccess = () => ready({
+    calendars: calendarRows?.result ?? [],
+    events: (all?.result.filter((e: CalendarEvent) => e.id === master || e.overrideOf?.id === master)
+      ?? replayRows.map(r => r.result).filter(Boolean)).map(e => viewOf("event", e) as CalendarEvent),
+    lists: lists.result,
+    projects: projects.result.map(p => viewOf("project", p) as Project),
+    tags: tags.result.filter((t: Tag) => !t.deletedAt).map((t: Tag) => t.id),
+    purged: purged.result.map(String),
+    tasks: (rows?.result ?? requests.map(r => r.result).filter(Boolean)).map(t => viewOf("task", t) as Task),
+  });
+}
 export interface InitialView {
   kind: "today" | "tasks" | "calendar" | "all";
   start: string;
@@ -32,6 +88,8 @@ export interface Snapshot {
 
 /** The records a write or a read touched, as they now are in storage, and their outbox entries. */
 export interface ApplyResult {
+  receipt?: CommandReceipt;
+  domain?: DomainReceipt;
   before?: DatabaseStamp;
   stamp?: DatabaseStamp;
   purgedTags?: string[];
@@ -50,12 +108,14 @@ export interface PersistenceHandlers {
 export interface Persistence {
   /** False when nothing outlives this visit. */
   readonly durable: boolean;
+  /** Capture the synchronous editor intent before notifying subscribers. No raw patches cross IPC. */
+  captureEditorWrite?(): (expected: DatabaseStamp) => Promise<ApplyResult>;
   load(): Promise<Snapshot>;
   /**
    * Applies patches as patches: in one transaction each record is read, only the changed fields are
    * written, and its outbox entry is folded in. Nothing here relies on this tab's copy being current.
    */
-  apply(batch: PatchBatch, expected?: DatabaseStamp, covered?: CoveredTaskGuard[]): Promise<ApplyResult>;
+  apply(batch: PatchBatch, expected?: DatabaseStamp, covered?: CoveredTaskGuard[], command?: TaskWrite): Promise<ApplyResult>;
   /** Indexed first view, then bounded scans; optional for legacy/test adapters. */
   bootstrap?(view: InitialView): Promise<Snapshot>;
   scan?(type: RecordType, after?: string, limit?: number): Promise<{ records: ApplyResult["records"]; last?: string; done: boolean; stamp?: DatabaseStamp }>;
@@ -106,7 +166,8 @@ export class MemoryPersistence implements Persistence {
     };
   }
 
-  async apply(batch: PatchBatch): Promise<ApplyResult> {
+  async apply(batch: PatchBatch, _expected?: DatabaseStamp, _covered?: CoveredTaskGuard[], command?: TaskWrite): Promise<ApplyResult> {
+    if (command?.journal) throw new CommandError("unavailable");
     const result: ApplyResult = { records: [], outbox: [] };
     for (const p of batch.patches) {
       const key = refKey(p);
@@ -124,6 +185,7 @@ export class MemoryPersistence implements Persistence {
         record = null;
       } else {
         if (!record) continue;
+        if (command?.step) p.fields = { ...p.fields, checklist: editEntry(record as Task, command.step) };
         record = { ...record, ...p.fields } as AnyRecord;
         this.records.set(key, record);
       }
@@ -164,7 +226,7 @@ export class MemoryPersistence implements Persistence {
 
 /** The planner kept on this device alone; each account has a database of its own (see `planners.ts`). */
 export const DEVICE_DB = "orbyn-planner";
-export const PLANNER_DB_VERSION = 8;
+export const PLANNER_DB_VERSION = 9;
 
 type Rec = AnyRecord & Record<string, unknown>;
 const JOURNAL_LIMIT = 4096;
@@ -197,7 +259,97 @@ const ALL_STORES = ["tasks", "lists", "events", "calendars", "projects", "tags",
 export class IdbPersistence implements Persistence {
   readonly durable = true;
 
-  constructor(private readonly dbName: string = DEVICE_DB) {}
+  private generation?: string;
+
+  constructor(readonly dbName: string = DEVICE_DB, readonly owner?: AbortController) {}
+
+  /** Pin a pre-existing profile before hydration. A background owner never creates or upgrades it. */
+  async bindGeneration(): Promise<string> {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("meta", "readonly");
+      const stamp = tx.objectStore("meta").get("stamp");
+      tx.onabort = () => reject(new CommandError("unavailable"));
+      tx.oncomplete = () => {
+        const generation = stamp.result?.generation;
+        if (!this.owner || this.owner.signal.aborted || !operationId(generation) || this.generation) {
+          reject(new CommandError("unavailable"));
+          return;
+        }
+        this.generation = generation;
+        resolve(generation);
+      };
+    });
+  }
+
+  private transaction(db: IDBDatabase, stores: string[], mode: IDBTransactionMode, options?: IDBTransactionOptions) {
+    const owner = this.owner;
+    if (owner && (!this.generation || owner.signal.aborted)) throw new CommandError("unavailable");
+    const tx = db.transaction(stores, mode, options);
+    if (owner) {
+      cancelTransaction(tx, owner.signal);
+      const stamp = tx.objectStore("meta").get("stamp");
+      stamp.onsuccess = () => {
+        if (stamp.result?.generation !== this.generation) owner.abort();
+      };
+    }
+    return tx;
+  }
+
+  /** An owner grant cannot outlive the saved login that accepted it. The opaque
+   * binding is local metadata and never enters exports, records or sync. */
+  async bindLogin(binding: string) {
+    const db = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = this.transaction(db, ["meta"], "readwrite");
+      const meta = tx.objectStore("meta");
+      const slot = "owner-login-v1";
+      const previous = meta.get(slot);
+      const grant = grantRequest(tx);
+      grant.onsuccess = () => {
+        // An ordinary editor can pair before the first owner launch.
+        if (grant.result && grant.result.loginBinding !== binding) {
+          meta.delete(GRANT_SLOT);
+          meta.delete(PREVIEW_SLOT);
+        }
+        if (previous.result !== binding) meta.put(binding, slot);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(new CommandError("unavailable"));
+    });
+  }
+
+  // Liveness belongs to the current process. Never restore it from a previous epoch.
+  private reminderPulse?: { at: number; enabled: boolean };
+
+  async reminderJobs<T>(edit: (jobs: Map<string, Job>) => T, health?: { at: number; enabled: boolean }): Promise<T> {
+    if (!this.owner) throw new CommandError("unavailable");
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = this.transaction(db, ["meta"], "readwrite", { durability: "strict" });
+      const meta = tx.objectStore("meta");
+      const read = meta.getAll(jobRange());
+      let result: T;
+      read.onsuccess = () => {
+        const rows = read.result as Job[];
+        const jobs = new Map(rows.map(job => [job.id, job]));
+        const before = new Map(rows.map(job => [job.id, JSON.stringify(job)]));
+        result = edit(jobs);
+        for (const id of before.keys()) if (!jobs.has(id)) meta.delete(jobKey(id));
+        for (const [id, job] of jobs)
+          if (before.get(id) !== JSON.stringify(job)) meta.put(job, jobKey(id));
+      };
+      tx.oncomplete = () => {
+        if (health) this.reminderPulse = health;
+        resolve(result);
+      };
+      tx.onabort = () => reject(new CommandError("persistence_failed"));
+    });
+  }
+
+  async bridge(call: BridgeCall, signal: AbortSignal, loginBinding?: string) {
+    return bridgeRead(await this.open(), call, signal, this.generation, this.reminderPulse, loginBinding);
+  }
 
   private db: Promise<IDBDatabase> | null = null;
   private handlers: PersistenceHandlers = {};
@@ -214,14 +366,17 @@ export class IdbPersistence implements Persistence {
   }
 
   private open(): Promise<IDBDatabase> {
+    if (this.owner?.signal.aborted) return Promise.reject(new CommandError("unavailable"));
     this.db ??= new Promise((resolve, reject) => {
       const req = indexedDB.open(this.dbName, PLANNER_DB_VERSION);
       req.onupgradeneeded = (event) => {
+        if (this.owner) { req.transaction!.abort(); return; }
         const db = req.result;
         for (const name of ["tasks", "lists", "events", "calendars", "projects", "tags"]) {
           if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
         }
         const tx = req.transaction!;
+        if (!db.objectStoreNames.contains("commands")) db.createObjectStore("commands");
         if (!db.objectStoreNames.contains("meta")) {
           db.createObjectStore("meta").put({ generation: crypto.randomUUID(), revision: 0 } satisfies DatabaseStamp, "stamp");
           db.createObjectStore("journal", { keyPath: "revision" });
@@ -258,10 +413,16 @@ export class IdbPersistence implements Persistence {
           outbox.createIndex("record", ["type", "id"], { unique: true });
         }
       };
-      req.onblocked = () => this.handlers.onBlocked?.();
+      req.onblocked = () => {
+        if (this.owner) { this.owner.abort(); reject(new CommandError("unavailable")); }
+        this.handlers.onBlocked?.();
+      };
       req.onsuccess = () => {
         const db = req.result;
+        if (this.owner?.signal.aborted) { db.close(); reject(new CommandError("unavailable")); return; }
+        if (this.owner) db.onclose = () => this.owner?.abort();
         db.onversionchange = () => {
+          this.owner?.abort();
           db.close();
           this.db = null;
           this.handlers.onVersionChange?.();
@@ -279,7 +440,7 @@ export class IdbPersistence implements Persistence {
   async load(): Promise<Snapshot> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(ALL_STORES, "readonly");
+      const tx = this.transaction(db, ALL_STORES, "readonly");
       const out = emptySnapshot();
       tx.objectStore("meta").get("stamp").onsuccess = (e) => { out.stamp = (e.target as IDBRequest<DatabaseStamp>).result; };
       tx.objectStore("tasks").getAll().onsuccess = (e) => (out.tasks = (e.target as IDBRequest<Task[]>).result);
@@ -298,7 +459,7 @@ export class IdbPersistence implements Persistence {
   async bootstrap(view: InitialView): Promise<Snapshot> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(ALL_STORES, "readonly");
+      const tx = this.transaction(db, ALL_STORES, "readonly");
       const out = emptySnapshot();
       tx.objectStore("meta").get("stamp").onsuccess = (e) => { out.stamp = (e.target as IDBRequest<DatabaseStamp>).result; };
       for (const type of RECORD_TYPES.filter(t => t !== "task" && t !== "event")) {
@@ -354,7 +515,7 @@ export class IdbPersistence implements Persistence {
   async scan(type: RecordType, after?: string, limit = 256): Promise<{ records: ApplyResult["records"]; last?: string; done: boolean; stamp?: DatabaseStamp }> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction([storeOf(type), "meta"], "readonly");
+      const tx = this.transaction(db, [storeOf(type), "meta"], "readonly");
       let records: AnyRecord[] = [];
       let stamp: DatabaseStamp;
       tx.objectStore("meta").get("stamp").onsuccess = (e) => { stamp = (e.target as IDBRequest<DatabaseStamp>).result; };
@@ -367,7 +528,7 @@ export class IdbPersistence implements Persistence {
   async scanOutbox(after?: number, limit = 256): Promise<{ entries: OutboxEntry[]; last?: number; done: boolean; stamp?: DatabaseStamp }> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(["outbox", "meta"], "readonly");
+      const tx = this.transaction(db, ["outbox", "meta"], "readonly");
       let entries: OutboxEntry[] = [];
       let stamp: DatabaseStamp;
       tx.objectStore("meta").get("stamp").onsuccess = (e) => { stamp = (e.target as IDBRequest<DatabaseStamp>).result; };
@@ -380,7 +541,7 @@ export class IdbPersistence implements Persistence {
   async changes(since: DatabaseStamp): Promise<ApplyResult> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(ALL_STORES, "readonly");
+      const tx = this.transaction(db, ALL_STORES, "readonly");
       const result: ApplyResult = { records: [], outbox: [] };
       let failure: Error | null = null;
       tx.objectStore("meta").get("stamp").onsuccess = (event) => {
@@ -407,12 +568,21 @@ export class IdbPersistence implements Persistence {
     });
   }
 
-  async apply(batch: PatchBatch, expected?: DatabaseStamp, covered?: CoveredTaskGuard[]): Promise<ApplyResult> {
+  async apply(batch: PatchBatch, expected?: DatabaseStamp, covered?: CoveredTaskGuard[], command?: TaskWrite): Promise<ApplyResult> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(ALL_STORES, "readwrite");
+      const journal = command?.journal;
+      const access = command?.access;
+      let allowed: string[] | undefined;
+      let scope: Grant | undefined;
+      const domain = command?.domain;
+      let plan: ReturnType<typeof planMutation | typeof compilePlan | typeof eventMutation> | undefined;
+      let previewExpiry: number | undefined;
+      const tx = journal ? this.transaction(db, [...ALL_STORES, "commands"], "readwrite", { durability: "strict" })
+        : this.transaction(db, ALL_STORES, "readwrite");
       const result: ApplyResult = { records: [], outbox: [] };
       let failure: Error | null = null;
+      const abort = (error: Error) => { failure = error; tx.abort(); };
       let stamp: DatabaseStamp;
       tx.oncomplete = () => resolve(result);
       tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error("The write was aborted"));
@@ -424,13 +594,48 @@ export class IdbPersistence implements Persistence {
       const run = (i: number): void => {
         const p = batch.patches[i];
         if (!p) {
+          if (previewExpiry !== undefined && Date.now() >= previewExpiry) return abort(new CommandError("preview_expired"));
+          if (access && scope) {
+            try { checkAccess(scope, access, stamp, true); }
+            catch (error) { return abort(error as Error); }
+          }
           if (result.records.length || result.outbox.length) result.stamp = writeJournal(tx, stamp, [...result.records, ...result.outbox]);
           else result.stamp = stamp;
+          if (journal) {
+            const task = result.records[0]?.type === "task" ? result.records[0].record as Task : undefined;
+            if (plan) {
+              if (result.outbox.some(o => !o.entry)) return abort(new CommandError("persistence_failed"));
+              const reminders = result.records.some(({ type, record }) => {
+                if (type === "event") return (record as CalendarEvent).reminder != null;
+                if (type !== "task") return false;
+                const t = record as Task;
+                return t.reminder != null && t.due && !t.done && !t.deletedAt;
+              });
+              result.domain = {
+                version: 1, operation_id: journal.operationId, ...plan.ids, revision: revisionOf(result.stamp),
+                local: "saved", sync: journal.sync,
+                reminder: !reminders ? "not_applicable"
+                  : journal.permissionBlocked ? "permission_blocked" : "pending_worker",
+              };
+              tx.objectStore("commands").add({ digest: journal.digest, domain: result.domain, proof: plan.proof } satisfies SavedDomain, journal.operationId);
+              return;
+            }
+            if (!task || !result.outbox[0]?.entry) return abort(new CommandError("persistence_failed"));
+            result.receipt = {
+              version: 1, operation_id: journal.operationId, task_id: task.id, revision: revisionOf(result.stamp),
+              local: "saved", sync: journal.sync,
+              reminder: task.reminder == null || !task.due || task.done || task.deletedAt ? "not_applicable"
+                : journal.permissionBlocked ? "permission_blocked" : "pending_worker",
+            };
+            tx.objectStore("commands").add({ digest: journal.digest, receipt: result.receipt, ...(access ? { sourceList: task.listId, grant: access.grant } : {}) } satisfies SavedCommand, journal.operationId);
+          }
           return;
         }
         const store = tx.objectStore(storeOf(p.type));
 
         const foldOutbox = (record: AnyRecord | null) => {
+          if (this.owner && p.type === "task")
+            queueJob(tx.objectStore("meta"), p.id, record ? viewOf("task", record) as Task : null);
           updateProjection(tx, p.type, p.id, record);
           result.records.push({ type: p.type, id: p.id, record });
           if (p.local) return run(i + 1);
@@ -463,6 +668,7 @@ export class IdbPersistence implements Persistence {
           store.get(p.id).onsuccess = (e) => {
             const current = (e.target as IDBRequest<AnyRecord | undefined>).result;
             if (current) {
+              if (journal) return abort(new CommandError("operation_conflict"));
               // Already there, perhaps made by another tab: leave it alone.
               result.records.push({ type: p.type, id: p.id, record: current });
               return run(i + 1);
@@ -477,15 +683,27 @@ export class IdbPersistence implements Persistence {
         } else {
           store.get(p.id).onsuccess = (e) => {
             const current = (e.target as IDBRequest<Rec | undefined>).result;
+            if (domain && !current) return abort(new CommandError("scope_denied"));
+            if (!domain && allowed && (!current || current.deletedAt || !allowed.includes((current as Task).listId))) return abort(new CommandError("scope_denied"));
+            if (!domain && command && (!current || current.deletedAt)) return abort(new CommandError("not_found"));
             if (!current) return run(i + 1); // purged elsewhere
+            if (command?.step) {
+              try { p.fields = { ...p.fields, checklist: editEntry(current as Task, command.step) }; }
+              catch (error) { return abort(error as Error); }
+            }
             const next = { ...current, ...p.fields } as Rec;
             store.put(next).onsuccess = () => foldOutbox(next);
           };
         }
       };
+      const grant = access && grantRequest(tx);
       tx.objectStore("meta").get("stamp").onsuccess = (e) => {
         stamp = (e.target as IDBRequest<DatabaseStamp>).result;
         result.before = stamp;
+        if (access && grant) {
+          try { scope = checkAccess(grant.result, access, stamp, true); allowed = scope.lists; }
+          catch (error) { return abort(error as Error); }
+        }
         if (expected && !sameStamp(expected, stamp)) { failure = new StaleOperation(); tx.abort(); return; }
         const check = (i: number): void => {
           const guard = covered?.[i];
@@ -496,15 +714,90 @@ export class IdbPersistence implements Persistence {
             check(i + 1);
           };
         };
-        check(0);
+        if (!journal) return check(0);
+        const patch = batch.patches[0]!;
+        if (!domain && allowed && patch.op === "create" && !allowed.includes((patch.record as Task).listId)) return abort(new CommandError("scope_denied"));
+        // Replay precedes revision and existence checks. The original commit may itself
+        // have advanced the revision, and the task may have been edited or purged since.
+        const previous = tx.objectStore("commands").get(journal.operationId);
+        previous.onsuccess = () => {
+          const saved = previous.result as SavedCommand | SavedDomain | undefined;
+          if (domain) {
+            if (!scope) return abort(new CommandError("scope_denied"));
+            const rights = scope;
+            if (saved && !("domain" in saved)) return abort(new CommandError("operation_conflict"));
+            const { call, newId } = domain;
+            const preview = call.action === "plan.apply" && !saved ? tx.objectStore("meta").get(PREVIEW_SLOT) : undefined;
+            domainInputs(tx, domain.call, saved?.proof, data => {
+              try {
+                if (saved) {
+                  if (access) checkAccess(rights, access, stamp, true);
+                  if (saved.proof.grant !== call.grant) throw new CommandError("scope_denied");
+                  authorizeReplay(saved.proof, rights, data);
+                  if (saved.digest !== journal.digest) throw new CommandError("operation_conflict");
+                  result.domain = saved.domain;
+                  return;
+                }
+                if (journal.revision !== revisionOf(stamp)) throw new CommandError("stale_revision");
+                if (!operationId(journal.operationId)) throw new CommandError("invalid_input");
+                if (preview) {
+                  const a = call.args;
+                  object(a, ["operation_id", "revision", "preview_id", "plan", "approved"]);
+                  if (a.approved !== true) throw new CommandError("approval_required");
+                  const binding = preview.result as Preview | undefined;
+                  if (!binding || binding.id !== a.preview_id || binding.digest !== domain.planDigest ||
+                    binding.revision !== journal.revision || binding.scope !== JSON.stringify(rights)) throw new CommandError("invalid_preview");
+                  if (Date.now() >= binding.expires) throw new CommandError("preview_expired");
+                  previewExpiry = binding.expires;
+                  plan = compilePlan(a.plan, call.grant, rights, data, batch.at, newId);
+                  if (plan.proof.create) (rights.projects ??= []).push(plan.ids.project_id);
+                  tx.objectStore("meta").delete(PREVIEW_SLOT);
+                } else if (call.action.startsWith("event.")) plan = eventMutation(call, rights, data, batch.at, newId);
+                else plan = planMutation(call, rights, data, batch.at, newId);
+                if (plan.proof.create) tx.objectStore("meta").put(rights, GRANT_SLOT);
+                batch.patches.push(...plan.patches);
+                run(0);
+              } catch (error) { abort(error as Error); }
+            });
+            return;
+          }
+          if (saved && !("receipt" in saved)) return abort(new CommandError("operation_conflict"));
+          if (saved) {
+            // A local editor receipt has neither field. Legacy bridge receipts with
+            // only a list cannot prove which grant issued them. Fail closed.
+            if (saved.grant !== access?.grant || Boolean(access) !== Boolean(saved.sourceList))
+              return abort(new CommandError("scope_denied"));
+            const replay = () => {
+              if (access) {
+                try { checkAccess(scope, access, stamp, true); }
+                catch (error) { return abort(error as Error); }
+              }
+              if (saved.digest !== journal.digest) return abort(new CommandError("operation_conflict"));
+              result.receipt = saved.receipt;
+            };
+            if (!allowed) return replay();
+            if (saved.sourceList && !allowed.includes(saved.sourceList)) return abort(new CommandError("scope_denied"));
+            const task = tx.objectStore("tasks").get(saved.receipt.task_id);
+            task.onsuccess = () => {
+              if (!task.result || task.result.deletedAt || !allowed?.includes(task.result.listId)) return abort(new CommandError("scope_denied"));
+              replay();
+            };
+            return;
+          }
+          if (journal.revision !== undefined && journal.revision !== revisionOf(stamp)) return abort(new CommandError("stale_revision"));
+          if (patch.op !== "create") return check(0);
+          const list = tx.objectStore("lists").get((patch.record as Task).listId);
+          list.onsuccess = () => list.result ? check(0) : abort(new CommandError("invalid_input"));
+        };
       };
+      if (access) cancelTransaction(tx, access.signal);
     });
   }
 
   async acknowledge(sent: Acknowledged[]): Promise<ApplyResult> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(["outbox", "meta", "journal"], "readwrite");
+      const tx = this.transaction(db, ["outbox", "meta", "journal"], "readwrite");
       const result: ApplyResult = { records: [], outbox: [] };
       const outbox = tx.objectStore("outbox");
       tx.objectStore("meta").get("stamp").onsuccess = (e) => {
@@ -530,7 +823,7 @@ export class IdbPersistence implements Persistence {
   async read(refs: Ref[]): Promise<ApplyResult> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(ALL_STORES, "readonly");
+      const tx = this.transaction(db, ALL_STORES, "readonly");
       const result: ApplyResult = { records: [], outbox: [] };
       tx.objectStore("meta").get("stamp").onsuccess = (e) => { result.stamp = (e.target as IDBRequest<DatabaseStamp>).result; };
       tx.objectStore("purgedTags").getAllKeys().onsuccess = (e) => { result.purgedTags = (e.target as IDBRequest<IDBValidKey[]>).result.map(String); };
