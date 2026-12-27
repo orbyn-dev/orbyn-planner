@@ -18,7 +18,7 @@ The engine address is set in `config.json` (`engineUrl`). `scripts/tauri.mjs` wr
 
 ## Icons
 
-`app-icon.svg` is the source. After changing it, run `npm run icons` and commit `src-tauri/icons/`.
+`app-icon.svg` is the source for Windows and Linux. `app-icon-macos.svg` is the source for macOS, with the margin the Dock expects. After changing either, run `npm run icons` and commit `src-tauri/icons/`.
 
 ## Checks
 
