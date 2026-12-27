@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "planner-owner",
+  "description": "The dedicated local Planner runtime may only consume the authenticated job mailbox.",
+  "windows": ["planner-owner"],
+  "local": true,
+  "permissions": ["allow-planner-bridge"]
+}
