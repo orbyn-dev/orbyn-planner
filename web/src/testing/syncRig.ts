@@ -1,4 +1,4 @@
-import { createMemoryKeyStore, emptySyncState, type KeyStore, type StoredSession } from "../data/account/keyStore";
+import { createIdbKeyStore, createMemoryKeyStore, emptySyncState, type KeyStore, type StoredSession } from "../data/account/keyStore";
 import { realAuthCrypto } from "./realModule";
 import { createMockEngine, type MockEngine } from "./MockEngine";
 import type { Device } from "../generated/Device";
@@ -19,6 +19,7 @@ export interface TestDevice {
 }
 
 export interface SyncRig {
+  fetch: typeof fetch;
   engine: MockEngine;
   a: TestDevice;
   b: TestDevice;
@@ -51,7 +52,8 @@ export interface SyncRig {
 }
 
 /** Two trusted devices of one account on the mock server, with the real module and each pinning the other. Tests only. */
-export async function createSyncRig(options: { third?: boolean; protectionChange?: boolean } = {}): Promise<SyncRig> {
+export async function createSyncRig(options: { third?: boolean; protectionChange?: boolean; durableFirst?: boolean; accountId?: string } = {}): Promise<SyncRig> {
+  const account = options.accountId ?? ACCOUNT;
   const crypto = realAuthCrypto();
   const clock = { now: Date.UTC(2026, 10, 7, 10, 0, 0) };
   const network: SyncRig["network"] = { hold: new Set<string>(), down: false, loseAnswer: false, refuseKeys: false, dropZoneMake: false, dropRemove: false, refuseUploads: new Map<string, { status: number; code: string }>(), delayMs: 0 };
@@ -89,18 +91,20 @@ export async function createSyncRig(options: { third?: boolean; protectionChange
 
   const make = async (n: number): Promise<TestDevice> => {
     const id = `00000000-0000-4000-8000-0000000000${n}${n}`;
-    const keys = createMemoryKeyStore();
+    const durable = n === 1 && options.durableFirst;
+    const keys = durable ? createIdbKeyStore() : createMemoryKeyStore();
     const wrap = Uint8Array.from({ length: 32 }, (_, i) => (i * 5 + n) % 256);
     const material = crypto.deviceKeys.create();
-    await keys.saveKeys(material.export(wrap));
-    const services = createAuthServices({ fetch: fetchFn, baseUrl: "http://engine.test", keys, crypto: () => crypto, now: () => clock.now, wrapSecret: async () => wrap.slice(), poll: { firstMs: 5, maxMs: 15, totalMs: 4000 } });
+
+    const services = createAuthServices({ fetch: fetchFn, baseUrl: "http://engine.test", keys, crypto: () => crypto, now: () => clock.now, wrapSecret: durable ? undefined : async () => wrap.slice(), poll: { firstMs: 5, maxMs: 15, totalMs: 4000 } });
+    await keys.saveKeys(material.export(await services.wrapSecret()));
     const device: Device = {
       id, name: ["", "A", "B", "C"][n]!, platform: "web", state: "trusted", signing_key: material.signingKey(), agreement_key: material.agreementKey(),
       created_at: new Date(clock.now).toISOString(), approved_by: null, approval_signature: null, current: false,
     };
-    const session: StoredSession = { token: `tok-${n}`, accountId: ACCOUNT, deviceId: id, deviceState: "trusted", expiresAt: "2030-01-01T00:00:00Z", email: "s@example.com", name: "" };
+    const session: StoredSession = { token: `tok-${n}`, accountId: account, deviceId: id, deviceState: "trusted", expiresAt: "2030-01-01T00:00:00Z", email: "s@example.com", name: "" };
     await services.tokens.set(session);
-    await keys.saveIdentity({ accountId: ACCOUNT, deviceId: id, email: "s@example.com" });
+    await keys.saveIdentity({ accountId: account, deviceId: id, email: "s@example.com" });
     // An account that has been in use: its first real action is behind it, so the Inbox and the rest upload like any record.
     await keys.saveSyncState({ ...emptySyncState(), opened: true });
     const persistence = new MemoryPersistence();
@@ -114,8 +118,8 @@ export async function createSyncRig(options: { third?: boolean; protectionChange
   const b = await make(2);
   const c = options.third ? await make(3) : (undefined as unknown as TestDevice);
   const all = options.third ? [a, b, c] : [a, b];
-  engine.accounts.set("s@example.com", { id: ACCOUNT, email: "s@example.com", verifier: new Uint8Array(32), devices: all.map((d) => d.device) });
-  for (const [i, d] of all.entries()) engine.sessions.set(`tok-${i + 1}`, { accountId: ACCOUNT, deviceId: d.id });
+  engine.accounts.set("s@example.com", { id: account, email: "s@example.com", verifier: new Uint8Array(32), devices: all.map((d) => d.device) });
+  for (const [i, d] of all.entries()) engine.sessions.set(`tok-${i + 1}`, { accountId: account, deviceId: d.id });
   // Each device trusts the others, as it would have after the two-way comparison.
   for (const me of all) {
     for (const other of all) {
@@ -132,6 +136,7 @@ export async function createSyncRig(options: { third?: boolean; protectionChange
   }
   return {
     engine,
+    fetch: fetchFn,
     a,
     b,
     c,
