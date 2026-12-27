@@ -465,5 +465,6 @@ jobs:
         working-directory: desktop/src-tauri
         run: |
           rustup toolchain install stable --profile minimal --component clippy
-          cargo clippy --locked -- -D warnings
-          cargo test --locked
+          npm ci --prefix ../../web
+          cargo clippy --workspace --locked -- -D warnings
+          cargo test --workspace --locked
