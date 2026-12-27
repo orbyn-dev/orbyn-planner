@@ -5,25 +5,28 @@ import { useContentFlags } from "../../lib/contentWidth";
 import { useMinute } from "../../state/clock";
 import { useRouter } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
-import { useAuth } from "../../state/account";
+import { useAuth, usePlannerAccountId } from "../../state/account";
+import { useFollowedChoice } from "../../state/followedChoice";
 import { initialsOf } from "../../lib/initials";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useSlow } from "../../lib/useSlow";
 import { PageHeader } from "../../ui/primitives/EmptyState";
 import { Icon } from "../../ui/primitives/Icon";
-import { MONTHS, WEEKDAYS, addDays, dateKey, formatTime, isDueToday, parseDue, startOfDay } from "../../core/planner/dates";
+import { MONTHS, WEEKDAYS, addDays, dateKey, formatTime, isDueToday, parseDue } from "../../core/planner/dates";
 import { daysBetween, lastDayOf, touchesDay } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
 import { usePrefs } from "../../state/prefs";
 import { expandEvents, type Occurrence } from "../../core/planner/occurrences";
 import { eventMeta } from "../calendar";
 import { colourOf } from "../calendar";
-import { CurrentTask, EmptyCurrent, InProgress, activeTask, byDue } from "./CurrentTask";
+import { CurrentTask } from "./CurrentTask";
+import { daysLate, focusTasks } from "./focus";
+import { FocusNow, focusNowTarget } from "./FocusNow";
 import { groupToday, useComplete } from "../tasks";
 import type { Task } from "../../core/planner/types";
 import { TodayRow } from "../tasks";
 import { SyncLine, useSyncStatus, withPersistence } from "../sync";
-import { goalLabel } from "./followed";
+import { followedProjects, goalLabel } from "./followed";
 import { ProjectFocus } from "./ProjectFocus";
 import { useSyncController, useSyncState } from "../../state/sync";
 
@@ -163,44 +166,51 @@ export function TodayPage() {
   const status = withPersistence(health, persistence);
   const { prefs } = usePrefs();
   const g = useMemo(() => groupToday(tasks, now, prefs.weekStart), [tasks, now, prefs.weekStart]);
-  const openCovered = usePlannerSelector(s => s.ready || !!s.coverage?.openTasks);
-  const skeleton = useSlow(!covered || !openCovered);
-  const active = useMemo(() => openCovered ? tasks.filter(activeTask).sort(byDue) : [], [tasks, openCovered]);
-  const current = active.find(t => t.id === ui.todaySelection) ?? active[0];
+  const skeleton = useSlow(!covered || !ready);
+  // Read here once: the cards and Focus now follow the same projects.
+  const [chosen, choose] = useFollowedChoice(usePlannerAccountId());
+  const key = dateKey(now);
+  const followed = useMemo(() => followedProjects(projects, chosen, parseDue(key).date), [projects, chosen, key]);
+  // Until every task is loaded nothing is suggested, and the day lists below keep all of theirs.
+  const items = useMemo(() => ready ? focusTasks(tasks, followed, now) : null, [ready, tasks, followed, now]);
+  const focused = useMemo(() => new Set(items?.map(i => i.task.id)), [items]);
+  const current = (items?.find(i => i.task.id === ui.todaySelection) ?? items?.[0])?.task;
   const project = projects.find(p => p.id === current?.projectId);
-  const overdue = active.length ? g.overdue.filter(t => !activeTask(t)) : g.overdue;
+  const overdue = g.overdue.filter(t => !focused.has(t.id));
   const stacked = narrow || phone;
   const completeTask = useComplete();
-  const focusAfter = useRef(false);
   const columns = useRef<HTMLDivElement>(null);
+  const completed = useRef(false);
+  /** The control in use in Focus now or the current task. */
+  const inUse = useRef<Element | null>(null);
   const complete = (task: Task) => {
-    focusAfter.current = true;
+    completed.current = true;
     completeTask(task, true);
-    if (task === current && active.length > 1) {
-      const next = active[(active.indexOf(task) + 1) % active.length]!;
-      ui.selectToday(next.id);
-    }
+    if (task === current && items && items.length > 1) ui.selectToday(items[(items.findIndex(i => i.task === task) + 1) % items.length]!.task.id);
   };
   useEffect(() => {
-    if (openCovered && ui.todaySelection && !active.some(t => t.id === ui.todaySelection)) ui.selectToday(null);
-  }, [active, openCovered, ui]);
+    if (items && ui.todaySelection && !focused.has(ui.todaySelection)) ui.selectToday(null);
+  }, [items, focused, ui]);
+  // The keyboard goes to the current task's row after completing one, and when the control it was on is no longer drawn (another
+  // task became current, or the width changed). Focus that is anywhere else stays there.
   useLayoutEffect(() => {
-    if (!focusAfter.current) return;
-    const target = columns.current?.querySelector<HTMLElement>(".active-row button[aria-current], .today-heading");
-    if (target) target.focus();
-    else {
-      const heading = columns.current?.parentElement?.querySelector("h1");
-      if (heading) { heading.tabIndex = -1; heading.focus(); }
-    }
-    focusAfter.current = false;
-  }, [tasks, current]);
-  const placeholder = skeleton && <div className="today-card" aria-busy="true"><span className="skel" /></div>;
+    if (!completed.current && (!inUse.current || inUse.current.isConnected)) return;
+    completed.current = false;
+    inUse.current = null;
+    focusNowTarget(columns.current)?.focus();
+  });
+
+  /** The current task's place while the tasks load: tf-loading's box, with its bars after 400 ms. */
+  const waitingCard = (
+    <div className="today-card" aria-busy="true">
+      {skeleton && [["38%", 8], ["60%", 14], ["24%", 8], ["80%", 10], ["72%", 10]].map(([width, height]) => <span className="skel" key={width} style={{ width, height: `var(--sp-${height})` }} />)}
+    </div>
+  );
 
   const shownEvents = useMemo(() => {
     const visible = new Set(calendars.filter((c) => c.visible).map((c) => c.id));
     return events.filter((e) => visible.has(e.calendarId));
   }, [events, calendars]);
-  const key = dateKey(now);
   const todayEvents = useMemo(() => expandEvents(shownEvents, key, key), [shownEvents, key]);
   // By start, then a multi-day event before a single-day one, then by title.
   const allDay = useMemo(() => {
@@ -208,8 +218,8 @@ export function TodayPage() {
     return todayEvents.filter((o) => o.allDay || coversDay(o, key)).sort((a, b) => a.start.localeCompare(b.start) || Number(span(b) > 0) - Number(span(a) > 0) || a.event.title.localeCompare(b.event.title));
   }, [todayEvents, key]);
   const entries = useMemo(
-    () => inTimeOrder([...g.today.filter(t => !openCovered || !activeTask(t)).map((task): Entry => ({ kind: "task", task })), ...todayEvents.filter((o) => !o.allDay && !coversDay(o, key)).map((occ): Entry => ({ kind: "event", occ }))], key),
-    [g.today, todayEvents, key, openCovered],
+    () => inTimeOrder([...g.today.filter(t => !focused.has(t.id)).map((task): Entry => ({ kind: "task", task })), ...todayEvents.filter((o) => !o.allDay && !coversDay(o, key)).map((occ): Entry => ({ kind: "event", occ }))], key),
+    [g.today, todayEvents, key, focused],
   );
 
   const weekEvents = useMemo(() => expandEvents(shownEvents, dateKey(g.week[0]!.date), dateKey(g.week.at(-1)!.date)), [shownEvents, g.week]);
@@ -242,14 +252,15 @@ export function TodayPage() {
         ? countWords(itemCount, "item", "items")
         : [todayEvents.length > 0 && countWords(todayEvents.length, "event", "events"), todayTasks > 0 && countWords(todayTasks, "task", "tasks")].filter(Boolean).join(", ");
   /** Whole days late, or undefined for a task that is only late today. */
-  const lateDays = (due: string) => {
-    const days = Math.round((startOfDay(now).getTime() - startOfDay(new Date(due.slice(0, 10) + "T00:00")).getTime()) / 86_400_000);
-    return days >= 1 ? days : undefined;
+  const lateDays = (due: string) => daysLate(due, now) || undefined;
+  // What has moved up to Focus now is still planned, so it does not make the day empty.
+  const empty = g.overdue.length === 0 && g.today.length === 0 && todayEvents.length === 0;
+  const inFocus = (group: Task[]) => {
+    const n = group.filter((t) => focused.has(t.id)).length;
+    return n > 0 ? ` · ${n} in Focus now` : "";
   };
-  const empty = overdue.length === 0 && entries.length === 0 && allDay.length === 0;
-  const card = !openCovered ? placeholder : current ?
-    <CurrentTask key={current.id} current={current} complete={complete} now={now} phone={phone} goal={project?.goal ? goalLabel(project.goal, now) : ""} />
-    : !empty && <EmptyCurrent />;
+  const card = items === null ? waitingCard : current &&
+    <CurrentTask key={current.id} current={current} complete={complete} now={now} phone={phone} goal={project?.goal ? goalLabel(project.goal, now) : ""} />;
   const dateLabel = `${dayName.slice(0, 3)} ${now.getDate()} ${MONTHS[now.getMonth()]!.slice(0, 3)}`;
   // "All day" and "Until 06:00" do not fit the 44 px base column: widen it to 76 px for the whole day when either is drawn.
   const wideTime = allDay.length > 0 || todayEvents.some((o) => !o.allDay && o.start.slice(0, 10) < key);
@@ -280,9 +291,11 @@ export function TodayPage() {
     ));
   };
 
-  // Above the day and the week when they sit side by side; between them in one column. The keys here and on the columns let it move
-  // without starting over, so an open dialog and the loading bars stay as they are.
-  const projectFocus = <ProjectFocus key="projects" now={now} />;
+  // Focus now and the current task come first at every width, so only the projects move: above the day and the week when they sit
+  // side by side, between them in one column. The keys here and on the columns let them move without starting over, so an open
+  // dialog and the loading bars stay as they are.
+  const projectFocus = <ProjectFocus key="projects" followed={followed} choose={choose} now={now} />;
+  const focusNow = <FocusNow items={items} current={current} complete={complete} unsynced={unsynced} />;
 
   if (!covered && persistence.status === "failed") return <TodayError onRetry={() => window.location.reload()} />;
   if (!covered) {
@@ -298,9 +311,10 @@ export function TodayPage() {
           ))}
         </div>
         <div className="cols today-cols" key="columns">
+          {focusNow}
+          {card}
           {!stacked && projectFocus}
           <div className="blk" aria-busy="true"><div className="bh"><b>Today</b><span></span></div>{skeleton && <ul>{loadingRows(6)}</ul>}</div>
-          {placeholder}
           {stacked && projectFocus}
           <div className="blk aside">
             <div className="bh"><b>Next 7 days</b><span></span></div>
@@ -341,15 +355,16 @@ export function TodayPage() {
       </div>
 
       <span className="sr-only" aria-live="polite">{current && `Showing ${current.title}`}</span>
-      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} key="columns" ref={columns}>
+      <div className={wideTime ? "cols today-cols wide-time" : "cols today-cols"} key="columns" ref={columns}
+        onFocus={(e) => { inUse.current = e.target.closest(".focus-now, .today-card") && e.target; }} onBlur={() => { inUse.current = null; }}>
+        {focusNow}
+        {card}
         {!stacked && projectFocus}
-        {stacked && card}
         <div className="blk today-plan">
-          {current && <InProgress tasks={active} current={current} complete={complete} unsynced={unsynced} />}
-          {(!phone || current) && <div className="bh">
-            <b role="heading" aria-level={2} className="today-heading" tabIndex={-1}>Today</b>
-            {!phone && <span>{dateLabel}</span>}
-          </div>}
+          <div className="bh">
+            <b role="heading" aria-level={2}>Today</b>
+            {!empty && <span>{todayOpen + eventsToCome} left{inFocus(g.today)}</span>}
+          </div>
           {empty ? (
             <div className="empty">
               <h2>{phone ? "A clear day" : "Nothing planned today"}</h2>
@@ -377,11 +392,11 @@ export function TodayPage() {
               {entries.length > 0 && <VirtualList estimateSize={44} items={entries} getKey={(e) => e.kind === "task" ? `task:${e.task.id}` : `event:${e.occ.event.id}:${e.occ.date}`} getRowId={(e) => e.kind === "task" ? e.task.id : e.occ.event.id}>
                 {(e, i) => e.kind === "task" ? <TodayRow task={e.task} unsynced={unsynced.has(e.task.id)} at={entries.length > 40 ? { index: i, of: entries.length } : undefined} /> : <EventRow occ={e.occ} day={key} at={entries.length > 40 ? { index: i, of: entries.length } : undefined} />}
               </VirtualList>}
-              {overdue.length > 0 && (
+              {g.overdue.length > 0 && (
                 <>
                   <div className="bh" style={{ paddingTop: allDay.length > 0 ? "var(--sp-12)" : "var(--sp-16)" }}>
                     <b className="amber">Overdue</b>
-                    <span>{overdue.length}</span>
+                    <span>{g.overdue.length}{inFocus(g.overdue)}</span>
                   </div>
                   <VirtualList estimateSize={44} items={overdue} getKey={(t) => `task:${t.id}`} getRowId={(t) => t.id}>
                     {(t, i) => <TodayRow task={t} unsynced={unsynced.has(t.id)} late={lateDays(t.due!)} quietLate={phone} at={overdue.length > 40 ? { index: i, of: overdue.length } : undefined} />}
@@ -392,7 +407,7 @@ export function TodayPage() {
           )}
         </div>
 
-        {stacked ? projectFocus : card}
+        {stacked && projectFocus}
         {phone && (
           <div className="blk week-fold">
             <button type="button" className="kv link-btn" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>

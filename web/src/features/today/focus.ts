@@ -23,8 +23,8 @@ interface Candidate extends FocusItem {
   rank: number;
 }
 
-/** Within a rule: the earlier due date (undated last), then higher priority, title and id. */
-const byTies = (a: Task, b: Task) =>
+/** Within a rule, and for the Next task on a project card: the earlier due date (undated last), then higher priority, title and id. */
+export const byTies = (a: Task, b: Task) =>
   compareDue(a.due, b.due) || PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
 
 /** The first of rules 1 to 5 that the task matches, or null. */

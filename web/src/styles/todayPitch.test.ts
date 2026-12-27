@@ -21,10 +21,9 @@ describe("Today pitch (Planner Designs Pass 619)", () => {
     expect(rule(".kv.wk {")).toContain("height: var(--sp-26)");
   });
 
-  it("the plan and current task have a 24 px gap and a separate wide week column", () => {
-    expect(rule(".cols.today-cols {")).toContain("gap: var(--sp-24)");
-    expect(rule(".cols.today-cols {")).toContain("minmax(0, 1.1fr)");
-    expect(rule(".sheet-main[data-wide] .today-cols {")).toContain("minmax(var(--sp-380), var(--sp-520)) var(--sp-240)");
+  it("every wide and medium row has the frame's two columns, 32 px apart", () => {
+    expect(rule(".cols.today-cols {")).toContain("gap: var(--sp-26) var(--sp-32)");
+    expect(rule(".cols.today-cols {")).toContain("minmax(0, 1.55fr) minmax(0, 1fr)");
     expect(rule(".today-cols .bh {")).toContain("padding: 0 var(--sp-2) var(--sp-8)");
   });
 
