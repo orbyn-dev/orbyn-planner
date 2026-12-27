@@ -46,7 +46,8 @@ function ShortcutRow({ action, binding, edit, setEdit }: RowProps) {
   const button = useRef<HTMLButtonElement>(null);
   const recording = edit?.kind === "recording";
   const notice = edit && edit.kind !== "recording" ? edit : null;
-  const current = binding ? formatBinding(binding) : "Add";
+  const displayed = notice?.binding ?? binding;
+  const buttonText = recording ? "Press keys…" : displayed ? formatBinding(displayed) : "Add";
 
   function finish() {
     setEdit(null);
@@ -118,12 +119,12 @@ function ShortcutRow({ action, binding, edit, setEdit }: RowProps) {
           )}
           <button type="button" ref={button} className="shortcut-key"
             data-recording={recording} data-empty={!binding && !edit}
-            aria-label={`${label}, ${current}${recording ? ", Press keys…" : ""}`}
+            aria-label={`${label}, ${buttonText}`}
             onClick={(event) => {
               event.currentTarget.focus();
               setEdit({ id, kind: "recording" });
             }}>
-            {recording ? "Press keys…" : notice ? formatBinding(notice.binding) : current}
+            {buttonText}
           </button>
         </div>
       </div>

@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
+import { requestShell } from "../../state/shellRequests";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
 import { ListError } from "./ListsPage";
@@ -27,6 +28,34 @@ async function open(path: string) {
 beforeEach(() => vi.unstubAllGlobals());
 
 describe("Lists page", () => {
+  it.each(["Inbox", "Home"])("ends a Mac rename when %s is selected before blur", async (target) => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke: vi.fn(() => Promise.resolve(false)) });
+    try {
+      const store = await open("/lists");
+      act(() => {
+        const work = store.addList("Work", "c1");
+        store.addList("Home", "c2");
+        requestShell({ kind: "rename-list", id: work.id });
+      });
+      const name = await screen.findByRole("textbox", { name: "List name" });
+      expect(name).toHaveValue("Work");
+      await userEvent.clear(name);
+      await userEvent.type(name, "Draft");
+
+      // Select without moving focus first, as a Mac button can do.
+      const nav = within(screen.getByRole("navigation", { name: "Your lists" }));
+      fireEvent.click(nav.getByRole("button", { name: target }));
+      await userEvent.tab();
+      expect(store.getState().lists.map((list) => list.name)).toEqual(["Inbox", "Work", "Home"]);
+      expect(screen.getByRole("region", { name: target })).toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: "List name" })).toBeNull();
+    } finally {
+      platform.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows Inbox first with open counts, and creates, renames and recolours a list", async () => {
     const store = await open("/lists");
     const inbox = store.getState().lists[0]!;
