@@ -52,7 +52,7 @@ export function NewTaskDialog() {
     }
     // A repeat needs a date to start from: today when none was given.
     if (repeat && due === null) due = dateKey(now);
-    const task = store.addTask({
+    const added = store.commands.ui.create({
       title: text,
       due,
       listId: listId || undefined,
@@ -63,7 +63,7 @@ export function NewTaskDialog() {
       sectionId: project && sectionId ? sectionId : null,
     });
     ui.closeNewTask();
-    ui.showToast(`Added “${task.title}”`);
+    void added.then(task => { if (task) ui.showToast(`Added “${task.title}”`); });
   };
 
   return (

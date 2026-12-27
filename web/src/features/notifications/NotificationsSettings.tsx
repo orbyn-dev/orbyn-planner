@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useReminderPermission } from "../../state/store";
+import { useEffect, useState } from "react";
 import { usePrefs } from "../../state/prefs";
 import { Icon } from "../../ui/primitives/Icon";
 import { NotAvailable, Planned } from "../../ui/product/Planned";
@@ -55,13 +56,33 @@ export function QuietHoursNotSaved({ saved, onDiscard, onRetry }: { saved: { fro
  */
 export function NotificationsSettings() {
   const { prefs, setPrefs } = usePrefs();
-  const [permission, setPermission] = useState<PermissionState>(permissionState);
+  const native = useReminderPermission();
+  const [permission, setPermission] = useState<PermissionState>(native ? "default" : permissionState);
+  useEffect(() => {
+    if (!native) return;
+    let current = true;
+    const refresh = () => void native(false).then(value => {
+      if (current) setPermission(value.permission);
+    });
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => { current = false; clearInterval(timer); };
+  }, [native]);
   const [asking, setAsking] = useState(false);
   const on = prefs.reminders && permission === "granted";
   const blocked = permission === "denied";
 
   const toggle = async (wanted: boolean) => {
     if (!wanted) return setPrefs({ reminders: false });
+    if (native) {
+      setAsking(true);
+      try {
+        const { permission: state } = await native(true);
+        setPermission(state);
+        setPrefs({ reminders: state === "granted" });
+      } finally { setAsking(false); }
+      return;
+    }
     let state = permissionState();
     if (state === "default") {
       setAsking(true);
