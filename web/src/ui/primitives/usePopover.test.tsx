@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -24,6 +24,14 @@ describe("usePopover", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Anchor" })).toHaveFocus();
+  });
+
+  it("closes on a Mac drag-region press even when Tauri consumes mousedown", () => {
+    render(<><Demo /><div className="topbar-drag" data-tauri-drag-region>Window drag area</div></>);
+    fireEvent.pointerDown(screen.getByText("outside"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByText("Window drag area"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("a click outside closes; a click inside does not", async () => {
