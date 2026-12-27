@@ -79,14 +79,19 @@ export class TokenStore {
     this.over.push(isOver);
   }
 
+  /** Drop a retiring runtime's in-memory copy without signing the device out. */
+  release(): void {
+    this.generation += 1;
+    this.session = null;
+    this.emit();
+  }
+
   /**
    * Ends this tab's session. In storage only `owner`'s goes (this tab's own unless given): what is there may be another account's by
    * now, so a tab with no session removes nothing.
    */
   async clear(owner: SessionOwner | null = this.session): Promise<void> {
-    this.generation += 1;
-    this.session = null;
-    this.emit();
+    this.release();
     if (!owner) return;
     try {
       await this.keys.clearSession({ accountId: owner.accountId, deviceId: owner.deviceId });

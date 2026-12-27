@@ -59,6 +59,8 @@ export interface SocketLike {
 }
 
 export interface SyncOptions {
+  /** The desktop owner schedules whole passes in its bounded command queue. */
+  exclusive?: (cycle: () => Promise<CycleReport>) => Promise<CycleReport>;
   /** Opens the live socket; the browser's WebSocket by default. */
   socket?: (url: string) => SocketLike;
   /** Holds `hold` for as long as it should run, only in the one tab that gets the lock; Web Locks by default. */
@@ -151,7 +153,7 @@ export class SyncController {
     this.stopped = false;
     this.update({ phase: "idle" });
     const memory = this.services.keys.inMemory;
-    if (typeof BroadcastChannel !== "undefined" && !memory) {
+    if (typeof BroadcastChannel !== "undefined" && !memory && !this.options.exclusive) {
       this.status = new BroadcastChannel(STATUS_CHANNEL);
       this.status.onmessage = (e: MessageEvent) => {
         // A follower shows what the leader tab last reported.
@@ -269,7 +271,8 @@ export class SyncController {
     const signal = (this.signal = { aborted: false });
     this.update({ phase: "syncing", error: null });
     try {
-      const report: CycleReport = await runCycle(this.services, session, this.store, undefined, signal);
+      const cycle = () => runCycle(this.services, session, this.store, undefined, signal);
+      const report = await (this.options.exclusive ? this.options.exclusive(cycle) : cycle());
       if (signal.aborted || this.stopped) return; // stopped meanwhile (a sign-out): the result is not used
       this.retry = 0;
       const dropped = [...this.state.dropped, ...report.dropped];
@@ -334,7 +337,10 @@ export class SyncController {
       return;
     }
     this.socket = ws;
-    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
+    ws.onopen = () => {
+      if (this.stopped || this.socket !== ws || this.services.tokens.token() !== token) return ws.close();
+      ws.send(JSON.stringify({ type: "auth", token }));
+    };
     ws.onmessage = (event) => {
       let message: SyncServerMessage;
       try {
@@ -379,7 +385,7 @@ export class SyncController {
       window.removeEventListener("offline", this.onOffline);
     }
     if (ws) {
-      ws.onclose = null;
+      ws.onopen = ws.onmessage = ws.onclose = null;
       ws.close();
     }
   }
