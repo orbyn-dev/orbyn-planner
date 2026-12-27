@@ -27,7 +27,7 @@ it("renders only the changed Today row after completing a task and none after an
     const view = render(<ClockProvider value={() => now}><App store={store} /></ClockProvider>);
     expect(screen.getAllByRole("checkbox", { name: /^Complete Task / })).toHaveLength(45);
     const changed = tasks[44]!.id;
-    const untouched = tasks[0]!.id;
+    const untouched = tasks[20]!.id; // the first ones by title are in Focus now
     const beforeChanged = counts.get(changed) ?? 0;
     const beforeUntouched = counts.get(untouched) ?? 0;
     expect(beforeChanged).toBeGreaterThan(0);

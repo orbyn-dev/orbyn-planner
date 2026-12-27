@@ -89,11 +89,12 @@ Deep pass (Today, calendar, tasks) was complete at the first run; the refresh ab
 | `p-today-overnight` Today · Events across midnight | `features/today/TodayPage.tsx:87-109` | partial | `p-today-overnight-{light,dark,dim}-side.png` (+ -1440) | layout and "Until 06:00" / "Started yesterday 22:00" rows agree; the frame's Today 8 and Coming up 11 are not derivable from its rows (frame data; ours 7 and 12) |
 | `p-today-overnight-long` Today · Events across several days | `features/today/TodayPage.tsx:87-109` | partial | `p-today-overnight-long-{light,dark,dim}-side.png` (+ -1440) | the all-day row reads "Conference: Lisbon · day 3 of 5" with "Work" where the frame reads "Conference: Lisbon" with "Thu 5 Nov – Mon 9 Nov"; the frame lists 4 days in "Next 7 days" and no Progress block; counts come from rows the frame does not draw |
 | `p-today-no-name` Today · No name | `features/today/TodayPage.tsx:150` | matched | `p-today-no-name-{light,dark,dim}-side.png` (+ -1440) | agrees in all three themes at both widths, including "Good morning" and the "On this device" pill |
-| `tf-today`, `tf-today-medium`, `tf-today-narrow`, `tf-today-phone` Projects in focus | `features/today/ProjectFocus.tsx, TodayPage.tsx` | not checked yet | – | only the Projects in focus section is built from these frames; the current task stays beside the day on a wide sheet, so the section comes before it |
+| `tf-today`, `tf-today-medium`, `tf-today-narrow`, `tf-today-phone` Focus now, current task and Projects in focus | `features/today/FocusNow.tsx, CurrentTask.tsx, ProjectFocus.tsx, TodayPage.tsx` | not checked yet | – | the number tiles stay above; the week's names and the fold of old overdue tasks are not built yet |
+| `tf-focus-states` Focus now with one task, and with none | `features/today/FocusNow.tsx` | not checked yet | – | built from the frame's values |
 | `tf-project-states` Project card states | `features/today/ProjectFocus.tsx, ProjectChart.tsx` | not checked yet | – | built from the frame's values |
 | `tf-projects-empty` No projects chosen, and no projects | `features/today/ProjectFocus.tsx` | not checked yet | – | built from the frame's values; also shown before any choice when no goal is in the next 30 days |
 | `tf-choose`, `tf-choose-full` Choose projects | `features/today/ChooseProjects.tsx` | not checked yet | – | built from the frame's values |
-| `tf-loading` Loading projects | `features/today/ProjectFocus.tsx` | not checked yet | – | as many placeholders as cards to come once the projects are known, three before that; bars after 400 ms |
+| `tf-loading` Loading Focus now and projects | `features/today/FocusNow.tsx, ProjectFocus.tsx, TodayPage.tsx` | not checked yet | – | three rows and the current task's box; as many project placeholders as cards to come once the projects are known, three before that; bars after 400 ms |
 
 ### Tasks
 

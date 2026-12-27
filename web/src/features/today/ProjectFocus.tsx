@@ -3,8 +3,6 @@ import { dateKey, parseDue } from "../../core/planner/dates";
 import { statusOf } from "../../core/planner/taskStatus";
 import type { PlannerState, Project, Task } from "../../core/planner/types";
 import { useSlow } from "../../lib/useSlow";
-import { usePlannerAccountId } from "../../state/account";
-import { useFollowedChoice } from "../../state/followedChoice";
 import { useRouter } from "../../state/router";
 import { usePlannerSelector } from "../../state/store";
 import { Icon } from "../../ui/primitives/Icon";
@@ -12,14 +10,14 @@ import { Swatch } from "../../ui/product/Swatch";
 import { useUi } from "../../ui/product/UiProvider";
 import { ProjectDialog, projectProgress, projectStatus, tasksOf, type ProjectStatus } from "../projects";
 import { ChooseProjects } from "./ChooseProjects";
-import { activeTask, byDue } from "./CurrentTask";
-import { followedProjects, goalDetail } from "./followed";
+import { byTies } from "./focus";
+import { goalDetail } from "./followed";
 import { ProjectChart } from "./ProjectChart";
+import { useAddTask } from "./useAddTask";
 
 const STATUS_WORDS: Record<ProjectStatus, string> = { done: "Done", late: "Late", blocked: "Blocked", behind: "Behind", on_track: "On track" };
 const NEEDS_ATTENTION = new Set<ProjectStatus>(["late", "blocked", "behind"]);
 
-const soonest = (a: Task, b: Task) => byDue(a, b) || a.id.localeCompare(b.id);
 const sameTasks = (a: Task[], b: Task[]) => a.length === b.length && a.every((task, i) => task === b[i]);
 
 /** One followed project. It takes the day, not the time, and keeps its own task list, so its history is rebuilt only when one of those changes. */
@@ -33,23 +31,13 @@ const ProjectCard = memo(function ProjectCard({ project, day }: { project: Proje
     return { progress: projectProgress(tasks, project, now), status: projectStatus(tasks, project, now), detail: goalDetail(project.goal, now) };
   }, [tasks, project, day]);
   const { current, next, blocked } = useMemo(() => {
-    const open = tasks.filter((t) => !t.done).sort(soonest);
-    const current = open.find(activeTask);
+    const open = tasks.filter((t) => !t.done).sort(byTies);
+    const current = open.find((t) => statusOf(t) === "in_progress");
     return { current, next: open.find((t) => t !== current && statusOf(t) !== "blocked"), blocked: open.filter((t) => statusOf(t) === "blocked") };
   }, [tasks]);
 
-  // Adding the first task takes the Add task button away. Focus then goes to the project's name, unless it is already somewhere.
   const name = useRef<HTMLButtonElement>(null);
-  const adding = useRef(false);
-  useEffect(() => {
-    if (ui.newTaskOpen || !adding.current) return;
-    adding.current = false;
-    if (!document.activeElement || document.activeElement === document.body) name.current?.focus();
-  }, [ui.newTaskOpen]);
-  const addTask = () => {
-    adding.current = true;
-    ui.openNewTask({ projectId: project.id });
-  };
+  const addTask = useAddTask(useCallback(() => name.current, []));
 
   const openProject = () => navigate(`/projects/${project.id}`);
   const link = (text: string, onClick: () => void) => <button type="button" className="link-btn pf-link" onClick={onClick}>{text}</button>;
@@ -65,7 +53,7 @@ const ProjectCard = memo(function ProjectCard({ project, day }: { project: Proje
       {progress ? <ProjectChart name={project.name} progress={progress} detail={detail} /> : (
         <div className="pf-none">
           <span>No tasks yet</span>
-          <button type="button" className="ghost sm" onClick={addTask}><Icon name="plus" small />Add task</button>
+          <button type="button" className="ghost sm" onClick={() => addTask({ projectId: project.id })}><Icon name="plus" small />Add task</button>
         </div>
       )}
       {progress && status !== "done" && (
@@ -83,15 +71,13 @@ const ProjectCard = memo(function ProjectCard({ project, day }: { project: Proje
 const BARS = [["44%", "var(--sp-10)"], ["62%", "var(--sp-8)"], ["100%", "calc(var(--sp-70) + var(--sp-2))"], ["70%", "var(--sp-8)"], ["56%", "var(--sp-8)"]] as const;
 
 /** Up to three projects followed on Today, each with its chart and what is happening in it (tf-today, tf-project-states, tf-projects-empty, tf-loading). */
-export function ProjectFocus({ now }: { now: Date }) {
+export function ProjectFocus({ followed, choose, now }: { followed: Project[]; choose: (ids: string[]) => void; now: Date }) {
   const heading = useId();
   const ready = usePlannerSelector((s) => s.ready);
   const projectsKnown = usePlannerSelector((s) => s.ready || !!s.coverage?.metadata);
   const projects = usePlannerSelector((s) => s.projects);
-  const [chosen, choose] = useFollowedChoice(usePlannerAccountId());
   const [dialog, setDialog] = useState<"choose" | "new" | null>(null);
   const day = dateKey(now);
-  const followed = useMemo(() => followedProjects(projects, chosen, parseDue(day).date), [projects, chosen, day]);
   const active = useMemo(() => projects.filter((p) => !p.archived), [projects]);
   // Projects arrive before every task does: then the placeholders are as many as the cards will be.
   const placeholders = ready ? 0 : projectsKnown ? followed.length : 3;

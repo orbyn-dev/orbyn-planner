@@ -2576,51 +2576,53 @@ body:has(.modal-back) .titlebar { z-index: 41; }
 .today-cols .bh { padding: var(--sp-14) 0 var(--sp-4); }
 .today-cols .blk > .bh:first-child { padding-top: 0; }
 .today-cols .blk { gap: 0; }
-.today-cols .active-row[aria-current] {
-  margin-inline: calc(-1 * var(--sp-10)); padding-inline: var(--sp-10);
-  border: 0; border-radius: var(--r-8);
-}
-.active-row[aria-current] .what { font-weight: var(--fw-medium); }
-/* Today shares the sheet scroller across the plan, current task and week. */
+/* Today shares the sheet scroller. Its sections fill the columns in reading order: Focus now and the current task, projects, day and week. */
 .cols.today-cols {
   overflow: visible;
-  flex: none; align-items: start; gap: var(--sp-24);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  grid-template-rows: min-content min-content 1fr;
+  flex: none; align-items: start; gap: var(--sp-26) var(--sp-32);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
 }
-.today-cols .aside { grid-column: 1; }
+/* Focus now (tf-today, tf-focus-states, tf-loading). */
+.fn-row { display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-56); padding: 0 var(--sp-10); margin: 0 calc(-1 * var(--sp-10)); border-radius: var(--r-9); }
+li.fn-row:is(:hover, .on) { background: var(--sel); }
+.fn-row label { flex: none; display: grid; place-items: center; }
+.fn-row .what { flex: 1; min-width: 0; min-height: var(--sp-44); display: flex; flex-direction: column; justify-content: center; border-radius: var(--r-6); }
+.fn-row .what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-row.on .what span { font-weight: var(--fw-medium); }
+.fn-row small { font-size: var(--fs-12-5); line-height: 17px; color: var(--t3); }
+.fn-row .meta { flex: none; font-size: var(--fs-12); color: var(--t3); font-variant-numeric: tabular-nums; }
+.fn-row .amber { color: var(--amber-text); }
+.fn-box { flex: none; width: var(--sp-16); height: var(--sp-16); }
+.fn-empty { display: flex; align-items: center; gap: var(--sp-14); min-height: var(--sp-56); color: var(--t3); }
 .today-card {
-  grid-column: 2; grid-row: 2 / span 2; min-width: 0; overflow-wrap: anywhere;
+  min-width: 0; overflow-wrap: anywhere;
   display: flex; flex-direction: column; align-items: stretch;
-  padding: var(--sp-16); border: var(--bw) solid var(--line); border-radius: var(--r-12);
-  background: var(--raise); color: var(--t1);
+  padding: var(--sp-16); border: var(--bw) solid var(--line2); border-radius: var(--r-12);
+  color: var(--t1);
 }
 .today-card h2 { margin: var(--sp-10) 0 var(--sp-2); font-size: var(--fs-16); font-weight: var(--fw-medium); }
 .today-card h2:first-child { margin-top: 0; }
 .today-card p { color: var(--t3); font-size: var(--fs-12); }
-.today-card .line, .today-card > .ghost { margin-top: var(--sp-16); }
+.today-card .line { margin-top: var(--sp-16); }
 .today-card .line { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .today-card .current-project { color: var(--t2); text-align: left; }
 .today-card .current-step { gap: var(--sp-10); }
 .today-card .current-step input { flex: none; }
 .today-card .amber { color: var(--amber-text); }
-.today-card .ghost { align-self: start; color: var(--t1); background: none; border: var(--bw) solid var(--line2); border-radius: var(--r-8); }
-.today-card .ghost:hover { background: var(--sel); }
 .current-project, .current-step { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
-.current-project .t2 { margin-left: auto; }
+.current-project .t3 { margin-left: auto; }
 .current-step { min-height: var(--sp-32); flex-wrap: nowrap; cursor: pointer; }
 .current-step input:checked + span { text-decoration: line-through; color: var(--t2); }
 .today-cols .row { min-height: var(--sp-44); padding-block: 0; }
 .today-cols .kv.wk { height: var(--sp-32); }
 .today-cols .kv > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .today-cols .kv.wk > span { flex: none; }
-.today-cols:not(.wide-time) .row:not(.active-row) { grid-template-columns: var(--sp-40) var(--sp-16) minmax(0, 1fr) auto; }
+.today-cols:not(.wide-time) .row { grid-template-columns: var(--sp-40) var(--sp-16) minmax(0, 1fr) auto; }
 .today-cols .row .time { font-family: inherit; font-size: var(--fs-12); }
 .today-cols .blk ul { gap: 0; }
 .today-cols .row .meta { max-width: var(--sp-120); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.today-cols .row.active-row { grid-template-columns: var(--sp-16) minmax(0, 1fr) auto; }
-.active-row:hover, .active-row[aria-current] { background: var(--sel); }
-.today-cols .active-row .what { width: 100%; min-height: var(--sp-40); text-align: left; }
+.today-card .ghost[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.today-card[aria-busy] { gap: var(--sp-14); min-height: calc(var(--sp-280) + var(--sp-4)); }
 /* Reserve one note row during the first index read. */
 .current-notes[aria-busy] { padding-bottom: var(--sp-44); }
 .today-card .note-links { display: flex; justify-content: space-between; gap: var(--sp-8); align-items: center; min-height: var(--sp-44); }
@@ -2632,19 +2634,12 @@ body:has(.modal-back) .titlebar { z-index: 41; }
 @keyframes today-appear { from { opacity: 0; } }
 @media (min-width: 768px) {
   .sheet-main[data-tight] .today-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-cols {
-    grid-template-columns: minmax(var(--sp-320), 1fr) minmax(var(--sp-380), var(--sp-520)) var(--sp-240);
-    grid-template-rows: auto;
-  }
-  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-card { grid-row: 2; }
-  .sheet-grid:not(.has-panel) .sheet-main[data-wide] .today-cols .aside { grid-column: 3; }
 }
-.sheet-main[data-narrow] .today-cols, .sheet-main[data-tight] .today-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-.sheet-main[data-narrow] .today-card { grid-column: 1; grid-row: 1; }
+.sheet-main[data-narrow] .today-cols, .sheet-main[data-tight] .today-cols { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 767px) {
-  .today-card .current-step, .today-card :is(button, a), .today-cols .active-row label, .today-cols .active-row .what { min-height: var(--sp-44); min-width: var(--sp-44); }
-  .today-cols .row.active-row { grid-template-columns: var(--sp-44) minmax(0, 1fr) auto; }
-  .today-cols .active-row label { display: grid; place-items: center; }
+  .today-card .current-step, .today-card :is(button, a), .fn-row label { min-height: var(--sp-44); min-width: var(--sp-44); }
+  /* The box stays where it is drawn; only the place to touch grows. */
+  .fn-row label { margin-inline: calc(-1 * var(--sp-14)); }
 }
 /* A project's number line and progress chart on Today (tf-chart-read, tf-project-states). */
 .pc-sum { display: grid; color: var(--t3); font-size: var(--fs-12-5); font-variant-numeric: tabular-nums; }
@@ -2700,13 +2695,13 @@ body:has(.modal-back) .titlebar { z-index: 41; }
 .pf-empty { min-height: var(--sp-56); }
 @media (max-width: 767px) {
   /* One column on every phone, also at 720 to 767 px. */
-  .cols.today-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .today-cols .today-card { grid-column: 1; grid-row: 1; }
+  /* With the header's own 8 px, 24 px between its buttons and Focus now. */
+  .cols.today-cols { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-24); padding-top: var(--sp-16); }
   .pf-cards { grid-template-columns: minmax(0, 1fr); }
   .pf-head { flex-wrap: wrap; gap: 0 var(--sp-12); }
   .pf-legend { order: 1; width: 100%; }
   .pf-key:first-child { margin-left: 0; }
-  .pf .ghost { min-height: var(--sp-44); }
+  :is(.pf, .fn-empty) .ghost { min-height: var(--sp-44); }
 }
 @media (max-width: 767px), (pointer: coarse) {
   .pf-wait { min-height: calc(var(--sp-280) + var(--sp-32)); }
