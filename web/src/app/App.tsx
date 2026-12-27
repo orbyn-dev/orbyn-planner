@@ -243,7 +243,7 @@ function Shell() {
       >
         Skip to content
       </a>
-      <ShellShortcuts setup={showFirstRun}>
+      <ShellShortcuts setup={showFirstRun} newEvent={path === "/calendar" ? activePageAction?.onClick : undefined}>
         {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
         <Sidebar setup={showFirstRun} width={sideWidth} onWidthChange={setSideWidth} />
       </ShellShortcuts>

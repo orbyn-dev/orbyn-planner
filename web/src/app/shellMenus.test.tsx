@@ -225,3 +225,40 @@ it("keeps the selected day shortcut after closing its keyboard menu", async () =
   fireEvent.keyDown(day, { key: "e", altKey: true, metaKey: true });
   expect(screen.getByLabelText("When")).toHaveValue("Tue 29 Dec, 11:00 – 12:00");
 });
+
+it("keeps selected shortcuts and sidebar menus out of the welcome steps", async () => {
+  localStorage.removeItem("orbyn-planner.first-run.local");
+  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => now, broadcast: false });
+  await store.ready;
+  render(<ClockProvider value={() => now}><App store={store} /></ClockProvider>);
+  await screen.findByRole("region", { name: "Welcome to Orbyn Planner" });
+  act(() => { store.addList("Work", "c2"); });
+  for (const item of [button("Tuesday 29 December"), button("Work"), button("Inbox")]) {
+    item.focus();
+    for (const key of ["n", "e"]) fireEvent.keyDown(item, { key, altKey: true, metaKey: true });
+    fireEvent.contextMenu(item);
+    fireEvent.keyDown(item, { key: "ContextMenu" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+});
+
+it.each(["shortcut", "Today", "Calendar", "New task"])("uses the displayed day for New event from %s", async (source) => {
+  await open();
+  fireEvent.click(button("Tuesday 29 December"));
+  await screen.findByRole("heading", { name: "Tuesday 29 December" });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  if (source === "shortcut") fireEvent.keyDown(window, { key: "e", shiftKey: true, metaKey: true });
+  else {
+    fireEvent.contextMenu(source === "New task" ? button(source) : tab(source));
+    choose("New event");
+  }
+  expect(screen.getByLabelText("When")).toHaveValue("Wed 30 Dec, 11:00 – 12:00");
+});
+
+it("announces reassigned shortcuts separately from menu item names", async () => {
+  await open();
+  act(() => { setShortcut("new-event", "alt+meta+j"); });
+  fireEvent.contextMenu(tab("Today"));
+  expect(screen.getByRole("menuitem", { name: "New event" })).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+J");
+});

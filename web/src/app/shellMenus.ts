@@ -2,10 +2,11 @@ import { createContext, useContext, type KeyboardEventHandler, type MouseEventHa
 import { dateOf, MONTHS, shortDay } from "../core/planner/dates";
 import { LIST_COLOURS, type ListColour, type PlannerCalendar, type PlannerStore, type TaskList } from "../core/planner/types";
 import type { ShortcutId } from "../core/shortcuts/actions";
+import { ariaShortcut } from "../lib/shortcuts";
 import { pageView } from "../state/pageViews";
 import type { useRouter } from "../state/router";
 import { setSettingsTarget } from "../state/settingsTarget";
-import { shortcutText } from "../state/shortcuts";
+import { getShortcuts, shortcutText } from "../state/shortcuts";
 import type { ContextItem } from "../ui/primitives/ContextMenu";
 import { chooseTheme, currentChoice, setDarkTheme, type ThemeChoice } from "../ui/theme";
 import type { useUi } from "../ui/product/UiProvider";
@@ -35,8 +36,10 @@ const colours: Record<ListColour, string> = { c1: "Blue", c2: "Green", c3: "Purp
 export function menuItems(target: Target, action: (id: ShortcutId) => Run | undefined, store: PlannerStore,
   router: ReturnType<typeof useRouter>, ui: ReturnType<typeof useUi>): ContextItem[] {
   const state = store.getState();
+  const shortcuts = getShortcuts();
+  const hint = (id: ShortcutId) => ({ shortcut: shortcutText(id, shortcuts), ariaKeys: ariaShortcut(shortcuts[id]) });
   const item = (label: string, id: ShortcutId, run = action(id)): Choice =>
-    ({ label, shortcut: shortcutText(id), onSelect: run, disabled: !run });
+    ({ label, ...hint(id), onSelect: run, disabled: !run });
   const view = (label: string, id: ShortcutId) => ({ ...item(label, id), checked: pageView() === id });
   const theme = () => ({
     label: "Theme",
@@ -64,7 +67,7 @@ export function menuItems(target: Target, action: (id: ShortcutId) => Run | unde
     case "back": case "forward": {
       const entries = target === "back" ? router.backEntries : router.forwardEntries;
       return entries.map(({ path, steps }, index) => ({
-        label: pageName(path, state), shortcut: index === 0 ? shortcutText(target) : null, onSelect: () => router.go(steps),
+        label: pageName(path, state), ...(index === 0 && hint(target)), onSelect: () => router.go(steps),
       }));
     }
     case "bell": return [item("Open Notifications", "notifications"), "-", item("Mark all as read", "mark-all-read")];

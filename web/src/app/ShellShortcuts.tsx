@@ -9,6 +9,7 @@ import { requestShell, type ShellRequest } from "../state/shellRequests";
 import { hasMacShortcuts, isRecordingShortcut, matchShortcut } from "../state/shortcuts";
 import { useStore } from "../state/store";
 import { dialogBackgroundLocked, subscribeDialogBackground } from "../ui/primitives/useDialog";
+import { popoverOpen } from "../ui/primitives/usePopover";
 import { useUi } from "../ui/product/UiProvider";
 import { useContextMenuHost } from "../ui/primitives/ContextMenu";
 import { menuItems, ShellMenuContext } from "./shellMenus";
@@ -16,7 +17,7 @@ import { getSidebarSnapshot } from "./sidebarControls";
 
 const shellKeys = SHORTCUT_ACTIONS.filter((action) => action.group !== "selected").map((action) => action.id);
 
-export function ShellShortcuts({ setup, children }: { setup: boolean; children: ReactNode }) {
+export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; newEvent?: () => void; children: ReactNode }) {
   const ui = useUi();
   const router = useRouter();
   const store = useStore();
@@ -49,7 +50,7 @@ export function ShellShortcuts({ setup, children }: { setup: boolean; children: 
     switch (id) {
       case "search": return () => ui.openSearch();
       case "new-task": return () => ui.openNewTask();
-      case "new-event": return () => ui.openNewEvent();
+      case "new-event": return newEvent ?? (() => ui.openNewEvent());
       case "new-project": return () => open("/projects", { kind: id });
       case "new-list": return () => open("/lists", { kind: id });
       case "inbox": return () => {
@@ -68,7 +69,7 @@ export function ShellShortcuts({ setup, children }: { setup: boolean; children: 
       case "projects-done": return () => open("/projects", { kind: "projects-show", show: "done" });
       case "mark-all-read": return () => markAllRead();
     }
-  }, [ui, router, store, markAllRead]);
+  }, [ui, router, store, markAllRead, newEvent]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -89,7 +90,7 @@ export function ShellShortcuts({ setup, children }: { setup: boolean; children: 
       }
 
       // Signing in from the planner leaves the shell mounted behind the account screens.
-      if (overlay) return;
+      if (overlay || popoverOpen()) return;
       const id = matchShortcut(event, shellKeys);
       if (!id) return;
       event.preventDefault();
@@ -111,7 +112,7 @@ export function ShellShortcuts({ setup, children }: { setup: boolean; children: 
       onContextMenu: handlers.onContextMenu,
       onKeyDown(event) {
         handlers.onKeyDown(event);
-        if (!event.defaultPrevented) selected?.(event);
+        if (!event.defaultPrevented && !popoverOpen()) selected?.(event);
       },
     };
   };

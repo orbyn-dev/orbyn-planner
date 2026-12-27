@@ -10,7 +10,7 @@
 .context-menu hr { border: 0; height: var(--bw); background: var(--line); margin: var(--sp-5) var(--sp-8); }
 .context-menu button {
   display: flex; align-items: center; width: 100%; height: var(--sp-26); padding: 0 var(--sp-8);
-  border: 0; border-radius: var(--r-6); background: transparent; white-space: nowrap; cursor: default; outline: none;
+  border: 0; border-radius: var(--r-6); background: transparent; white-space: nowrap; cursor: default;
 }
 .context-menu button:focus, .context-menu button[aria-expanded="true"] { background: var(--sel); }
 .context-menu button:disabled { color: var(--t3); }

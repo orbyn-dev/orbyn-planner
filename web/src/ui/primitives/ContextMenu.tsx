@@ -1,12 +1,14 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { isDesktop } from "../../lib/platform";
 import { isApple } from "../../lib/shortcuts";
+import { usePopoverPresence } from "./usePopover";
 import { Portal } from "./Portal";
 
 export type ContextItem = "-" | {
   label: string;
   onSelect?: () => void;
   shortcut?: string | null;
+  ariaKeys?: string;
   checked?: boolean;
   disabled?: boolean;
   swatch?: string;
@@ -34,6 +36,7 @@ export function useContextMenu(label: string, items: () => readonly ContextItem[
 export function useContextMenuHost(enabled = true) {
   const [opening, setOpening] = useState<Opening | null>(null);
   if (!enabled && opening) setOpening(null);
+  usePopoverPresence(!!opening);
   const sequence = useRef(0);
   const root = useRef<HTMLDivElement>(null);
 
@@ -149,6 +152,7 @@ type PanelProps = {
   anchor: Opening["anchor"];
   close: () => void;
   back?: () => void;
+  onEnter?: () => void;
 };
 
 function swatchColour(value: string) {
@@ -156,9 +160,13 @@ function swatchColour(value: string) {
   return /^c\d+$/.test(value) ? `var(--${value})` : value;
 }
 
-function Panel({ keyboard, label, items, anchor, close, back }: PanelProps) {
+function Panel({ keyboard, label, items, anchor, close, back, onEnter }: PanelProps) {
+  const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [child, setChild] = useState<Submenu | null>(null);
+  const pending = useRef<number | undefined>(undefined);
+  const cancelHover = () => window.clearTimeout(pending.current);
+  useLayoutEffect(() => cancelHover, []);
   const search = useRef({ text: "", time: 0 });
   const checks = items.filter((item) => item !== "-" && item.checked !== undefined).length;
   const nested = !!back;
@@ -171,6 +179,7 @@ function Panel({ keyboard, label, items, anchor, close, back }: PanelProps) {
   }, [anchor, nested, keyboard]);
 
   function choose(item: Choice, button: HTMLButtonElement, index: number) {
+    cancelHover();
     if (item.disabled) return;
     if (item.items?.length) {
       setChild({ button, item, index, keyboard: true });
@@ -182,6 +191,7 @@ function Panel({ keyboard, label, items, anchor, close, back }: PanelProps) {
   }
 
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
+    cancelHover();
     event.stopPropagation();
     const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -220,25 +230,34 @@ function Panel({ keyboard, label, items, anchor, close, back }: PanelProps) {
 
   return (
     <>
-      <div className="context-menu" data-submenu={nested || undefined} ref={ref} role="menu" aria-label={label} tabIndex={-1} onKeyDown={keyDown}>
+      <div className="context-menu" data-submenu={nested || undefined} ref={ref} role="menu" aria-label={label} tabIndex={-1} onMouseEnter={onEnter} onKeyDown={keyDown}>
         {items.map((item, index) => {
           if (item === "-") return <hr key={index} />;
+          const hintId = item.shortcut && !item.ariaKeys ? `${id}-key-${index}` : undefined;
           const submenu = !!item.items?.length;
           const role = item.checked === undefined ? "menuitem" : checks > 1 ? "menuitemradio" : "menuitemcheckbox";
           return (
             <button type="button" key={index} tabIndex={-1} role={role} aria-label={item.label}
+              aria-keyshortcuts={item.ariaKeys} aria-describedby={hintId}
               aria-checked={item.checked} disabled={item.disabled} aria-haspopup={submenu ? "menu" : undefined}
               aria-expanded={submenu ? child?.index === index : undefined}
               onMouseEnter={(event) => {
-                if (item.disabled || event.currentTarget === child?.button) return;
-                event.currentTarget.focus({ preventScroll: true });
-                setChild(submenu ? { button: event.currentTarget, item, index, keyboard: false } : null);
+                cancelHover();
+                const button = event.currentTarget;
+                if (item.disabled || button === child?.button) return;
+                const enter = () => {
+                  button.focus({ preventScroll: true });
+                  setChild(submenu ? { button, item, index, keyboard: false } : null);
+                };
+                // Allow a diagonal trip across another row to the open submenu.
+                if (child) pending.current = window.setTimeout(enter, 200);
+                else enter();
               }}
               onClick={(event) => choose(item, event.currentTarget, index)}>
               {checks > 0 && <span className="context-tick">{item.checked && <svg className="ic" aria-hidden="true" viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-6" /></svg>}</span>}
               {item.swatch && <span className="context-dot" style={{ background: swatchColour(item.swatch) }} />}
               <span className="context-label">{item.label}</span>
-              {item.shortcut && <span className="context-key">{item.shortcut}</span>}
+              {item.shortcut && <span id={hintId} className="context-key">{item.shortcut}</span>}
               {submenu && <svg className="ic" aria-hidden="true" viewBox="0 0 12 12"><path d="m4.5 2.5 3.5 3.5-3.5 3.5" /></svg>}
             </button>
           );
@@ -246,7 +265,8 @@ function Panel({ keyboard, label, items, anchor, close, back }: PanelProps) {
       </div>
       {child?.item.items && (
         <Panel key={child.index} keyboard={child.keyboard} label={child.item.label} items={child.item.items} anchor={child.button} close={close}
-          back={() => {
+          onEnter={cancelHover} back={() => {
+            cancelHover();
             setChild(null);
             child.button.focus({ preventScroll: true });
           }} />

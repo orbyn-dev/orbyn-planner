@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { discardRequestsOutside } from "./shellRequests";
+import { hasMacShortcuts } from "./shortcuts";
 
 type HistoryEntries = readonly { path: string; steps: number }[];
 
@@ -65,8 +67,10 @@ class NavigationHistory {
   }
 
   private publish(): void {
+    const path = this.target.location.pathname;
+    if (path !== this.snapshot.path && hasMacShortcuts()) discardRequestsOutside(path);
     this.snapshot = {
-      path: this.target.location.pathname,
+      path,
       backEntries: this.recent(-1),
       forwardEntries: this.recent(1),
       canGoBack: !this.pending && this.index > 0,

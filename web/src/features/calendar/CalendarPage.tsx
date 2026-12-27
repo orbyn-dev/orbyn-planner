@@ -135,7 +135,6 @@ function CalendarGrid() {
     if (request) consumeShellRequest(request);
   }, [request]);
 
-  // A sidebar day picked while Calendar was opening takes precedence over a pending view.
   const [answered, setAnswered] = useState<typeof asked>(null);
   if (asked && asked !== answered) {
     setAnswered(asked);

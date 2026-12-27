@@ -112,3 +112,23 @@ it("matches only on Mac desktop and suspends matches during recording", () => {
   vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   expect(matchShortcut(event, ["today"])).toBeNull();
 });
+
+it.each(["Enter", " ", "Tab", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"])(
+  "leaves modified %j to editable fields while allowing Command letters and digits", (key) => {
+    const named = key === " " ? "space" : key.replace("Arrow", "").toLowerCase();
+    expect(setShortcut("search", "ctrl+alt+meta+" + named)).toBe(true);
+    const editor = document.createElement("div");
+    editor.setAttribute("contenteditable", "true");
+    const child = editor.appendChild(document.createElement("span"));
+    for (const field of [document.createElement("input"), document.createElement("textarea"), child]) {
+      const press = (key: string, altKey = false) => {
+        const event = new KeyboardEvent("keydown", { key, metaKey: true, altKey, ctrlKey: altKey });
+        field.dispatchEvent(event);
+        return matchShortcut(event, ["search", "new-task", "tasks"]);
+      };
+      expect(press(key, true)).toBeNull();
+      expect(press("n")).toBe("new-task");
+      expect(press("2")).toBe("tasks");
+    }
+  },
+);
