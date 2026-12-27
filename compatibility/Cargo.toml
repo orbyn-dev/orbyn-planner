@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "planner-compatibility"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "planner-compatibility"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+orbyn-planner = { path = "../../orbyn-engine/crates/orbyn-planner" }
+orbyn-sync = { path = "../../orbyn-engine/crates/orbyn-sync" }
+jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
+serde_json = "1"
