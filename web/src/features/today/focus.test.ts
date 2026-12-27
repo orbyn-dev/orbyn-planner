@@ -123,6 +123,19 @@ describe("focusTasks", () => {
     expect(run([task("weekly", { due: "2026-11-07", repeat, completions: ["2026-10-31T09:00:00.000Z"] })])).toEqual(["weekly: Due today"]);
   });
 
+  it("says Due today, not Next, for a followed project's task due today", () => {
+    expect(run([inOrbyn("a", { due: "2026-11-07" })])).toEqual(["a: Due today"]);
+  });
+
+  it("treats a missing or unknown status as to do", () => {
+    const due = "2026-11-07";
+    expect(run([task("none", { due }), task("null", { due, status: null }), task("odd", { due, status: "waiting" })])).toEqual(["none: Due today", "null: Due today", "odd: Due today"]);
+  });
+
+  it("chooses a project's next task by priority when the due dates are equal", () => {
+    expect(run([inOrbyn("a", { priority: "low" }), inOrbyn("b", { priority: "high" })])).toEqual(["b: Next in Orbyn"]);
+  });
+
   it("turns Due today into Late at midnight", () => {
     const tasks = [task("a", { due: "2026-11-07" })];
     expect(run(tasks, [], new Date(2026, 10, 7, 23, 59))).toEqual(["a: Due today"]);
