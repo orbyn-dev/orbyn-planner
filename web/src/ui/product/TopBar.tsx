@@ -41,10 +41,10 @@ export function TopBar({
       <button {...(mac && toggleProps)} type="button" className="icon-btn" aria-label={sideHidden ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={!sideHidden} onClick={onToggle}>
         <Icon name="sidebar" />
       </button>
-      <button {...(mac && canBack && backProps)} type="button" className={canBack ? "icon-btn" : "icon-btn dim"} aria-label="Back" disabled={!canBack} onClick={canBack ? onBack : undefined}>
+      <button {...(mac && (canBack ? backProps : { title: backProps?.title }))} type="button" className={canBack ? "icon-btn" : "icon-btn dim"} aria-label="Back" disabled={!canBack} onClick={canBack ? onBack : undefined}>
         <Icon name="left" />
       </button>
-      <button {...(mac && canForward && forwardProps)} type="button" className={canForward ? "icon-btn" : "icon-btn dim"} aria-label="Forward" disabled={!canForward} onClick={canForward ? onForward : undefined}>
+      <button {...(mac && (canForward ? forwardProps : { title: forwardProps?.title }))} type="button" className={canForward ? "icon-btn" : "icon-btn dim"} aria-label="Forward" disabled={!canForward} onClick={canForward ? onForward : undefined}>
         <Icon name="right" />
       </button>
     </>

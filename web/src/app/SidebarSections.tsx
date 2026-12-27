@@ -1,3 +1,4 @@
+import { useShellMenu } from "./shellMenus";
 import { useCallback, useMemo } from "react";
 import { addDays, dateKey, dateOf } from "../core/planner/dates";
 import { expandEvents } from "../core/planner/occurrences";
@@ -15,7 +16,7 @@ import { MonthGrid } from "../ui/product/MonthGrid";
 import { useUi } from "../ui/product/UiProvider";
 import { calendarActions, dayActions, listActions } from "./sidebarActions";
 
-function onItemKey(event: React.KeyboardEvent<HTMLButtonElement>, actions: Partial<Record<ShortcutId, () => void>>, ready: boolean) {
+function onItemKey(event: React.KeyboardEvent<HTMLElement>, actions: Partial<Record<ShortcutId, () => void>>, ready: boolean) {
   if (event.currentTarget !== document.activeElement || dialogBackgroundLocked()) return;
   const id = matchShortcut(event.nativeEvent, Object.keys(actions) as ShortcutId[]);
   if (!id || (!ready && id !== "selected-open")) return;
@@ -32,6 +33,7 @@ const SHOWN_LISTS = 8;
 /** The month: days with events are dotted, and a day opens in Calendar. */
 export function SideMonth() {
   const ui = useUi();
+  const menu = useShellMenu();
   const ready = usePlannerSelector((state) => state.ready);
   const events = usePlannerSelector((state) => state.events);
   const calendars = usePlannerSelector((state) => state.calendars);
@@ -55,7 +57,7 @@ export function SideMonth() {
     <section aria-label="Month" className="side-month">
       <MonthGrid value="" today={today} weekStart={prefs.weekStart} label="Open a day in Calendar" marks={marks}
         onPick={(day) => dayActions(day, ui, navigate)["selected-open"]()}
-        onDayKeyDown={(event, day) => onItemKey(event, dayActions(day, ui, navigate), ready)}
+        dayMenu={(day) => menu(day, { day }, (event) => onItemKey(event, dayActions(day, ui, navigate), ready))}
       />
     </section>
   );
@@ -63,6 +65,7 @@ export function SideMonth() {
 
 /** Inbox, then the person's lists, each with its open tasks; a zero count is hidden. */
 export function SideLists() {
+  const menu = useShellMenu();
   const ready = usePlannerSelector((state) => state.ready);
   const lists = usePlannerSelector((state) => state.lists);
   const tasks = usePlannerSelector((state) => state.tasks);
@@ -86,7 +89,7 @@ export function SideLists() {
             className={current === list.id ? "nav on" : "nav"}
             aria-current={current === list.id ? "page" : undefined}
             onClick={actions["selected-open"]}
-            onKeyDown={(event) => onItemKey(event, actions, ready)}
+            {...menu(list.name, { list }, (event) => onItemKey(event, actions, ready))}
           >
             {list.isInbox ? <Icon name="inbox" /> : <span className="side-mark" aria-hidden="true"><span className="sw" style={{ background: `var(--${list.colour})` }} /></span>}
             <span className="lbl">{list.name}</span>
@@ -94,7 +97,7 @@ export function SideLists() {
           </button>
         );
       })}
-      <button type="button" className="nav" onClick={() => navigate("/lists")}>
+      <button {...menu("All lists", "lists")} type="button" className="nav" onClick={() => navigate("/lists")}>
         <Icon name="list" />
         <span className="lbl">All lists</span>
       </button>
@@ -106,6 +109,7 @@ export function SideLists() {
 export function SideCalendars() {
   const { navigate } = useRouter();
   const store = useStore();
+  const menu = useShellMenu();
   const ready = usePlannerSelector((state) => state.ready);
   const calendars = usePlannerSelector((state) => state.calendars);
   if (calendars.length === 0) return null;
@@ -123,7 +127,7 @@ export function SideCalendars() {
             disabled={!ready}
             className="nav side-cal"
             onClick={actions["selected-toggle-calendar"]}
-            onKeyDown={(event) => onItemKey(event, actions, ready)}
+            {...menu(c.name, { calendar: c }, (event) => onItemKey(event, actions, ready))}
           >
             <span className="side-tick" style={c.visible ? { background: `var(--${c.colour})`, borderColor: "transparent" } : undefined} aria-hidden="true">{c.visible && <Icon name="check2" />}</span>
             <span className="lbl">{c.name}</span>

@@ -16,6 +16,7 @@ export type ContextItem = "-" | {
 type Point = { left: number; top: number };
 type Opening = {
   id: number;
+  label: string;
   anchor: Point | HTMLElement;
   items: readonly ContextItem[];
   trigger: HTMLElement;
@@ -25,7 +26,14 @@ type Opening = {
 let dismiss: (() => void) | undefined;
 
 export function useContextMenu(label: string, items: () => readonly ContextItem[]) {
+  const { bind, menu } = useContextMenuHost();
+  return { ...bind(label, items), menu };
+}
+
+/** A collection of triggers shares one portal and one set of outside listeners. */
+export function useContextMenuHost(enabled = true) {
   const [opening, setOpening] = useState<Opening | null>(null);
+  if (!enabled && opening) setOpening(null);
   const sequence = useRef(0);
   const root = useRef<HTMLDivElement>(null);
 
@@ -67,28 +75,32 @@ export function useContextMenu(label: string, items: () => readonly ContextItem[
     };
   }, [opening]);
 
-  function open(event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, anchor: Opening["anchor"]) {
-    // Same gate as hasMacShortcuts. UI primitives cannot import state.
-    if (!isDesktop() || !isApple() || event.defaultPrevented) return;
-    const entries = items();
-    if (!entries.length) return;
-    event.preventDefault();
-    event.stopPropagation();
-    dismiss?.();
-    const trigger = event.currentTarget;
-    const focused = document.activeElement;
-    const previous = focused instanceof HTMLElement && focused !== document.body ? focused : trigger;
-    setOpening({ id: ++sequence.current, anchor, items: entries, previous, trigger });
-  }
-
-  function onContextMenu(event: MouseEvent<HTMLElement>) {
-    open(event, { left: event.clientX, top: event.clientY });
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-      open(event, event.target instanceof HTMLElement ? event.target : event.currentTarget);
+  function bind(label: string, items: () => readonly ContextItem[]) {
+    function open(event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, anchor: Opening["anchor"]) {
+      // Same gate as hasMacShortcuts. UI primitives cannot import state.
+      if (!enabled || !isDesktop() || !isApple() || event.defaultPrevented) return;
+      const entries = items();
+      if (!entries.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss?.();
+      const trigger = event.currentTarget;
+      const focused = document.activeElement;
+      const previous = focused instanceof HTMLElement && focused !== document.body ? focused : trigger;
+      setOpening({ label, id: ++sequence.current, anchor, items: entries, previous, trigger });
     }
+
+    function onContextMenu(event: MouseEvent<HTMLElement>) {
+      open(event, { left: event.clientX, top: event.clientY });
+    }
+
+    function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+        open(event, event.target instanceof HTMLElement ? event.target : event.currentTarget);
+      }
+    }
+
+    return { onContextMenu, onKeyDown };
   }
 
   const menu: ReactNode = opening && (
@@ -97,11 +109,11 @@ export function useContextMenu(label: string, items: () => readonly ContextItem[
         event.preventDefault();
         event.stopPropagation();
       }}>
-        <Panel key={opening.id} keyboard={opening.anchor instanceof HTMLElement} label={label} items={opening.items} anchor={opening.anchor} close={() => dismiss?.()} />
+        <Panel key={opening.id} keyboard={opening.anchor instanceof HTMLElement} label={opening.label} items={opening.items} anchor={opening.anchor} close={() => dismiss?.()} />
       </div>
     </Portal>
   );
-  return { onContextMenu, onKeyDown, menu };
+  return { bind, menu };
 }
 
 function place(menu: HTMLElement, anchor: Opening["anchor"], nested: boolean) {

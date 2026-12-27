@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { consumeShellRequest, peekShellRequest, subscribeShellRequests } from "../../state/shellRequests";
+import { usePageView } from "../../state/pageViews";
 import { hasMacShortcuts } from "../../state/shortcuts";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useNow } from "../../state/clock";
@@ -21,6 +22,7 @@ export function ProjectsPage() {
   const { table } = useContentFlags();
   const now = useNow();
   const [show, setShow] = useState<"active" | "done">("active");
+  usePageView(`projects-${show}`);
   const [find, setFind] = useState("");
   const [creating, setCreating] = useState(false);
   const phone = useMediaQuery(PHONE_QUERY);

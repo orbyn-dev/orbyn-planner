@@ -1,3 +1,4 @@
+import { useShellMenu } from "./shellMenus";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browserStorage } from "../lib/browserStorage";
 import { isDesktop } from "../lib/platform";
@@ -28,6 +29,7 @@ function readSidebarPinned(): boolean {
  * Collapsed, it is a 48 px rail with New task, Lists and Settings.
  */
 export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
+  const menu = useShellMenu();
   const ui = useUi();
   const shortcuts = useShortcuts();
   const hint = hasMacShortcuts() ? shortcutText("new-task", shortcuts) : isDesktop() ? shortcutHint("N") : null;
@@ -77,15 +79,15 @@ export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidt
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
       {!phone && (
         <>
-          <button type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={keys} title={shortcutTitle("New task", hint)} disabled={!ready || setup} onClick={() => ui.openNewTask()}>
+          <button {...menu("New task", "new")} type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={keys} title={shortcutTitle("New task", hint)} disabled={!ready || setup} onClick={() => ui.openNewTask()}>
             <Icon name="plus" />
             <span className="side-label">New task</span>
             {hint && <kbd className="side-label">{hint}</kbd>}
           </button>
-          {pinned ? <div className="side-scroll"><SideMonth /><SideLists /><SideCalendars /></div> : <NavLink item={LISTS} collapsed />}
+          {pinned ? <div className="side-scroll"><SideMonth /><SideLists /><SideCalendars /></div> : <NavLink item={LISTS} contextMenu="lists" collapsed />}
         </>
       )}
-      <div className="sb-foot"><NavLink item={SETTINGS} collapsed={!pinned} /></div>
+      <div className="sb-foot"><NavLink item={SETTINGS} contextMenu={phone ? undefined : "settings"} collapsed={!pinned} /></div>
     </aside>
   );
 }
