@@ -13,6 +13,18 @@ From `desktop/src-tauri`, run `cargo build --locked --release -p orbyn-planner-m
 
 Pairing and revocation are unavailable as MCP tools. Windows Credential Manager, macOS Keychain or Linux Secret Service protects the local credential. There is no plaintext fallback. Never pass credentials in arguments or environment variables. Treat this as a local user trust boundary. A process with the same user's access to that credential store may use the credential. This is not cryptographic per-app isolation or an Engineering approval gate.
 
+### macOS setup
+
+Use the same macOS login for Planner and the MCP client. Build on the Mac with native Node and Rust for Apple silicon or Intel. For the [experimental owner package](owner-package.md), keep the two executables together inside the app. With the app in Applications, open Planner and run the following in Terminal.
+
+```sh
+adapter="/Applications/Orbyn Planner.app/Contents/MacOS/orbyn-planner-mcp"
+"$adapter" check-package
+"$adapter" pair
+```
+
+Use the absolute path above as the client’s stdio command with no arguments. If Keychain prompts, check which executable is asking before granting access. For a standard desktop build use the separate release adapter described above and skip the package check.
+
 ## Tool surface
 
 All tool names start with `orbyn_planner_`. Unknown properties are refused at the top level and inside placements, changes, checklist steps and recurrence rules. Caller arguments cannot supply a profile, grant or command name.
@@ -122,8 +134,7 @@ executable and the Planner `web` directory in `ORBYN_PLANNER_FIXTURE_EXE`
 and `ORBYN_PLANNER_FIXTURE_WEB`. Run
 `cargo test --locked -p orbyn-core --lib disposable_planner_owner_milestone -- --ignored`
 in the matching Engineering workspace. The test uses disposable named pipes
-on Windows and a private socket directory on Unix. On Unix, use a short
-absolute temporary directory so the socket fits the platform path limit.
+on Windows and a private socket directory on Unix. On macOS the fixture creates a private directory under `/private/tmp` to fit the socket path limit. On other Unix systems use a short absolute temporary directory.
 The separate `disposable_planner_loopback_milestone` uses an ephemeral IPv4
 loopback port and the same encrypted framing. It never substitutes for a
 failed native transport check.

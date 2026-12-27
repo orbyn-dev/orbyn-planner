@@ -32,7 +32,13 @@ fn name(id: u128) -> String {
 }
 #[cfg(unix)]
 fn dir(id: u128) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("p-{id:032x}"))
+    // macOS TMPDIR can exceed sockaddr_un's 104 bytes with the random suffix.
+    // The listener exclusively creates this random directory with mode 0700.
+    #[cfg(target_os = "macos")]
+    let root = std::path::PathBuf::from("/private/tmp");
+    #[cfg(not(target_os = "macos"))]
+    let root = std::env::temp_dir();
+    root.join(format!("p-{id:032x}"))
 }
 
 impl server::Dispatch for TestBridge {
@@ -213,4 +219,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("unknown fixture mode".into()),
     }
     Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[tokio::test]
+async fn macos_fixture_accepts_a_native_socket() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let (tx, _rx) = mpsc::channel(1);
+    let listener = native(id, [0; 32], tx).unwrap();
+    let path = dir(id).join("ipc");
+    let connection = tokio::net::UnixStream::connect(&path).await;
+    listener.abort();
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir(id)).unwrap();
+    connection.unwrap();
 }

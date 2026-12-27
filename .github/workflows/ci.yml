@@ -468,3 +468,7 @@ jobs:
           npm ci --prefix ../../web
           cargo clippy --workspace --locked -- -D warnings
           cargo test --workspace --locked
+      - name: Check native macOS MCP fixture
+        if: env.RUN == 'true' && runner.os == 'macOS'
+        working-directory: desktop/src-tauri
+        run: cargo test --locked -p orbyn-planner-mcp --example cross_app macos_fixture_accepts_a_native_socket

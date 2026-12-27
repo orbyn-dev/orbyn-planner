@@ -167,3 +167,15 @@ it("routes the mounted mailbox through durable commands and stops on teardown", 
   expect(responses).toMatchObject([{ paired: true }, { local: "saved" }, { tasks: [{ title: "Release" }] }]);
   expect((await open()).getState().tasks).toHaveLength(1);
 });
+
+it("continues after an idle poll but stops when the desktop mailbox is unavailable", async () => {
+  const invoke = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(false)
+    .mockRejectedValue(new Error("unexpected extra poll"));
+  const dispatch = vi.fn();
+  const failed = vi.fn();
+  const stop = mountPlannerBridge({ dispatch }, { invoke }, failed);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  stop?.();
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(dispatch).not.toHaveBeenCalled();
+});

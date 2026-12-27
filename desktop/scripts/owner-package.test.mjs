@@ -10,10 +10,11 @@ const versions = Array(5).fill("0.1.0");
 const target = fileURLToPath(new URL("../src-tauri/target/", import.meta.url));
 for (const [os, triple, bundle, bin] of [
   ["win32","x86_64-pc-windows-msvc","nsis",""],
+  ["darwin","x86_64-apple-darwin","app","Orbyn Planner.app/Contents/MacOS"],
   ["darwin","aarch64-apple-darwin","app","Orbyn Planner.app/Contents/MacOS"],
   ["linux","x86_64-unknown-linux-gnu","deb","usr/bin"],
 ]) {
-  test("locked native staging, mismatch and interrupted recovery on " + os, () => {
+  test("locked native staging, mismatch and interrupted recovery on " + triple, () => {
     const p = plan(os, triple, engine, versions);
     assert.equal(p.bundle,bundle);
     assert.equal(p.bin,bin);

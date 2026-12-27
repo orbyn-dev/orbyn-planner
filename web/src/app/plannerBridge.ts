@@ -36,9 +36,9 @@ export function mountPlannerBridge(
   };
   const poll = async () => {
     while (!stopped) {
-      const job = await send({ kind: "next" }) as Job | { shutdown: true } | null;
-      if (!job) continue;
-      if ("shutdown" in job) { onFailure?.(); return; }
+      const job = await send({ kind: "next" }) as Job | { shutdown: true } | null | false;
+      if (job === null) continue;
+      if (job === false || "shutdown" in job) { onFailure?.(); return; }
       const result = stopped ? { error: "planner_unavailable" } : await process(job);
       await send({ kind: "finish", id: job.id, result });
     }
