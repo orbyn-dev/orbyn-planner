@@ -202,9 +202,6 @@ export function SettingsPage() {
               </div>
               <CalendarForms />
               <UnsupportedRepeats />
-              <span className="t3" style={{ fontSize: "var(--fs-12-5)" }}>
-                Subscribed calendars are read from their link in this browser, once an hour while Orbyn Planner is open. Some servers don’t allow that yet.
-              </span>
             </>
           ) : category === "Privacy" ? (
             <>

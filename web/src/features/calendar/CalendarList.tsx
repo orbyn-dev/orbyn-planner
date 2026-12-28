@@ -7,7 +7,7 @@ import { LIST_COLOURS, type ListColour, type PlannerCalendar } from "../../core/
 import { Swatch } from "../../ui/product/Swatch";
 import { NEEDS_ENGINE } from "../../lib/engine";
 import { NOT_SUPPORTED } from "../../core/planner/ics";
-import { FeedError, feedAddress, refreshCalendar, subscriptionsAvailable } from "../../state/subscriptions";
+import { FeedError, feedAddress, refreshCalendar, subscriptionsAvailable, useFeedMode } from "../../state/subscriptions";
 
 const COLOUR_NAMES: Record<ListColour, string> = { c1: "Blue", c2: "Green", c3: "Purple", c4: "Orange" };
 
@@ -112,6 +112,19 @@ export function CalendarList() {
   );
 }
 
+export function FeedNotice() {
+  const mode = useFeedMode();
+  if (mode !== "browser" && mode !== "engine") return <span className="t3">{mode}.</span>;
+  return (
+    <span className="t3" style={{ fontSize: "var(--fs-12-5)" }}>
+      {mode === "engine"
+        ? "The Orbyn server receives the feed link and reads the calendar contents."
+        : "Your browser reads the feed directly from the calendar provider."}{" "}
+      Orbyn Planner refreshes subscribed calendars once an hour while it’s open.
+    </span>
+  );
+}
+
 /** The forms to add a calendar or subscribe to one. */
 export function CalendarForms({ onDone }: { onDone?: () => void }) {
   const store = useStore();
@@ -165,6 +178,7 @@ export function CalendarForms({ onDone }: { onDone?: () => void }) {
             <>
               <label htmlFor="cal-url">Subscribe by link</label>
               <input id="cal-url" className="field" type="url" placeholder="https://example.com/holidays.ics" value={url} onChange={(e) => setUrl(e.target.value)} aria-describedby={problem ? "cal-url-problem" : undefined} />
+              <FeedNotice />
               {problem && <p id="cal-url-problem" className="err" role="alert">{problem}</p>}
             </>
           )}
@@ -174,6 +188,7 @@ export function CalendarForms({ onDone }: { onDone?: () => void }) {
           </div>
         </form>
       )}
+      {mode !== "subscribe" && subscriptionsAvailable() && <FeedNotice />}
     </>
   );
 }

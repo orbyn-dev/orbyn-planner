@@ -123,6 +123,7 @@ describe("First run", () => {
     await start();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await userEvent.click(screen.getByRole("radio", { name: "Subscribe to a calendar feed" }));
+    expect(screen.getByText(/Your browser reads the feed directly from the calendar provider/)).toBeVisible();
     await userEvent.type(screen.getByRole("textbox", { name: "Feed address" }), "https://calendar.example.com/feed.ics");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("region", { name: "First run, step 3 of 3" });

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiError, NEEDS_ENGINE, NEEDS_SIGN_IN, configuredEngine, fetchFeedViaEngine, inDesktopApp } from "../data/remote/feeds";
-import { sessionToken, setSessionToken } from "../data/account/session";
+import { sessionToken, setSessionToken, subscribeSession } from "../data/account/session";
 import { IcsError, MAX_FEED_BYTES, parseIcs } from "../core/planner/ics";
 import { usePlannerSelector, useStore } from "./store";
 import type { FeedEvent, PlannerCalendar, PlannerStore } from "../core/planner/types";
@@ -74,10 +74,23 @@ const REFUSALS: Record<string, string> = {
 export const subscriptionsAvailable = (engine: string | null = configuredEngine()) => engine !== null || !inDesktopApp();
 
 /**
- * Fetches an ICS feed. With an engine configured the engine fetches it (it checks the address and
- * the size); otherwise the browser does, which many servers do not allow (no CORS headers; the
- * error says so), and which the desktop app cannot do at all.
+ * Who reads a feed. The engine does for a signed-in device (it checks the address and the size). Otherwise the browser does, which many
+ * servers do not allow (no CORS headers; the error says so), and which the desktop app cannot do at all.
  */
+function feedRoute(engine: string | null, token: string | null) {
+  if (engine !== null && token !== null) return { mode: "engine", engine, token } as const;
+  if (!inDesktopApp()) return { mode: "browser" } as const;
+  return { mode: engine === null ? NEEDS_ENGINE : NEEDS_SIGN_IN } as const;
+}
+
+function currentFeedMode() {
+  return feedRoute(configuredEngine(), sessionToken()).mode;
+}
+
+export function useFeedMode() {
+  return useSyncExternalStore(subscribeSession, currentFeedMode);
+}
+
 export async function fetchFeed(
   url: string,
   fetchFn: typeof fetch = fetch,
@@ -85,13 +98,11 @@ export async function fetchFeed(
   token: string | null = sessionToken(),
 ): Promise<FeedEvent[]> {
   const address = feedAddress(url);
-  // The engine fetches only for a signed-in, trusted device. Signed out, the web page reads the feed
-  // itself; the desktop app cannot, so it asks for sign-in.
-  if (engine !== null && token === null && inDesktopApp()) throw new FeedError(`${NEEDS_SIGN_IN}.`);
-  if (engine !== null && token !== null) {
+  const route = feedRoute(engine, token);
+  if (route.mode === "engine") {
     let text: string;
     try {
-      text = await fetchFeedViaEngine(engine, address, token, fetchFn);
+      text = await fetchFeedViaEngine(route.engine, address, route.token, fetchFn);
     } catch (error) {
       if (error instanceof ApiError) {
         // The engine no longer accepts this session: forget the token here, so later refreshes take the signed-out path.
@@ -102,7 +113,7 @@ export async function fetchFeed(
     }
     return parseText(text);
   }
-  if (inDesktopApp()) throw new FeedError(`${NEEDS_ENGINE}.`);
+  if (route.mode !== "browser") throw new FeedError(`${route.mode}.`);
   let response: Response;
   try {
     response = await fetchFn(address, { cache: "no-store" });

@@ -11,6 +11,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { firstRunDoneForTests } from "../../test-setup";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setSessionToken } from "../../data/account/session";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
@@ -544,6 +545,56 @@ describe("Calendars (in Settings)", () => {
     await userEvent.type(within(dialog).getByLabelText("Name"), "Work");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add calendar" }));
     expect(store.getState().calendars.map((c) => c.name)).toEqual(["Home", "Work"]);
+  });
+
+  it.each([
+    ["", "Subscriptions need the Orbyn engine."],
+    ["https://engine.invalid", "Sign in to subscribe to calendars."],
+  ])("explains why desktop cannot read feeds with engine '%s' while signed out", async (engine, message) => {
+    await open();
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.stubEnv("VITE_ENGINE_URL", engine);
+    try {
+      await openManage();
+      expect(screen.getByText(message)).toBeVisible();
+      expect(screen.queryByText(/Your browser reads the feed/)).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([false, true])("shows the next feed reader in Settings and before Subscribe (signed in: %s)", async (signedIn) => {
+    const engine = "https://engine.invalid";
+    const url = "https://calendar.invalid/feed.ics";
+    const request = vi.fn(async () => signedIn ? Response.json({ status: 200, body: feedBody }) : new Response(feedBody));
+    await open({ fetchImpl: request });
+    vi.stubEnv("VITE_ENGINE_URL", engine);
+    try {
+      await openManage();
+      const direct = /Your browser reads the feed directly from the calendar provider/;
+      const proxy = /The Orbyn server receives the feed link and reads the calendar contents/;
+      expect(screen.getByText(direct)).toBeVisible();
+      act(() => setSessionToken("fixture"));
+      expect(screen.getByText(proxy)).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Subscribe to a calendar" }));
+      if (!signedIn) act(() => setSessionToken(null));
+      await userEvent.type(screen.getByLabelText("Name"), "Holidays");
+      await userEvent.type(screen.getByLabelText("Subscribe by link"), url);
+      const subscribe = screen.getByRole("button", { name: "Subscribe" });
+      expect(within(subscribe.closest("form")!).getByText(signedIn ? proxy : direct)).toBeVisible();
+      expect(request).not.toHaveBeenCalled();
+      await userEvent.click(subscribe);
+      if (signedIn) {
+        expect(request).toHaveBeenCalledWith(engine + "/v1/feeds/fetch", expect.objectContaining({ method: "POST", body: JSON.stringify({ url }) }));
+      } else {
+        expect(request).toHaveBeenCalledWith(url, expect.anything());
+      }
+    } finally {
+      act(() => setSessionToken(null));
+      vi.unstubAllEnvs();
+    }
   });
 
   it("subscribes by link and shows the feed's events read-only", async () => {
