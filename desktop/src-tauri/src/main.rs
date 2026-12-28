@@ -57,7 +57,7 @@ fn open_link(url: String) -> Result<(), String> {
     if !is_web_link(&parsed) {
         return Err("only http and https links open".to_string());
     }
-    tauri_plugin_opener::open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
+    open::that_detached(parsed.as_str()).map_err(|e| e.to_string())
 }
 
 /// The largest export the page may hand over: far more than any planner holds, so a bug can't fill a disk.
@@ -299,9 +299,7 @@ fn main() {
     tauri::Builder::default()
         // Remembers the window's size, position and whether it is maximised between runs.
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        // Used by `open_link` only: the plugin's own commands are not in any capability, so the page cannot reach them.
-        .plugin(tauri_plugin_opener::init())
-        // Used by `save_export` only, the same way.
+        // Used by `save_export` only: the plugin's own commands are not in any capability, so the page cannot reach them.
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![open_link, save_export, desktop_shell, show_window])
         .menu(menu)
