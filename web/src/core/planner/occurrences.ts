@@ -50,7 +50,7 @@ function repeating(event: CalendarEvent, from: string, to: string): Occurrence[]
 
 /**
  * An event written in another time zone repeats at the same wall time there. Its dates are found in
- * that zone, a day either side of the range, and each is then converted to the viewer's time, so a
+ * that zone with room for the event span and zone differences, then converted to the viewer's time so a
  * change of daylight saving in either place moves it correctly.
  */
 function zoned(event: CalendarEvent, from: string, to: string, viewer: string): Occurrence[] {
@@ -77,14 +77,15 @@ function zonedUncached(event: CalendarEvent, from: string, to: string): Occurren
   const zone = event.zone!;
   const out: Occurrence[] = [];
   const length = Math.max(lengthMinutes(event.start, event.end), 0);
+  const span = Math.max(daysBetween(event.start, event.end), 0);
   const base = event.repeat
-    ? seriesOccurrences(event.repeat, addWall(from, -2), addWall(to, 2)).map((date) => shiftTo(event, date))
+    ? seriesOccurrences(event.repeat, addWall(from, -span - 2), addWall(to, 2)).map((date) => shiftTo(event, date))
     : [{ start: event.start, end: event.end }];
   for (const w of base) {
     const start = wallToLocal(zone, w.start) ?? w.start;
     let end = wallToLocal(zone, w.end) ?? w.end;
-    // A start inside a skipped hour moves forward by the gap; an end that then lands before it keeps the written length.
-    if (end < start) end = addWall(start, 0, length);
+    // A start inside a skipped hour moves forward by the gap; an end that then lands at or before it keeps the written length.
+    if (end <= start) end = addWall(start, 0, length);
     if (start.slice(0, 10) <= to && lastDayOf(start, end, false) >= from) out.push({ event, date: start.slice(0, 10), start, end, allDay: false });
   }
   return out;
