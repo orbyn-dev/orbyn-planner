@@ -23,13 +23,13 @@ export function NewTaskDialog() {
   const projects = usePlannerSelector((state) => state.projects);
   const ui = useUi();
   const now = useNow();
+  const { prefs } = usePrefs();
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, ui.closeNewTask);
 
   const inbox = lists.find((l) => l.isInbox);
   const [title, setTitle] = useState("");
-  const [due, setDue] = useState<When | null>(() => ui.newTaskDefaults.due ? parseWhen(ui.newTaskDefaults.due, now, "task") : null);
-  const { prefs } = usePrefs();
+  const [due, setDue] = useState<When | null>(() => ui.newTaskDefaults.due ? parseWhen(ui.newTaskDefaults.due, now, "task", prefs.weekStart) : null);
   const day = due?.startDay ?? "";
   const time = due?.startTime ?? "";
   const [chosenList, setListId] = useState(ui.newTaskDefaults.listId ?? inbox?.id);

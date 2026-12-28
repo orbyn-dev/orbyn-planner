@@ -1,4 +1,4 @@
-import { MONTHS, addDays, formatDueLong, makeDue, startOfDay, startOfWeek } from "../../core/planner/dates";
+import { MONTHS, addDays, formatDueLong, makeDue, startOfDay, nextWeek, type WeekStart } from "../../core/planner/dates";
 import { DAYS, type Day, type Frequency, type Repeat } from "../../core/planner/repeat";
 import type { Priority } from "../../core/planner/types";
 
@@ -106,13 +106,14 @@ const isAcronym = (token: string) => token.length > 1 && /^[A-Z]+$/.test(token);
  * "every". Full weekday names, today, tomorrow, "next week" and ISO dates count anywhere. An ALL CAPS
  * word (SAT, MAY) is never a date.
  *
- * A weekday means its next occurrence after today; "next friday" is that day in the following
- * Monday to Sunday week. A time with no day means today, or tomorrow once it has passed.
+ * A weekday means its next occurrence after today; "next friday" is that day in the following week.
+ * A time with no day means today, or tomorrow once it has passed.
  */
 export function parseQuickAdd(
   text: string,
   now: Date,
   lists: readonly { id: string; name: string }[],
+  weekStart: WeekStart,
 ): QuickAddResult {
   const raw = text.trim().replace(/\s+/g, " ");
   const tokens = raw === "" ? [] : raw.split(" ");
@@ -206,11 +207,11 @@ export function parseQuickAdd(
       day = addDays(today, 1);
       drop(i);
     } else if (word === "next" && next(i) === "week") {
-      day = addDays(startOfWeek(today), 7);
+      day = nextWeek(today, weekStart);
       drop(i, i + 1);
     } else if (word === "next" && (FULL_WEEKDAYS.has(next(i)) || SHORT_WEEKDAYS.has(next(i)))) {
       const target = FULL_WEEKDAYS.get(next(i)) ?? SHORT_WEEKDAYS.get(next(i))!;
-      day = addDays(startOfWeek(today), 7 + ((target + 6) % 7));
+      day = nextWeek(today, weekStart, target);
       drop(i, i + 1);
     } else if (FULL_WEEKDAYS.has(word) || (SHORT_WEEKDAYS.has(word) && !isAcronym(token) && plausible(i, i))) {
       const target = FULL_WEEKDAYS.get(word) ?? SHORT_WEEKDAYS.get(word)!;

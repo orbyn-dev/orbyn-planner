@@ -1,11 +1,16 @@
 /** Register before navigating: even a cached page can finish before the command reply. */
 export async function navigatePage(send, handlers, socket, sessionId, url, timeoutMs = 15000) {
+  const earlyLoads = [];
+  let destination;
   let onLoad;
   let onClose;
   let deadline;
+  const matches = (load) => load.frameId === destination.frameId && load.loaderId === destination.loaderId;
   const loaded = new Promise((resolve) => {
-    onLoad = (message) => {
-      if (message.sessionId === sessionId && message.method === "Page.loadEventFired") resolve();
+    onLoad = ({ sessionId: source, method, params }) => {
+      if (source !== sessionId || method !== "Page.lifecycleEvent" || params.name !== "load") return;
+      if (!destination) earlyLoads.push(params);
+      else if (matches(params)) resolve();
     };
     handlers.add(onLoad);
   });
@@ -15,9 +20,10 @@ export async function navigatePage(send, handlers, socket, sessionId, url, timeo
     socket.addEventListener("close", onClose);
   });
   try {
-    await Promise.race([Promise.all([send("Page.navigate", { url }, sessionId).then((result) => {
-      if (result.errorText) throw new Error(`Chromium navigation failed: ${result.errorText}`);
-    }), loaded]), interrupted]);
+    await Promise.race([send("Page.setLifecycleEventsEnabled", { enabled: true }, sessionId), interrupted]);
+    destination = await Promise.race([send("Page.navigate", { url }, sessionId), interrupted]);
+    if (destination.errorText) throw new Error(`Chromium navigation failed: ${destination.errorText}`);
+    if (!earlyLoads.some(matches)) await Promise.race([loaded, interrupted]);
   } finally {
     clearTimeout(deadline);
     handlers.delete(onLoad);

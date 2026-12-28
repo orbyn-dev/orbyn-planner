@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { resolve, join, extname, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { navigatePage } from "./navigation.mjs";
 
 const { values } = parseArgs({ options: { dist: { type: "string" }, browser: { type: "string" }, out: { type: "string" } } });
 if (!values.dist || !values.browser || !values.out) throw new Error("Pass --dist build/directory --browser existing/chromium --out result.json");
@@ -115,12 +116,7 @@ try {
       await send("Page.enable", {}, sessionId);
       await send("Emulation.setDeviceMetricsOverride", { width, height: 820, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem('orbyn-planner.local-only','1');localStorage.setItem('orbyn-planner.first-run.local','done');localStorage.setItem('orbyn-planner.sidebar',${JSON.stringify(pinned ? "expanded" : "collapsed")});${mode === "browser" ? "" : `window.__TAURI_INTERNALS__={invoke:async()=>false};Object.defineProperty(navigator,'platform',{value:${JSON.stringify(mode === "mac" ? "MacIntel" : "Win32")}});Object.defineProperty(navigator,'userAgent',{value:${JSON.stringify(mode === "mac" ? "Mozilla/5.0 (Macintosh; Intel Mac OS X)" : "Mozilla/5.0 (Windows NT 10.0)")}});`}` }, sessionId);
-      const loaded = new Promise((done, reject) => {
-        const timer = setTimeout(() => { events.delete(handler); reject(new Error("Page load timed out")); }, 15000);
-        const handler = message => { if (message.sessionId === sessionId && message.method === "Page.loadEventFired") { clearTimeout(timer); events.delete(handler); done(); } };
-        events.add(handler);
-      });
-      await Promise.all([loaded, send("Page.navigate", { url: `${origin}/today` }, sessionId)]);
+      await navigatePage(send, events, socket, sessionId, `${origin}/today`);
       await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('.app .side .side-new')||document.getElementById('boot')){if(Date.now()>deadline)throw Error('Workspace did not become visible: '+document.body.innerText);await new Promise(requestAnimationFrame);}})()`);
       const themeScripts = { light: "document.documentElement.dataset.theme = 'light'", dark: "document.documentElement.dataset.theme = 'dark'", dim: "document.documentElement.dataset.theme = 'dim'" };
       await evaluate(sessionId, themeScripts[theme]);
@@ -149,14 +145,7 @@ try {
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     await send("Page.enable", {}, sessionId);
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, sessionId);
-    let timer, handler;
-    const loaded = new Promise((done, reject) => {
-      timer = setTimeout(() => reject(new Error("Account fixture navigation timed out")), 15000);
-      handler = message => { if (message.sessionId === sessionId && message.method === "Page.loadEventFired") done(); };
-      events.add(handler);
-    });
-    try { await Promise.all([loaded, send("Page.navigate", { url: `${origin}/__public` }, sessionId)]); }
-    finally { clearTimeout(timer); events.delete(handler); }
+    await navigatePage(send, events, socket, sessionId, `${origin}/__public`);
     const account = await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(document.readyState!=='complete'||!document.querySelector('.public-page')){if(Date.now()>deadline)throw Error('Account fixture did not load');await new Promise(requestAnimationFrame);}return{bodyPadding:getComputedStyle(document.body).paddingTop,pagePadding:getComputedStyle(document.querySelector('.public-page')).paddingTop,top:document.querySelector('.public-page').getBoundingClientRect().top};})()`);
     // The account page is a desktop viewport: 24 px page padding plus the 44 px Windows titlebar.
     assert.equal(account.bodyPadding, "0px"); assert.equal(account.pagePadding, "68px"); assert.equal(account.top, 0);

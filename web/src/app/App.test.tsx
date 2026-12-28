@@ -90,6 +90,16 @@ describe("navigation", () => {
     expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
   });
 
+  it("shows every Settings category while the sidebar is collapsed, whatever was typed to find one", async () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    const sidebar = within(screen.getByRole("navigation", { name: "Settings" }));
+    await userEvent.type(sidebar.getByRole("textbox", { name: "Find a setting" }), "xyz");
+    expect(sidebar.queryByRole("button", { name: "Tags" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(sidebar.getByRole("button", { name: "Tags" })).toBeInTheDocument();
+  });
+
   it("starts with a skip link that moves focus to the content", async () => {
     render(<App />);
     await userEvent.tab();

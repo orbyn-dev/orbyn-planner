@@ -19,7 +19,7 @@ function Landing({ go }: { go: (s: AuthScreen) => void }) {
       <span className="t3">Orbyn Planner</span>
       <h1>Your tasks and calendar,<br />in one calm place</h1>
       <p>
-        Plan your day, keep lists, and share them with the people you live and work with. Simple enough for anyone, from a shopping list to a product launch.
+        Plan your day and keep lists. Simple enough for anyone, from a shopping list to a product launch.
       </p>
       <div className="public-actions">
         <a className="ghost" href={PLANNER_PAGE_URL}>See how it works</a>

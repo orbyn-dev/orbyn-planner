@@ -51,7 +51,7 @@ export function useSettingsNav(): SettingsNavState {
 }
 
 /** Planner Designs settings-in-sidebar: replaces the desktop sidebar while keeping the top tabs available. */
-export function SettingsSidebar({ onBack }: { onBack: () => void }) {
+export function SettingsSidebar({ collapsed, onBack }: { collapsed: boolean; onBack: () => void }) {
   const { category, setCategory, wanted } = useSettingsNav();
   const [find, setFind] = useState("");
   const [handled, setHandled] = useState(wanted);
@@ -69,7 +69,8 @@ export function SettingsSidebar({ onBack }: { onBack: () => void }) {
         <Icon name="search" small />
         <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(event) => setFind(event.target.value)} />
       </label>
-      {filterCategories(find).map((name) => (
+      {/* The rail has no search field, so it cannot be filtered: nothing there could clear it. */}
+      {filterCategories(collapsed ? "" : find).map((name) => (
         <button key={name} type="button" className={name === category ? "nav on" : "nav"} aria-label={name} aria-current={name === category ? "true" : undefined} onClick={() => setCategory(name)}>
           <Icon name={SETTINGS_ICONS[name]} />
           <span className="side-label">{name}</span>

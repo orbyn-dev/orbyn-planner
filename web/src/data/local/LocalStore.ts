@@ -89,6 +89,8 @@ export class LocalStore implements PlannerStore {
   private listeners = new Set<() => void>();
   private persistence: Persistence;
   private writes: Promise<void> = Promise.resolve();
+  /** Retrying adoption must never clear an unrelated write failure. */
+  private adoptionFailure?: PersistenceState;
   /** Failed hydration disables writes; a later write failure preserves its optimistic record. */
   private writable = true;
   private provisional = 0;
@@ -209,11 +211,14 @@ export class LocalStore implements PlannerStore {
    * already here (the Inbox, the Personal calendar, or something taken in earlier) is left as it is, so
    * taking in the same planner twice adds nothing. Returns how many records were added.
    */
-  adopt(from: PlannerState): number {
+  async adopt(from: PlannerState): Promise<number> {
     this.assertReady();
-    const inputs: PatchInput[] = [];
-    const add = <T extends { id: string }>(type: RecordType, records: readonly T[]) => {
-      for (const record of records) if (!this.current(type, record.id)) inputs.push({ type, id: record.id, op: "create", record } as unknown as PatchInput);
+    if (!from.ready || !this.persistence.durable) throw new Error("The planner cannot be moved");
+    // Let the transaction check even ids we have in memory. A retry must prove every
+    // record is in storage before the caller can remove the other database.
+    const patches: Patch[] = [];
+    const add = (type: RecordType, records: readonly AnyRecord[]) => {
+      for (const record of records) patches.push({ type, id: record.id, op: "create", record: storedOf(type, record), key: this.newId() });
     };
     // Whatever a record belongs to goes first.
     add("list", from.lists);
@@ -222,8 +227,43 @@ export class LocalStore implements PlannerStore {
     add("tag", from.tags);
     add("task", from.tasks);
     add("event", from.events);
-    if (inputs.length > 0) this.commit(inputs, true);
-    return inputs.length;
+    // Publish only committed records, so a failed attempt leaves no optimistic copies.
+    const run = this.writes.then(async () => {
+      this.assertReady();
+      this.assertCompleteView();
+      const status = this.state.persistence;
+      if (status.status === "failed" && status !== this.adoptionFailure) throw new Error(status.reason);
+      const expected = this.stamp;
+      const missing = new Set(patches.map(refKey));
+      let result: ApplyResult;
+      try {
+        result = await this.persistence.apply({ at: this.nowIso(), patches }, expected, undefined, { adoption: true });
+        for (const r of result.records) if (r.record?.id === r.id) missing.delete(refKey(r));
+        if (missing.size) throw new Error("Incomplete adoption");
+      } catch (error) {
+        // A stale or incomplete receipt can leave the database ahead of our revision.
+        await this.refresh(patches);
+        if (!this.closed) {
+          this.adoptionFailure = { status: "failed", reason: describe(error, "write") };
+          this.setPersistence(this.adoptionFailure);
+        }
+        throw error;
+      }
+      this.assertReady();
+      this.reconcile(result);
+      if (this.stamp === expected) this.stamp = result.stamp;
+      this.broadcast(patches);
+      this.clearAdoptionFailure();
+      return result.outbox.length;
+    });
+    this.writes = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  /** A successful retry or Keep separate leaves no unsaved adoption edits. */
+  clearAdoptionFailure(): void {
+    if (this.state.persistence === this.adoptionFailure) this.setPersistence({ status: "ok" });
+    this.adoptionFailure = undefined;
   }
 
   /** Stops listening to other tabs. */

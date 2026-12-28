@@ -78,7 +78,7 @@ export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSet
   return (
     <aside className="side" data-pinned={pinned} data-expanded={pinned}>
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
-      {onSettingsBack ? <SettingsSidebar onBack={onSettingsBack} /> : <>
+      {onSettingsBack ? <SettingsSidebar collapsed={!pinned} onBack={onSettingsBack} /> : <>
       {!phone && (
         <>
           <button {...menu("New task", "new")} type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={keys} title={shortcutTitle("New task", hint)} disabled={!ready || setup} onClick={() => ui.openNewTask()}>

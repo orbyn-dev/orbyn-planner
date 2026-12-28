@@ -94,6 +94,27 @@ describe("event metadata", () => {
   });
 });
 
+describe("switching a series between all day and timed", () => {
+  // "following" on the first date is the whole series.
+  it.each([["all", "2026-11-09"], ["following", "2026-11-02"], ["following", "2026-11-09"]] as const)("%s from %s keeps the chosen times, then the plain days", async (scope, date) => {
+    const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => new Date(2026, 10, 7, 10, 0), broadcast: false });
+    await store.ready;
+    store.addEvent({ title: "Trip", allDay: true, start: "2026-11-02", end: "2026-11-03", repeat: repeatEvery("weekly") });
+    const on = (day: string) => expandEvents(store.getState().events, day, day).find((o) => o.date === day)!;
+
+    editOccurrence(store, on(date), scope, { allDay: false, start: `${date}T09:00`, end: `${date}T10:00` });
+    expect(on("2026-11-16")).toMatchObject({ allDay: false, start: "2026-11-16T09:00", end: "2026-11-16T10:00" });
+    expect(on(date).event).toMatchObject({ allDay: false, start: `${on(date).event.repeat!.start}T09:00`, end: `${on(date).event.repeat!.start}T10:00` });
+
+    editOccurrence(store, on("2026-11-16"), "all", { allDay: true, start: "2026-11-17", end: "2026-11-18" });
+    const { event } = on("2026-11-17");
+    const first = event.repeat!.start;
+    expect(event).toMatchObject({ allDay: true, start: first });
+    expect(event.end).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(on("2026-11-24")).toMatchObject({ allDay: true, start: "2026-11-24", end: "2026-11-25" });
+  });
+});
+
 describe("editing a repeating event with a scope", () => {
   it("This event: skips the date and adds a one-off with the change", async () => {
     const { store, occ, dates } = await weekly();
