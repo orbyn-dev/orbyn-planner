@@ -2838,3 +2838,13 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 }
 .shortcut-controls .shortcut-key[data-empty="true"] { border-style: dashed; color: var(--t3); letter-spacing: normal; }
 .shortcut-controls .shortcut-key[data-recording="true"] { border: var(--bw-2) solid var(--t1); color: var(--t3); letter-spacing: normal; outline: none; }
+
+/* On a phone the menus of a row (panels, New task, New event, Settings) open at the bottom of the screen. Three classes, so the
+   desktop places above, which are measured from the row, cannot push them off it. */
+@media (max-width: 767px) {
+  .card.popover.row-pop {
+    position: fixed; top: auto; bottom: calc(var(--sp-16) + env(safe-area-inset-bottom)); left: var(--sp-16); right: var(--sp-16); width: auto;
+    max-height: calc(100dvh - 2 * var(--sp-16) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .card.popover.row-pop > * { flex-shrink: 0; } /* a long menu scrolls; its search box keeps its height */
+}
