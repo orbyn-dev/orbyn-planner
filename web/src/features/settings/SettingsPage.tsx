@@ -1,4 +1,5 @@
 import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
+import { ShortcutsSettings } from "./ShortcutsSettings";
 import { ProtectionSettings } from "../account";
 import { useState, useSyncExternalStore } from "react";
 import { applyChoice, chooseTheme, currentChoice, readDarkTheme, setDarkTheme, subscribeTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
@@ -162,6 +163,8 @@ export function SettingsPage() {
               </div>
               <InstallHint />
             </>
+          ) : category === "Shortcuts" ? (
+            <ShortcutsSettings />
           ) : category === "Account" ? (
             <AccountSettings />
           ) : category === "Notifications" ? (

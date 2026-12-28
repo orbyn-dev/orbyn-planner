@@ -4,20 +4,9 @@ import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
+import { NOW, openToday } from "../../testing/openToday";
 
 // The remaining Today states (Planner Designs Pass 619: nf-today-all-day, nf-today-overnight, nf-today-long, nf-today-error).
-const NOW = new Date(2026, 10, 7, 10, 0);
-
-async function openToday(seed?: (s: LocalStore) => void) {
-  window.history.replaceState(null, "", "/today");
-  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
-  await store.ready;
-  seed?.(store);
-  render(<ClockProvider value={() => NOW}><App store={store} /></ClockProvider>);
-  await screen.findByRole("heading", { name: "Good morning" });
-  return store;
-}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,13 +35,14 @@ describe("Today’s All day and overnight groups", () => {
 });
 
 describe("A long Today", () => {
-  it("scrolls the day column inside the page, with the fade class, only when the day is longer than the frame", async () => {
+  it("keeps the plan, current task and week on the same scroller for long days", async () => {
     await openToday((s) => {
       for (let i = 0; i < 9; i++) s.addTask({ title: `Task ${i + 1}`, due: "2026-11-07" });
     });
-    expect(document.querySelector(".today-cols")).toHaveClass("scrolly");
-    // The week column and Progress stay put; the day column is the scrolling part.
-    expect(document.querySelector(".today-cols > .blk:first-child")).not.toBeNull();
+    expect(document.querySelector(".today-cols")).not.toHaveClass("scrolly");
+    expect(document.querySelector(".today-cols > .today-card")).not.toBeNull();
+    expect(document.querySelector(".today-cols > .aside")).not.toBeNull();
+    expect(document.querySelector(".today-cols > .today-plan")).not.toBeNull();
   });
 
   it("does not scroll a short day", async () => {
@@ -88,7 +78,7 @@ describe("Today when storage cannot be opened", () => {
 });
 
 describe("Today’s loading skeleton", () => {
-  it("draws six sk-row skeleton rows", async () => {
+  it("draws six sk-row skeleton rows and compact stat skeletons", async () => {
     await act(async () => undefined);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -102,8 +92,25 @@ describe("Today’s loading skeleton", () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(450)));
       expect(document.querySelectorAll(".sk-row")).toHaveLength(6);
       expect(document.querySelectorAll(".sk-row .skel.dot")).toHaveLength(6);
+      expect(document.querySelector(".today-stats .skel")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
   });
+});
+
+it("turns to the new day by itself when left open past midnight", async () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 7, 23, 59, 30), shouldAdvanceTime: true });
+  try {
+    window.history.replaceState(null, "", "/today");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => new Date(), broadcast: false });
+    await store.ready;
+    render(<ClockProvider value={() => new Date()}><App store={store} /></ClockProvider>);
+    expect(await screen.findByText(/^Saturday 7 November/)).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByText(/^Sunday 8 November/)).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });

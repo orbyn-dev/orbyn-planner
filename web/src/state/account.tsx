@@ -6,6 +6,7 @@ import { setSessionToken } from "../data/account/session";
 import { closePlanner, removeAccountPlanner } from "../data/local/planners";
 import { signOut as signOutFlow } from "./services/flows";
 import { holdMemoryOnly } from "../lib/browserStorage";
+import { forgetFollowed } from "./followedChoice";
 import { forgetProtectionNotice } from "./protectionNotice";
 import type { AuthServices } from "./services/auth";
 import { cryptoLoad } from "./crypto";
@@ -73,7 +74,8 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const bootstrapProblem = bootstrapError?.services === services ? bootstrapError.message : null;
   const retryBootstrap = useCallback(() => { setBootstrapError(null); setBootstrapAttempt((attempt) => attempt + 1); }, []);
-  const [accepted, setAccepted] = useState(false);
+  /** The account the person went on with while its keys were in this tab only. Another account is warned again. */
+  const [acceptedFor, setAcceptedFor] = useState<string | null>(null);
   const none = useMemo(() => ({ subscribe: () => () => undefined, get: () => null as StoredSession | null }), []);
   const session = useSyncExternalStore(services ? services.tokens.subscribe : none.subscribe, services ? services.tokens.getSession : none.get);
   const noMemory = useMemo(() => ({ subscribe: () => () => undefined, get: () => false }), []);
@@ -147,8 +149,10 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
     };
   }, [services, bootstrapAttempt]);
 
-  // While the keys are held in this tab's memory only, nothing the account screens remember reaches storage either.
-  useEffect(() => (keysInMemory ? holdMemoryOnly() : undefined), [keysInMemory]);
+  // While the keys are held in this tab's memory only, nothing the account screens remember reaches storage either. Once the session
+  // ends, what is open is this device's own planner, whose settings are in storage, though the keys stay for the next sign-in.
+  const tabOnlyAccount = keysInMemory && session !== null;
+  useEffect(() => (tabOnlyAccount ? holdMemoryOnly() : undefined), [tabOnlyAccount]);
 
   // Another tab signed out: this one drops its session too.
   useEffect(() => {
@@ -215,8 +219,8 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
       bootstrapProblem,
       retryBootstrap,
       keysInMemory,
-      memoryAccepted: accepted && keysInMemory,
-      acceptMemoryOnly: () => setAccepted(true),
+      memoryAccepted: keysInMemory && session !== null && acceptedFor === session.accountId,
+      acceptMemoryOnly: () => setAcceptedFor(session?.accountId ?? null),
       refreshSession,
       signOut: async (options) => {
         setProblem(null);
@@ -229,13 +233,15 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
         if (accountId) forgetProtectionNotice(accountId);
         // The app is on the device-only planner now. This account's stays on disk or goes, as the person chose.
         if (accountId) {
-          if (options?.removePlanner) await removeAccountPlanner(accountId).catch(() => setProblem("Signed out, but this account’s planner couldn’t be removed from this browser."));
-          else closePlanner(accountId);
+          if (options?.removePlanner) {
+            forgetFollowed(accountId); // First: deleting the planner can wait for another tab to let go of it.
+            await removeAccountPlanner(accountId).catch(() => setProblem("Signed out, but this account’s planner couldn’t be removed from this browser."));
+          } else closePlanner(accountId);
         }
         setOverlay(null);
       },
     };
-  }, [services, status, session, overlay, problem, bootstrapProblem, retryBootstrap, keysInMemory, accepted, useWithoutAccount, refreshSession]);
+  }, [services, status, session, overlay, problem, bootstrapProblem, retryBootstrap, keysInMemory, acceptedFor, useWithoutAccount, refreshSession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -243,4 +249,10 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
 /** The account state, or null when this build runs without accounts. */
 export function useAuth(): AuthApiValue | null {
   return useContext(AuthContext);
+}
+
+/** Whose planner is open: the account's while a trusted device is signed in to it, otherwise null for this device's own. */
+export function usePlannerAccountId(): string | null {
+  const auth = useAuth();
+  return auth?.status === "signedIn" && auth.session ? auth.session.accountId : null;
 }

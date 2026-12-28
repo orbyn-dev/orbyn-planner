@@ -1,8 +1,10 @@
+import { useShellMenu } from "./shellMenus";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SettingsSidebar } from "../features/settings";
 import { browserStorage } from "../lib/browserStorage";
 import { isDesktop } from "../lib/platform";
-import { shortcutHint } from "../lib/shortcuts";
+import { hasMacShortcuts, shortcutText, useShortcuts } from "../state/shortcuts";
+import { ariaShortcut, shortcutTitle, shortcutHint } from "../lib/shortcuts";
 import { usePlannerSelector } from "../state/store";
 import { PHONE_MAX_PX } from "../styles/tokens";
 import { Icon } from "../ui/primitives/Icon";
@@ -28,7 +30,11 @@ function readSidebarPinned(): boolean {
  * Collapsed, it is a 48 px rail with New task, Lists and Settings.
  */
 export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSettingsBack?: () => void; width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
+  const menu = useShellMenu();
   const ui = useUi();
+  const shortcuts = useShortcuts();
+  const hint = hasMacShortcuts() ? shortcutText("new-task", shortcuts) : isDesktop() ? shortcutHint("N") : null;
+  const keys = hasMacShortcuts() ? ariaShortcut(shortcuts["new-task"]) : isDesktop() ? "Control+N Meta+N" : undefined;
   const ready = usePlannerSelector((state) => state.ready);
   const [pinned, setPinned] = useState(readSidebarPinned);
   const pinnedRef = useRef(pinned);
@@ -75,15 +81,15 @@ export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSet
       {onSettingsBack ? <SettingsSidebar onBack={onSettingsBack} /> : <>
       {!phone && (
         <>
-          <button type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={isDesktop() ? "Control+N Meta+N" : undefined} title={isDesktop() ? `New task (${shortcutHint("N")})` : "New task"} disabled={!ready || setup} onClick={() => ui.openNewTask()}>
+          <button {...menu("New task", "new")} type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={keys} title={shortcutTitle("New task", hint)} disabled={!ready || setup} onClick={() => ui.openNewTask()}>
             <Icon name="plus" />
             <span className="side-label">New task</span>
-            {isDesktop() && <kbd className="side-label">{shortcutHint("N")}</kbd>}
+            {hint && <kbd className="side-label">{hint}</kbd>}
           </button>
-          {pinned ? <div className="side-scroll"><SideMonth /><SideLists /><SideCalendars /></div> : <NavLink item={LISTS} collapsed />}
+          {pinned ? <div className="side-scroll"><SideMonth /><SideLists /><SideCalendars /></div> : <NavLink item={LISTS} contextMenu="lists" collapsed />}
         </>
       )}
-      <div className="sb-foot"><NavLink item={SETTINGS} collapsed={!pinned} /></div>
+      <div className="sb-foot"><NavLink item={SETTINGS} contextMenu={phone ? undefined : "settings"} collapsed={!pinned} /></div>
       </>}
     </aside>
   );

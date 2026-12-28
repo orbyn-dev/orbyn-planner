@@ -695,6 +695,8 @@ describe("Today with events", () => {
         s.addTask({ title: "Send the brief", due: "2026-11-06T11:30" });
         s.addTask({ title: "Pick up dry cleaning", due: "2026-11-06" });
         s.addEvent({ title: "Family day", allDay: true, start: "2026-11-06", end: "2026-11-06" });
+        // These fill Focus now, so the day keeps its own tasks.
+        for (const title of ["One", "Two", "Three"]) s.updateTask(s.addTask({ title }).id, { status: "in_progress" });
       },
     });
     const rows = Array.from(document.querySelectorAll(".row .what")).map((el) => el.textContent);

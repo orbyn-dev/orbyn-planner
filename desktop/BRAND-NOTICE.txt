@@ -1,0 +1,42 @@
+Orbyn Planner timeline logo
+
+The rounded tile, orbit and satellite geometry follow the Orbyn family assets:
+https://github.com/orbyn-dev/orbyn-designs/tree/3c935701108eaed367fdcc5950e96e97cae34936/assets
+The timeline motif was selected by the project owner from concept F.
+This is a first-party Orbyn branding update. The source's trademark restrictions
+are retained below; the logo assets are not licensed under its MIT software
+license. This update grants no new license to use Orbyn names or marks.
+The complete source license and trademark notice follow for provenance.
+
+MIT License
+
+Copyright (c) 2026 Anh Dang and Orbyn contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Trademark Notice
+
+The "Orbyn" name, Orbyn product names (including Orbyn Engineering, Orbyn Crew,
+Orbyn Planner, Orbyn Notes, Orbyn Studio, Orbyn Compute, Orbyn Account, and
+Orbyn Recap), and the brand and logo assets under `assets/*-logo/` (as well as
+`assets/family-sheet.*`) remain trademarks of Anh Dang / Orbyn. They are not
+licensed under the MIT License above, except as strictly necessary for accurate
+attribution or nominative reference.

@@ -15,6 +15,8 @@ export interface Occurrence {
   allDay: boolean;
 }
 
+export class UnrepresentableTime extends Error {}
+
 /** A displayed wall time must survive the trip to the event's own clock and back.
  * In particular a repeated hour cannot encode the second instant in that zone. */
 function sourceRange(zone: string | null | undefined, start: string, end: string, allDay: boolean) {
@@ -22,7 +24,7 @@ function sourceRange(zone: string | null | undefined, start: string, end: string
   const from = instantToWall(zone, parseDue(start).date);
   const to = instantToWall(zone, parseDue(end).date);
   if (from === null || to === null || to <= from || wallToLocal(zone, from) !== start || wallToLocal(zone, to) !== end) {
-    throw new Error("Event time cannot be represented in this zone");
+    throw new UnrepresentableTime("This time range can’t be represented in the event’s time zone.");
   }
   return { start: from, end: to };
 }

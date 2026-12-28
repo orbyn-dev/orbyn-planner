@@ -1,6 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeShellRequest, peekShellRequest, requestShell } from "../../state/shellRequests";
+import * as shortcuts from "../../state/shortcuts";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
@@ -286,4 +288,41 @@ it("keeps a project board unavailable until the full planner is ready", async ()
   expect(await screen.findByText("Loading page…")).toHaveAttribute("role", "status");
   expect(screen.queryByRole("tab", { name: "Board" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Home renovation" })).not.toBeInTheDocument();
+});
+
+
+describe("Mac shell requests", () => {
+  beforeEach(() => {
+    vi.spyOn(shortcuts, "hasMacShortcuts").mockReturnValue(true);
+  });
+  afterEach(() => {
+    const request = peekShellRequest();
+    if (request) consumeShellRequest(request);
+    vi.restoreAllMocks();
+  });
+
+  const radio = (name: string) => screen.getByRole("radio", { name });
+
+  it("opens Done projects and can switch back to Active", async () => {
+    requestShell({ kind: "projects-show", show: "done" });
+    await open();
+    expect(radio("Done")).toBeChecked();
+    expect(peekShellRequest()).toBeNull();
+    act(() => requestShell({ kind: "projects-show", show: "active" }));
+    expect(radio("Active")).toBeChecked();
+    expect(peekShellRequest()).toBeNull();
+  });
+
+  it("opens New project on arrival and again after dismissal", async () => {
+    requestShell({ kind: "new-project" });
+    await open();
+    const dialog = () => screen.queryByRole("dialog", { name: "New project" });
+    expect(dialog()).toBeInTheDocument();
+    expect(peekShellRequest()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(dialog()).toBeNull();
+    act(() => requestShell({ kind: "new-project" }));
+    expect(dialog()).toBeInTheDocument();
+    expect(peekShellRequest()).toBeNull();
+  });
 });

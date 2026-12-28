@@ -59,7 +59,7 @@ export function allowedScopes(edit: RepeatEdit): readonly Scope[] {
  * Moving a series moves its weekdays too; where that cannot be said as one rule it throws
  * CannotMoveSeries. A repeat needs a due date, so clearing the due ends the repeat.
  */
-export function editTaskRepeat(store: PlannerStore, task: Task, edit: RepeatEdit, scope: Scope, today: string): void {
+export function editTaskRepeat(store: Pick<PlannerStore, "updateTask" | "addTask" | "nowIso"> & { getState(): { tasks: readonly Task[] } }, task: Task, edit: RepeatEdit, scope: Scope, today: string): void {
   const due = edit.due === undefined ? task.due : edit.due;
   const series = task.repeat;
 
@@ -121,12 +121,12 @@ export function editTaskRepeat(store: PlannerStore, task: Task, edit: RepeatEdit
       next = { start, repeat: { ...series.repeat, weekdays: shiftWeekdays(series.repeat.weekdays, by) }, skipped };
     }
   }
-  store.updateTask(task.id, { ...(edit.due !== undefined ? { due } : {}), repeat: next });
+  store.updateTask(task.id, { ...(edit.due !== undefined ? { due } : {}), repeat: { ...series, ...next } });
   // One-off copies of single dates travel with the series by the same number of days.
   if (scope === "all" && by !== 0) {
     for (const copy of store.getState().tasks) {
       if (copy.overrideOf?.id !== task.id || copy.deletedAt !== null) continue;
-      store.updateTask(copy.id, { due: copy.due ? shiftDay(copy.due.slice(0, 10), by) + timeOf(copy.due) : copy.due, overrideOf: { id: task.id, date: shiftDay(copy.overrideOf.date, by) } });
+      store.updateTask(copy.id, { due: copy.due ? shiftDay(copy.due.slice(0, 10), by) + timeOf(copy.due) : copy.due, overrideOf: { ...copy.overrideOf, date: shiftDay(copy.overrideOf.date, by) } });
     }
   }
 }

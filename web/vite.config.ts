@@ -21,6 +21,7 @@ function dropUnusedWasm(): Plugin {
 
 export default defineConfig({
   plugins: [react(), dropUnusedWasm()],
+  build: { rollupOptions: { input: ["index.html", "owner.html"] } },
   // The desktop shell loads this address in development, so it must not move to another port.
   server: { port: 5173, strictPort: true },
   clearScreen: false,

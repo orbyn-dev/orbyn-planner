@@ -44,12 +44,17 @@ describe("calendar direct booking", () => {
     const { container } = await setup(seedEvent);
     const block = screen.getByRole("button", { name: /Planning/ });
     act(() => block.focus());
+    act(() => block.blur());
     const text = document.createElement("p");
     text.textContent = "Ordinary text";
     container.append(text);
     const selection = window.getSelection()!;
     selection.selectAllChildren(text);
     try {
+      expect(document.activeElement).toBe(document.body);
+      expect(selection.toString()).toBe("Ordinary text");
+      expect(fireEvent.keyDown(document.body, { key: "c", metaKey: true })).toBe(true);
+      expect(fireEvent.copy(document.body)).toBe(true);
       expect(fireEvent.keyDown(text, { key: "c", ctrlKey: true })).toBe(true);
       expect(fireEvent.keyDown(text, { key: "c", metaKey: true })).toBe(true);
       expect(fireEvent.copy(text)).toBe(true);
@@ -69,6 +74,7 @@ describe("calendar direct booking", () => {
     fireEvent.pointerMove(event, { pointerId: 1, clientX: 20, clientY: 5.5 * HOUR_PX });
     fireEvent.pointerUp(event, { pointerId: 1, clientX: 20, clientY: 5.5 * HOUR_PX });
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t move that event.");
+    expect(screen.getByRole("alert")).toHaveTextContent(/time zone/i);
     expect(store.getState().events).toEqual(before);
   });
 

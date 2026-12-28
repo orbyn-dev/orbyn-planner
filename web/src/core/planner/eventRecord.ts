@@ -19,10 +19,18 @@ interface StoredRule {
   repeat: Repeat;
 }
 
+/** Only skipped dates live outside the rule. Keep extensions written by newer clients. */
+export function storedRule(series: Series | null): StoredRule | null {
+  if (!series) return null;
+  const rule: StoredRule & { skipped?: string[] } = { ...series };
+  delete rule.skipped;
+  return rule;
+}
+
 /** The record to write for a new event. */
 export function toStored(event: CalendarEvent): Fields {
   const { repeat, ...rest } = event;
-  const out: Fields = { ...rest, repeat: repeat ? ({ start: repeat.start, repeat: repeat.repeat } satisfies StoredRule) : null };
+  const out: Fields = { ...rest, repeat: storedRule(repeat) };
   for (const d of repeat?.skipped ?? []) out[SKIP_PREFIX + d] = true;
   return out;
 }
@@ -45,7 +53,7 @@ export function toView(stored: Fields): CalendarEvent {
   const metadata = eventMetadataFields(rest);
   const event = { overrideOf: null, zone: null, ...metadata, profile: metadata.profile ?? "", colour: metadata.colour ?? null, repeat: null } as unknown as CalendarEvent;
   if (!rule) return event;
-  return rollIntoSeries({ ...event, repeat: { start: rule.start, repeat: rule.repeat, skipped: skipped.sort() } });
+  return rollIntoSeries({ ...event, repeat: { ...rule, skipped: skipped.sort() } });
 }
 
 function rollIntoSeries(event: CalendarEvent): CalendarEvent {
@@ -68,7 +76,7 @@ export function repeatFields(current: Series | null, next: Series | null): Field
   const out: Fields = {};
   const same =
     current && next && current.start === next.start && JSON.stringify(current.repeat) === JSON.stringify(next.repeat);
-  if (!same) out.repeat = next ? ({ start: next.start, repeat: next.repeat } satisfies StoredRule) : null;
+  if (!same) out.repeat = next ? storedRule({ ...current, ...next }) : null;
   const before = new Set(current?.skipped ?? []);
   const after = new Set(next?.skipped ?? []);
   for (const d of after) if (!before.has(d)) out[SKIP_PREFIX + d] = true;
@@ -81,7 +89,7 @@ export function applyEventFields(event: CalendarEvent, fields: Fields): Calendar
   let next: CalendarEvent = { ...event };
   if ("repeat" in fields) {
     const rule = fields.repeat as StoredRule | null;
-    next.repeat = rule ? { start: rule.start, repeat: rule.repeat, skipped: next.repeat?.skipped ?? [] } : null;
+    next.repeat = rule ? { ...rule, skipped: next.repeat?.skipped ?? [] } : null;
   }
   for (const [k, v] of Object.entries(eventMetadataFields(fields))) {
     if (k === "repeat") continue;

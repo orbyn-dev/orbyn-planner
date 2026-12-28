@@ -85,6 +85,14 @@ export function withoutEngineSide(state: SyncState): SyncState {
 
 export const emptySyncState = (): SyncState => ({ zones: [], zoneOf: {}, staged: {}, stagedZone: {}, keysSent: {}, made: {}, approvals: {}, resentAt: {}, failed: {}, backoff: {}, quarantined: {}, lastSyncedAt: null });
 
+/** Whose session it is; without a device, any device of the account. */
+export interface SessionOwner {
+  accountId: string;
+  deviceId?: string;
+}
+
+const isOwner = (session: StoredSession, owner: SessionOwner) => session.accountId === owner.accountId && (owner.deviceId === undefined || session.deviceId === owner.deviceId);
+
 /** The account and device the stored keys belong to. */
 export interface DeviceIdentity {
   accountId: string;
@@ -141,7 +149,10 @@ export interface KeyStore {
   replaceDevice(next: ReplacementDevice): Promise<void>;
   loadSession(): Promise<StoredSession | null>;
   saveSession(session: StoredSession): Promise<void>;
-  clearSession(): Promise<void>;
+  /** Saves a change to a session, unless the session stored by now is another account's or device's: another tab signed in to it. */
+  updateSession(session: StoredSession): Promise<void>;
+  /** Removes the stored session. With `owner`, only if it is still that owner's, checked in the same step. */
+  clearSession(owner?: SessionOwner): Promise<void>;
 }
 
 /**
@@ -180,7 +191,7 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 /** IndexedDB in a database of its own, `orbyn-planner-keys`, apart from the planner's records. */
-export function createIdbKeyStore(factory: IDBFactory = indexedDB): KeyStore {
+export function createIdbKeyStore(factory: IDBFactory = indexedDB, existingOnly = false): KeyStore {
   let db: Promise<IDBDatabase> | null = null;
   const open = (): Promise<IDBDatabase> => {
     if (db) return db;
@@ -190,6 +201,7 @@ export function createIdbKeyStore(factory: IDBFactory = indexedDB): KeyStore {
       catch (error) { reject(new KeyStoreUnavailable("open", error)); return; }
       let abandoned = false;
       req.onupgradeneeded = () => {
+        if (existingOnly) { req.transaction!.abort(); return; }
         for (const name of ["device", "session", "snapshot", "wrap", "identity", "quarantine", "sync"]) {
           if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
         }
@@ -242,6 +254,21 @@ export function createIdbKeyStore(factory: IDBFactory = indexedDB): KeyStore {
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  /** Changes the stored session if `allowed` says so of the one that is there, in one transaction. */
+  async function changeSession(allowed: (stored: StoredSession | undefined) => boolean, write: (store: IDBObjectStore) => void): Promise<void> {
+    const database = await open();
+    const tx = database.transaction("session", "readwrite");
+    const store = tx.objectStore("session");
+    const read = store.get("current") as IDBRequest<StoredSession | undefined>;
+    read.onsuccess = () => {
+      if (allowed(read.result)) write(store);
+    };
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("The write was aborted"));
     });
   }
 
@@ -351,7 +378,8 @@ export function createIdbKeyStore(factory: IDBFactory = indexedDB): KeyStore {
     },
     loadSession: () => get<StoredSession>("session"),
     saveSession: (s) => put("session", s),
-    clearSession: () => remove("session"),
+    updateSession: (s) => changeSession((stored) => !stored || isOwner(stored, s), (store) => store.put(s, "current")),
+    clearSession: (owner) => (owner ? changeSession((stored) => !!stored && isOwner(stored, owner), (store) => store.delete("current")) : remove("session")),
   };
 }
 
@@ -412,7 +440,12 @@ export function createMemoryKeyStore(): KeyStore {
     },
     loadSession: async () => session,
     saveSession: async (s) => void (session = s),
-    clearSession: async () => void (session = null),
+    updateSession: async (s) => {
+      if (!session || isOwner(session, s)) session = s;
+    },
+    clearSession: async (owner) => {
+      if (!owner || (session && isOwner(session, owner))) session = null;
+    },
   };
 }
 
@@ -481,10 +514,11 @@ export function withMemoryFallback(real: KeyStore, lock?: <T>(fn: () => Promise<
           quarantine: await memory.loadQuarantine(),
           session: await memory.loadSession(),
         });
+        // Still under the lock: an action waiting for it must find the device in storage, not a memory being emptied.
+        await memory.clearDevice();
+        await memory.clearSession();
+        set(false);
       });
-      await memory.clearDevice();
-      await memory.clearSession();
-      set(false);
     },
     clearDevice: async () => {
       if (held) {

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import type { SyncStatus } from "../features/sync";
 import { initialsOf } from "../lib/initials";
 import { isDesktop } from "../lib/platform";
+import { hasMacShortcuts, shortcutText, useShortcuts } from "../state/shortcuts";
 import { shortcutHint } from "../lib/shortcuts";
 import { setSettingsTarget } from "../state/settingsTarget";
 import { Icon } from "../ui/primitives/Icon";
 import { usePopover } from "../ui/primitives/usePopover";
-import { chooseTheme, currentChoice, setDarkTheme, subscribeTheme, type ThemeChoice } from "../ui/theme";
+import { currentChoice, subscribeTheme } from "../ui/theme";
 import type { ShellChromeSnapshot } from "./shellChrome";
-
-const THEMES: readonly [ThemeChoice, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["dim", "Dim"]];
+import { pickTheme, THEMES, useShellMenu } from "./shellMenus";
 
 function syncWords(status: SyncStatus, signedIn: boolean): string {
   switch (status.kind) {
@@ -25,17 +25,12 @@ function syncWords(status: SyncStatus, signedIn: boolean): string {
 
 function ThemePicker() {
   const choice = useSyncExternalStore(subscribeTheme, currentChoice);
-  const pick = (next: ThemeChoice) => {
-    // System follows the dark theme picked last, as Settings does.
-    if (next === "dark" || next === "dim") setDarkTheme(next);
-    chooseTheme(next);
-  };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (step === undefined) return;
     e.preventDefault();
     const at = (THEMES.findIndex(([value]) => value === choice) + step + THEMES.length) % THEMES.length;
-    pick(THEMES[at]![0]);
+    pickTheme(THEMES[at]![0]);
     e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[at]?.focus();
   };
   return (
@@ -43,7 +38,7 @@ function ThemePicker() {
       <span aria-hidden="true">Theme</span>
       <div role="radiogroup" aria-label="Theme" className="pm-seg" onKeyDown={onKey}>
         {THEMES.map(([value, label]) => (
-          <button key={value} type="button" role="radio" aria-checked={choice === value} tabIndex={choice === value ? 0 : -1} onClick={() => pick(value)}>{label}</button>
+          <button key={value} type="button" role="radio" aria-checked={choice === value} tabIndex={choice === value ? 0 : -1} onClick={() => pickTheme(value)}>{label}</button>
         ))}
       </div>
     </div>
@@ -52,6 +47,9 @@ function ThemePicker() {
 
 /** Who is using this planner, how it syncs, the theme, Settings and, in the Windows app, Quit. */
 export function ProfileMenu({ chrome, disabled = false, onQuit }: { chrome: ShellChromeSnapshot; disabled?: boolean; onQuit?: () => void }) {
+  const menu = useShellMenu();
+  const shortcuts = useShortcuts();
+  const settings = hasMacShortcuts() ? shortcutText("settings", shortcuts) : isDesktop() ? shortcutHint(",") : null;
   const [wanted, setOpen] = useState(false);
   const open = wanted && !disabled;
   const anchor = useRef<HTMLButtonElement>(null);
@@ -70,7 +68,7 @@ export function ProfileMenu({ chrome, disabled = false, onQuit }: { chrome: Shel
 
   return (
     <div className="pm-wrap">
-      <button ref={anchor} type="button" className="shell-profile" aria-label={`Profile, ${name}`} aria-haspopup="dialog" aria-expanded={open} title={name} disabled={disabled} onClick={() => setOpen(!open)}>
+      <button {...menu("Profile", { profile: chrome })} ref={anchor} type="button" className="shell-profile" aria-label={`Profile, ${name}`} aria-haspopup="dialog" aria-expanded={open} title={name} disabled={disabled} onClick={() => setOpen(!open)}>
         {avatar}
         <span className="lbl">{account ? account.name?.split(/\s+/)[0] || account.email.split("@")[0] : "Local"}</span>
         <Icon name="down" small />
@@ -101,7 +99,7 @@ export function ProfileMenu({ chrome, disabled = false, onQuit }: { chrome: Shel
           <ThemePicker />
           <button type="button" className="mi" onClick={run(() => chrome.navigate("/settings"))}>
             <Icon name="gear" /><span className="what">Settings</span>
-            {isDesktop() && <kbd className="k">{shortcutHint(",")}</kbd>}
+            {settings && <kbd className="k">{settings}</kbd>}
           </button>
           {onQuit && (
             <>

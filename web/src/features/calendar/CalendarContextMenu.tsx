@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePopoverPresence } from "../../ui/primitives/usePopover";
 import { Portal } from "../../ui/primitives/Portal";
 
 export type BookingAction = "copy" | "paste" | "duplicate";
@@ -6,6 +7,7 @@ export function CalendarContextMenu({ x, y, label, event, canPaste, onAction, on
   x: number; y: number; label: string; event: boolean; canPaste: boolean;
   onAction: (action: BookingAction) => void; onClose: (restore: boolean) => void;
 }) {
+  usePopoverPresence(true);
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x, y });
   const place = useCallback((element: HTMLDivElement | null) => {
@@ -16,12 +18,18 @@ export function CalendarContextMenu({ x, y, label, event, canPaste, onAction, on
     (element.querySelector<HTMLElement>("button:not(:disabled)") ?? element).focus();
   }, [x, y]);
   useEffect(() => {
-    const outside = (event: PointerEvent) => { if (event.target instanceof Node && !ref.current?.contains(event.target)) onClose(false); };
+    const outside = (event: Event) => { if (event.target instanceof Node && !ref.current?.contains(event.target)) onClose(false); };
     const close = () => onClose(false);
     document.addEventListener("pointerdown", outside);
+    document.addEventListener("contextmenu", outside, true);
     window.addEventListener("resize", close);
     window.addEventListener("scroll", close, true);
-    return () => { document.removeEventListener("pointerdown", outside); window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("contextmenu", outside, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
   }, [onClose]);
   const mac = /Mac|iPhone|iPad/.test(`${navigator.platform} ${navigator.userAgent}`);
   return <Portal><div ref={place} className="calendar-context" role="menu" aria-label="Event actions" tabIndex={-1} style={{ left: position.x, top: position.y }} onKeyDown={(event) => {

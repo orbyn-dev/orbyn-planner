@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { consumeCalendarDay, peekCalendarDay, subscribeCalendarDay } from "../../state/calendarTarget";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests } from "../../state/shellRequests";
+import { usePageView } from "../../state/pageViews";
+import { hasMacShortcuts } from "../../state/shortcuts";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
@@ -118,7 +121,20 @@ function CalendarGrid() {
   // A day picked in the sidebar's month opens as that day, on arrival or while the page is already open.
   const asked = useSyncExternalStore(subscribeCalendarDay, peekCalendarDay);
   const [view, setView] = useState<View>("week");
+  usePageView(`calendar-${view}`);
   const [anchor, setAnchor] = useState(() => dateKey(now));
+  const shell = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = hasMacShortcuts() && (shell?.kind === "calendar-view" || shell?.kind === "calendar-today") ? shell : null;
+  const [handled, setHandled] = useState<typeof request>(null);
+  if (request && request !== handled) {
+    setHandled(request);
+    if (request.kind === "calendar-view") setView(request.view);
+    else setAnchor(dateKey(now));
+  }
+  useEffect(() => {
+    if (request) consumeShellRequest(request);
+  }, [request]);
+
   const [answered, setAnswered] = useState<typeof asked>(null);
   if (asked && asked !== answered) {
     setAnswered(asked);

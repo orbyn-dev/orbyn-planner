@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetDeviceDataAnswers, deviceDataAnswer } from "../../data/local/deviceData";
 import { closeAllPlanners, plannerFor } from "../../data/local/planners";
+import { readFollowed, writeFollowed } from "../../state/followedChoice";
 import { DeviceDataOffer } from "./DeviceDataOffer";
 
 const A = "00000000-0000-4000-8000-0000000000a1";
@@ -15,6 +16,7 @@ beforeEach(() => {
   closeAllPlanners();
   globalThis.indexedDB = new IDBFactory();
   forgetDeviceDataAnswers();
+  localStorage.clear();
 });
 afterEach(cleanup);
 
@@ -58,6 +60,30 @@ describe("adding this device's planner to the account", () => {
     render(<DeviceDataOffer accountId={A} />); // the question doesn't come back
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(QUESTION)).toBeNull();
+  });
+
+  it.each([
+    ["none", null, ["p1"]],
+    ["its own", ["mine"], ["mine"]],
+  ])("Add to account brings the followed projects along when the account has %s", async (_, own, expected) => {
+    await deviceHas("Made before signing in");
+    writeFollowed(null, ["p1"]);
+    if (own) writeFollowed(A, own);
+    render(<DeviceDataOffer accountId={A} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add to account" }));
+    await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
+    expect(readFollowed(A)).toEqual(expected);
+    expect(readFollowed(null)).toBeNull(); // the device's planner starts again empty
+  });
+
+  it("Keep separate leaves both followed choices alone", async () => {
+    await deviceHas("Stays on the device");
+    writeFollowed(null, ["p1"]);
+    render(<DeviceDataOffer accountId={A} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Keep separate" }));
+    await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
+    expect(readFollowed(null)).toEqual(["p1"]);
+    expect(readFollowed(A)).toBeNull();
   });
 
   it("Keep separate leaves both planners as they are, and the question doesn't come back", async () => {

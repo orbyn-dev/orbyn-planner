@@ -15,6 +15,9 @@ const CHANNEL = "orbyn-planner-reminders";
 /** A key older than this can no longer be inside the grace period. */
 export const KEEP_MS = 24 * 3_600_000;
 
+/** Keep the original device key for compatibility. Account handovers are scoped. */
+export const shownPrefix = (profile: string) => profile === "device" ? "" : profile + "/";
+
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);

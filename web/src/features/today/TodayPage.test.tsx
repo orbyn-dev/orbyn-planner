@@ -5,46 +5,34 @@ import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
 import { groupToday } from "../tasks";
-import { TodayError, goalLabel } from "./TodayPage";
-
-/** The count beside a group's name on Today. */
-const countOf = (label: string) => screen.getByText(label, { selector: ".bh b" }).nextElementSibling!.textContent;
-
-// Saturday 7 November 2026, 10:00.
-const NOW = new Date(2026, 10, 7, 10, 0);
-
-async function openToday(seed?: (store: LocalStore) => void, now: Date = NOW) {
-  window.history.replaceState(null, "", "/today");
-  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => now });
-  await store.ready;
-  seed?.(store);
-  render(
-    <ClockProvider value={() => now}>
-      <App store={store} />
-    </ClockProvider>,
-  );
-  return store;
-}
+import { NOW, openToday } from "../../testing/openToday";
+import { goalLabel } from "./followed";
+import { TodayError } from "./TodayPage";
 
 beforeEach(() => vi.unstubAllGlobals());
 
+const plan = () => within(document.querySelector<HTMLElement>(".today-plan")!);
+/** Fills Focus now with undated work, so every dated task stays in the day lists. */
+const fillFocus = (s: LocalStore) => {
+  for (const title of ["one", "two", "three"]) s.updateTask(s.addTask({ title }).id, { status: "in_progress" });
+};
+
 describe("Today page", () => {
-  const left = () => countOf("Today");
+  const stats = () => Array.from(document.querySelectorAll(".stat")).map((el) => el.textContent);
 
   it("says nothing is planned, offers one action, and keeps the week column", async () => {
     await openToday((s) => s.addTask({ title: "someday" }));
     expect(screen.getByRole("heading", { name: "Nothing planned today" })).toBeInTheDocument();
     expect(screen.getByText("No events or tasks. Add one, or look at the week.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add a task" })).toBeInTheDocument();
+    expect(plan().getByRole("button", { name: "Add a task" })).toBeInTheDocument();
     expect(screen.getByText("Saturday 7 November · nothing planned")).toBeInTheDocument();
-    expect(left()).toBe(""); // nothing is left, so nothing is counted
+    expect(stats()).toEqual(["Today0", "Overdue0", "Coming up0", "Done today0"]);
     expect(within(screen.getByRole("list", { name: "The week at a glance" })).getAllByRole("listitem")).toHaveLength(6);
-    expect(screen.queryByText("Progress")).toBeNull(); // no project has a goal in the next 30 days
   });
 
-  it("groups overdue and today in time order, with the week from tomorrow and what is left", async () => {
+  it("groups overdue and today in time order, with the week from tomorrow and the four numbers", async () => {
     await openToday((s) => {
+      fillFocus(s);
       s.addTask({ title: "late yesterday", due: "2026-11-06" });
       s.addTask({ title: "earlier today", due: "2026-11-07T08:00" });
       s.addTask({ title: "evening", due: "2026-11-07T18:30" });
@@ -72,8 +60,7 @@ describe("Today page", () => {
     const glance = screen.getByRole("list", { name: "The week at a glance" });
     const days = within(glance).getAllByRole("listitem").map((li) => li.textContent);
     expect(days).toEqual(["Sun 8Nothing planned", "Mon 92 tasks", "Tue 10Nothing planned", "Wed 11Nothing planned", "Thu 12Nothing planned", "Fri 13Nothing planned"]);
-    expect(left()).toBe("4 left");
-    expect(countOf("Overdue")).toBe("2");
+    expect(stats()).toEqual(["Today4", "Overdue2", "Coming up2", "Done today1"]);
     // The header counts everything due today, done included, and a task whose time has already passed (08:00 at 10:00) is still today's.
     expect(screen.getByText("Saturday 7 November · 5 tasks")).toBeInTheDocument();
   });
@@ -174,56 +161,15 @@ describe("Today page", () => {
     expect(titles).toEqual(["Early · day 2 of 2", "Zed trip · day 1 of 2", "Alpha", "Beta"]);
   });
 
-  it("shows up to three projects with a goal in the next 30 days, nearest first, and says 'goal today' for today", async () => {
-    await openToday((s) => {
-      const near = s.addProject({ name: "Spring launch", colour: "c1", goal: "2026-11-07" });
-      s.addProject({ name: "Garden", colour: "c2", goal: "2026-11-20" });
-      s.addProject({ name: "Taxes", colour: "c3", goal: "2026-12-01" });
-      s.addProject({ name: "Later", colour: "c4", goal: "2026-12-05" });
-      s.addProject({ name: "Too far", colour: "c1", goal: "2027-03-01" });
-      s.addProject({ name: "No goal", colour: "c2", goal: null });
-      const a = s.addTask({ title: "a", projectId: near.id });
-      s.addTask({ title: "b", projectId: near.id });
-      s.setDone(a.id, true);
-    });
-    const progress = screen.getByText("Progress", { selector: "b" }).parentElement!.parentElement!;
-    const lines = Array.from(progress.querySelectorAll(".kv")).filter((el) => el.textContent?.includes("%")).map((el) => el.firstElementChild!.textContent);
-    expect(lines).toEqual(["Spring launch", "Garden", "Taxes"]);
-    expect(screen.getByText("50% · goal today")).toBeInTheDocument();
-  });
-
   it("keeps every overdue row and the full total when measurement is unavailable", async () => {
     await openToday((s) => {
+      fillFocus(s);
       for (let i = 0; i < 100; i++) s.addTask({ title: `late ${i}`, due: "2026-11-05" });
     });
     const count = () => document.querySelectorAll(".row").length;
     expect(count()).toBe(100); // jsdom has no ResizeObserver, so the list falls back to complete markup
-    expect(countOf("Overdue")).toBe("100");
+    expect(stats()[1]).toBe("Overdue100");
   }, 30_000);
-
-  it("goals more than 30 days away, goals already past and projects with no goal are left out, and the rest come nearest first whatever order they were made in", async () => {
-    await openToday((s) => {
-      s.addProject({ name: "Far", colour: "c1", goal: "2026-12-08" }); // 31 days on
-      s.addProject({ name: "Late", colour: "c1", goal: "2026-11-06" }); // yesterday
-      s.addProject({ name: "Edge", colour: "c2", goal: "2026-12-07" }); // exactly 30 days on
-      s.addProject({ name: "Soon", colour: "c3", goal: "2026-11-09" });
-      s.addProject({ name: "Now", colour: "c4", goal: "2026-11-07" });
-    });
-    const progress = screen.getByText("Progress", { selector: "b" }).parentElement!.parentElement!;
-    const names = Array.from(progress.querySelectorAll(".kv")).filter((el) => el.textContent?.includes("%")).map((el) => el.firstElementChild!.textContent);
-    expect(names).toEqual(["Now", "Soon", "Edge"]); // made in another order; Far and Late are out
-  });
-
-  it("with fewer than three goals, one 31 days out still does not show: the 30-day bound stands on its own, apart from the cap of three", async () => {
-    await openToday((s) => {
-      s.addProject({ name: "Far", colour: "c1", goal: "2026-12-08" }); // 31 days on
-      s.addProject({ name: "Now", colour: "c3", goal: "2026-11-07" });
-      s.addProject({ name: "Edge", colour: "c2", goal: "2026-12-07" }); // exactly 30 days on
-    });
-    const progress = screen.getByText("Progress", { selector: "b" }).parentElement!.parentElement!;
-    const names = Array.from(progress.querySelectorAll(".kv")).filter((el) => el.textContent?.includes("%")).map((el) => el.firstElementChild!.textContent);
-    expect(names).toEqual(["Now", "Edge"]);
-  });
 
   it("greets by the clock: morning from 05:00, afternoon from 12:00, evening from 18:00, and until 04:59", async () => {
     const { greetingAt } = await import("./TodayPage");
@@ -238,6 +184,7 @@ describe("Today page", () => {
 
 describe("the header and the numbers follow the rules", () => {
   const sub = () => document.querySelector(".ph .sub")!.textContent;
+  const stat = (label: string) => screen.getByText(label, { selector: "small" }).nextElementSibling!.textContent;
 
   it("the header counts tasks due earlier and later today, done ones included; the Today number counts only what is open and not overdue", async () => {
     await openToday((s) => {
@@ -247,8 +194,9 @@ describe("the header and the numbers follow the rules", () => {
       s.setDone(done.id, true);
     });
     expect(sub()).toBe("Saturday 7 November · 3 tasks");
-    expect(countOf("Today")).toBe("1 left"); // only "later": not the finished one, not the overdue one
-    expect(countOf("Overdue")).toBe("1");
+    expect(stat("Today")).toBe("1"); // only "later": not the finished one, not the overdue one
+    expect(stat("Overdue")).toBe("1");
+    expect(stat("Done today")).toBe("1");
   });
 
   it("an event that has ended no longer counts in the Today number", async () => {
@@ -256,11 +204,12 @@ describe("the header and the numbers follow the rules", () => {
       s.addEvent({ title: "Over", start: "2026-11-07T08:00", end: "2026-11-07T09:00" });
       s.addEvent({ title: "To come", start: "2026-11-07T11:00", end: "2026-11-07T12:00" });
     });
-    expect(countOf("Today")).toBe("1 left");
+    expect(stat("Today")).toBe("1");
     expect(sub()).toBe("Saturday 7 November · 2 events"); // the header still names both
   });
 });
 
+const stat = (label: string) => screen.getByText(label, { selector: "small" }).nextElementSibling!.textContent;
 
 describe("events across midnight", () => {
   const times = () => Array.from(document.querySelectorAll(".row")).map((el) => [el.querySelector(".time")!.textContent, el.querySelector(".what")!.textContent, el.querySelector(".meta")!.textContent]);
@@ -276,7 +225,7 @@ describe("events across midnight", () => {
       ["07:30", "Early swim", "1 h"],
       ["13:00", "Lunch", "1 h"],
     ]);
-    expect(countOf("Today")).toBe("1 left"); // 10:00: the shift and the swim are over, lunch is to come
+    expect(stat("Today")).toBe("1"); // 10:00: the shift and the swim are over, lunch is to come
   });
 
   it("longer events (Wednesday 11 November): one that began two days ago, one that covers the whole day, one that ends two days later", async () => {
@@ -305,13 +254,13 @@ describe("events across midnight", () => {
 
   it("while it is still going (02:00) it counts in the Today number", async () => {
     await openToday((s) => s.addEvent({ title: "Night shift", start: "2026-11-06T22:00", end: "2026-11-07T06:00" }), new Date(2026, 10, 7, 2, 0));
-    expect(countOf("Today")).toBe("1 left");
+    expect(stat("Today")).toBe("1");
   });
 
   it("one that starts today and ends after midnight keeps its start and says when it ends", async () => {
     await openToday((s) => s.addEvent({ title: "Night shift", start: "2026-11-07T22:00", end: "2026-11-08T06:00" }));
     expect(times()).toEqual([["22:00", "Night shift", "Until 06:00 tomorrow"]]);
-    expect(countOf("Today")).toBe("1 left");
+    expect(stat("Today")).toBe("1");
   });
 });
 
@@ -319,7 +268,7 @@ describe("Today while the device is offline", () => {
   it("the subtitle says offline, and a row whose change has not left the device says so", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     try {
-      await openToday((s) => s.addTask({ title: "Pick up dry cleaning", due: "2026-11-07" }));
+      await openToday((s) => { fillFocus(s); s.addTask({ title: "Pick up dry cleaning", due: "2026-11-07" }); });
       expect(screen.getByText("Saturday 7 November · offline")).toBeInTheDocument();
       expect(document.querySelector(".topbar .pillx")!.textContent).toMatch(/^Offline/);
       expect(document.querySelector(".row .meta")!.textContent).toBe("Inbox · not synced yet");
@@ -329,7 +278,7 @@ describe("Today while the device is offline", () => {
   });
 
   it("online, rows say nothing about syncing and the subtitle counts the day", async () => {
-    await openToday((s) => s.addTask({ title: "Pick up dry cleaning", due: "2026-11-07" }));
+    await openToday((s) => { fillFocus(s); s.addTask({ title: "Pick up dry cleaning", due: "2026-11-07" }); });
     expect(document.querySelector(".row .meta")!.textContent).toBe("Inbox");
     expect(screen.getByText("Saturday 7 November · 1 task")).toBeInTheDocument();
   });
@@ -347,7 +296,7 @@ describe("Today while it loads, and on a phone", () => {
       const notReady = { ...store.getState(), ready: false }; // one object: a new one each call would loop
       const loading = Object.assign(Object.create(store) as LocalStore, { getState: () => notReady });
       render(<ClockProvider value={() => NOW}><App store={loading} /></ClockProvider>);
-      expect(screen.getByText("Today", { selector: "b" })).toBeInTheDocument();
+      expect(screen.getByText("Today", { selector: "small" })).toBeInTheDocument();
       expect(document.querySelector(".skel")).toBeNull();
       expect(screen.queryByText("Loading today")).toBeNull();
       await act(async () => void (await vi.advanceTimersByTimeAsync(450)));
@@ -365,7 +314,7 @@ describe("Today while it loads, and on a phone", () => {
       s.addTask({ title: "Pick up", due: "2026-11-07" });
       s.addTask({ title: "Monday", due: "2026-11-09" });
     });
-    expect(screen.getByRole("heading", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Today", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Saturday 7 November · 2 items")).toBeInTheDocument();
     expect(document.querySelector(".row .meta")?.textContent).toBe("Cafe");
     const fold = screen.getByRole("button", { name: /^Next 7 days\s*1 item$/ });
@@ -379,6 +328,7 @@ describe("Today while it loads, and on a phone", () => {
   it("on a phone an overdue row has no meta, and a long list tells a screen reader where each row stands", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
     await openToday((s) => {
+      fillFocus(s);
       for (let i = 0; i < 60; i++) s.addTask({ title: `late ${i}`, due: "2026-11-05" });
     });
     const first = document.querySelector(".row")!;
@@ -412,7 +362,7 @@ describe("Today while it loads, and on a phone", () => {
     expect(screen.getByRole("heading", { name: "A clear day" })).toBeInTheDocument();
     expect(screen.getByText("No events or tasks today. Add one, or look at the week.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open the week" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add a task" })).toBeInTheDocument();
+    expect(plan().getByRole("button", { name: "Add a task" })).toBeInTheDocument();
   });
 });
 
@@ -514,4 +464,120 @@ describe("Done this week with repeating tasks", () => {
     expect(groupToday(store.getState().tasks, NOW).doneThisWeek).toBe(3);
     expect(groupToday(store.getState().tasks, NOW).doneToday).toBe(3);
   });
+});
+
+it("shows overdue and undated work once, updates steps and advances focus on completion", async () => {
+  const store = await openToday(s => {
+    const project = s.addProject({ name: "Garden", colour: "c1", goal: "2026-12-31" });
+    s.setDone(s.addTask({ title: "Dig", projectId: project.id }).id, true);
+    for (const task of [
+      s.addTask({ title: "Water" }),
+      s.addTask({ title: "Plant", projectId: project.id, due: "2026-11-05", checklist: [{ id: "a", title: "Seeds", done: false, order: "a" }] }),
+    ]) s.updateTask(task.id, { status: "in_progress" });
+  });
+  const list = within(screen.getByRole("list", { name: "Focus now" }));
+  expect(list.getAllByRole("button").map(b => b.textContent)).toEqual(["Plant In progress", "Water In progress"]);
+  expect(document.querySelectorAll(".stat")[1]).toHaveTextContent("Overdue1");
+  expect(screen.getAllByRole("checkbox", { name: "Complete Plant" })).toHaveLength(1);
+  const card = within(screen.getByRole("region", { name: "Plant" }));
+  expect(card.getByRole("button", { name: /Garden/ })).toHaveTextContent("50%");
+  expect(card.getByText("2 days late")).toBeInTheDocument();
+  act(() => card.getByRole("checkbox", { name: "Seeds" }).click());
+  expect(card.getByText("1 of 1")).toBeInTheDocument();
+  expect(store.getState().tasks.find(t => t.title === "Plant")?.done).toBe(false);
+  act(() => list.getByRole("button", { name: /^Water/ }).click());
+  act(() => within(screen.getByRole("region", { name: "Water" })).getByText("Complete").click());
+  expect(list.getByRole("button", { name: /^Plant/ })).toHaveFocus();
+  expect(screen.getByRole("region", { name: "Plant" })).toBeInTheDocument();
+});
+
+it("collapses to the next open step on phones and keeps the card between Focus now and the plan", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  await openToday(s => {
+    const task = s.addTask({ title: "Travel", checklist: [
+      { id: "a", order: "a", title: "Book", done: true },
+      { id: "b", order: "b", title: "Pack", done: false },
+    ] });
+    s.updateTask(task.id, { status: "in_progress" });
+  });
+  const card = screen.getByRole("region", { name: "Travel" });
+  expect(card).toBe(document.querySelector(".today-cols")?.children[1]);
+  expect(within(card).getByText("Pack")).toBeVisible();
+  expect(within(card).queryByText("Book")).toBeNull();
+  act(() => within(card).getByRole("button", { name: "Expand" }).click());
+  const boxes = within(card).getAllByRole("checkbox");
+  expect(boxes[0]).toHaveAccessibleName("Pack");
+  expect(boxes[1]).toHaveAccessibleName("Book");
+  expect(within(card).queryByRole("region", { name: "Linked notes" })).toBeNull();
+});
+
+it("keeps blocked work out of the card and offers to add a task", async () => {
+  await openToday(s => {
+    const task = s.addTask({ title: "Wait", due: "2026-11-07" });
+    s.updateTask(task.id, { status: "blocked" });
+  });
+  expect(screen.queryByTestId("today-current-task")).toBeNull();
+  expect(screen.getByRole("button", { name: /^Wait/ })).toBeVisible();
+  const section = within(screen.getByRole("region", { name: "Focus now" }));
+  expect(section.getByText("Nothing to focus on")).toBeVisible();
+  act(() => section.getByRole("button", { name: "Add a task" }).click());
+  expect(screen.getByRole("dialog", { name: "New task" })).toBeVisible();
+});
+
+it("keeps the dated schedule usable without claiming there is no undated work during partial loading", async () => {
+  window.history.replaceState(null, "", "/today");
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW });
+  await store.ready;
+  store.addTask({ title: "Call", due: "2026-11-07" });
+  const partial = { ...store.getState(), ready: false, coverage: {
+    ...store.getState().coverage, phase: "partial", metadata: true, openTasks: false,
+    today: { start: "2026-11-07", end: "2026-11-13" },
+  } };
+  const loading = Object.assign(Object.create(store) as LocalStore, { getState: () => partial });
+  render(<ClockProvider value={() => NOW}><App store={loading} /></ClockProvider>);
+  expect(screen.getByRole("button", { name: "Call" })).toBeVisible();
+  expect(screen.queryByText("Nothing to focus on")).toBeNull();
+});
+
+it("suggests three tasks at most and advances from a selected middle row to its successor", async () => {
+  await openToday(s => {
+    for (const title of ["C", "A", "D", "F", "B", "E"]) {
+      s.updateTask(s.addTask({ title }).id, { status: "in_progress" });
+    }
+  });
+  const list = within(screen.getByRole("list", { name: "Focus now" }));
+  expect(list.getAllByRole("button").map(b => b.textContent)).toEqual(["A In progress", "B In progress", "C In progress"]);
+  act(() => list.getByRole("button", { name: /^B/ }).click());
+  act(() => screen.getByRole("button", { name: "Complete" }).click());
+  expect(list.getByRole("button", { name: /^C/ })).toHaveFocus();
+  expect(screen.getByRole("region", { name: "C" })).toBeVisible();
+});
+
+it("keeps keyboard focus on the next preview step when a checked step moves out of the first five", async () => {
+  await openToday(s => {
+    const task = s.addTask({ title: "Build a project", checklist: Array.from({ length: 6 }, (_, i) => ({
+      id: String(i), order: String.fromCharCode(97 + i), title: "Step " + (i + 1), done: false,
+    })) });
+    s.updateTask(task.id, { status: "in_progress" });
+  });
+  const card = within(screen.getByRole("region", { name: "Build a project" }));
+  const first = card.getByRole("checkbox", { name: "Step 1" });
+  first.focus();
+  expect(first).toHaveFocus();
+  act(() => first.click());
+  expect(card.queryByRole("checkbox", { name: "Step 1" })).toBeNull();
+  expect(card.getByRole("checkbox", { name: "Step 2" })).toHaveFocus();
+});
+
+it("separates today's scheduled items from Focus now on phones", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: true, media, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  await openToday(s => {
+    const task = s.addTask({ title: "Active" });
+    s.updateTask(task.id, { status: "in_progress" });
+    s.addEvent({ title: "Appointment", start: "2026-11-07T11:00", end: "2026-11-07T12:00" });
+  });
+  expect(screen.getByRole("list", { name: "Focus now" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Appointment" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Today", level: 2 })).toBeVisible();
 });

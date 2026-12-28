@@ -20,12 +20,12 @@ const WIDTH: f64 = 1280.0;
 const HEIGHT: f64 = 820.0;
 const MIN_WIDTH: f64 = 900.0;
 const MIN_HEIGHT: f64 = 600.0;
-/// Where the traffic lights sit on macOS: 16 px in from the left, and centred on the 44 px title row (the y is the offset Tauri
-/// wants for that: measured, a plain 16 put the lights 8 px too high).
+/// Keep the macOS traffic lights 16 px from the left and centred on the 44 px row.
+/// Tao adds the Y offset to the button height when sizing the title bar.
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHT_X: f64 = 16.0;
 #[cfg(target_os = "macos")]
-const TRAFFIC_LIGHT_Y: f64 = 24.0;
+const TRAFFIC_LIGHT_Y: f64 = 20.0;
 /// Where `npm run dev` serves the web app; `tauri.conf.json` has the same address.
 const DEV_URL: &str = "http://localhost:5173";
 

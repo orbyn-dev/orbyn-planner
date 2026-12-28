@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterProvider, useRouter } from "./router";
@@ -89,5 +89,67 @@ describe("owned in-app navigation history", () => {
     const push = vi.spyOn(window.history, "pushState");
     await userEvent.click(screen.getByRole("button", { name: "Tasks" }));
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("recent pages", () => {
+  it("tracks signed jumps, browser buttons and a new branch", async () => {
+    const { result } = renderHook(useRouter, { wrapper: RouterProvider });
+    act(() => {
+      result.current.navigate("/tasks?filter=open#first");
+      result.current.navigate("/calendar");
+      result.current.navigate("/projects");
+    });
+    expect(result.current.backEntries).toEqual([
+      { path: "/calendar", steps: -1 }, { path: "/tasks", steps: -2 }, { path: "/today", steps: -3 },
+    ]);
+    act(() => result.current.go(-2));
+    expect(result.current.backEntries).toEqual([]);
+    await waitFor(() => expect(result.current.path).toBe("/tasks"));
+    expect(window.location.hash).toBe("#first");
+    expect(result.current.forwardEntries).toEqual([{ path: "/calendar", steps: 1 }, { path: "/projects", steps: 2 }]);
+    act(() => result.current.go(2));
+    await waitFor(() => expect(result.current.path).toBe("/projects"));
+    window.history.back();
+    await waitFor(() => expect(result.current.forwardEntries).toEqual([{ path: "/projects", steps: 1 }]));
+    window.history.forward();
+    await waitFor(() => expect(result.current.forwardEntries).toEqual([]));
+    act(() => result.current.back());
+    await waitFor(() => expect(result.current.path).toBe("/calendar"));
+    act(() => result.current.navigate("/lists"));
+    expect(result.current.forwardEntries).toEqual([]);
+    expect(result.current.backEntries[0]).toEqual({ path: "/calendar", steps: -1 });
+  });
+
+  it("limits each menu to the nearest ten without shrinking history", async () => {
+    const { result } = renderHook(useRouter, { wrapper: RouterProvider });
+    act(() => {
+      for (let i = 1; i <= 11; i++) result.current.navigate(`/projects/${i}`);
+    });
+    expect(result.current.backEntries).toHaveLength(10);
+    expect(result.current.backEntries[9]).toEqual({ path: "/projects/1", steps: -10 });
+    act(() => result.current.go(-11));
+    await waitFor(() => expect(result.current.path).toBe("/today"));
+    expect(result.current.forwardEntries).toHaveLength(10);
+    expect(result.current.forwardEntries[9]).toEqual({ path: "/projects/10", steps: 10 });
+  });
+
+  it("rejects invalid jumps and resets on replacement or remount", () => {
+    const { result, unmount } = renderHook(useRouter, { wrapper: RouterProvider });
+    const go = vi.spyOn(window.history, "go").mockImplementation(() => undefined);
+    act(() => {
+      result.current.navigate("/tasks");
+      for (const steps of [0, -0.5, -2, 1]) result.current.go(steps);
+      window.history.replaceState(window.history.state, "", "/lists");
+      result.current.go(-1);
+    });
+    expect(go).not.toHaveBeenCalled();
+    expect(result.current.path).toBe("/lists");
+    expect(result.current.backEntries).toEqual([]);
+    act(() => result.current.navigate("/settings"));
+    unmount();
+    const fresh = renderHook(useRouter, { wrapper: RouterProvider });
+    expect(fresh.result.current.backEntries).toEqual([]);
+    expect(fresh.result.current.forwardEntries).toEqual([]);
   });
 });

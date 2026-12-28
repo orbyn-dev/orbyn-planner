@@ -1,6 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { discardRequestsOutside } from "./shellRequests";
+import { hasMacShortcuts } from "./shortcuts";
+
+type HistoryEntries = readonly { path: string; steps: number }[];
 
 interface NavigationSnapshot {
+  backEntries: HistoryEntries;
+  forwardEntries: HistoryEntries;
   path: string;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -8,6 +14,7 @@ interface NavigationSnapshot {
 
 interface Router extends NavigationSnapshot {
   navigate: (to: string) => void;
+  go: (steps: number) => void;
   back: () => void;
   forward: () => void;
 }
@@ -39,7 +46,7 @@ class NavigationHistory {
   private snapshot: NavigationSnapshot;
 
   constructor(private readonly target: Window) {
-    this.snapshot = { path: target.location.pathname, canGoBack: false, canGoForward: false };
+    this.snapshot = { path: target.location.pathname, canGoBack: false, canGoForward: false, backEntries: [], forwardEntries: [] };
   }
 
   private url(): string {
@@ -47,9 +54,25 @@ class NavigationHistory {
     return pathname + search + hash;
   }
 
+  private recent(direction: -1 | 1): HistoryEntries {
+    if (this.pending || this.index < 0) return [];
+    const recent = [];
+    for (let distance = 1; distance <= 10; distance++) {
+      const steps = direction * distance;
+      const entry = this.entries[this.index + steps];
+      if (!entry) break;
+      recent.push({ path: entry.url.split(/[?#]/, 1)[0]!, steps });
+    }
+    return recent;
+  }
+
   private publish(): void {
+    const path = this.target.location.pathname;
+    if (path !== this.snapshot.path && hasMacShortcuts()) discardRequestsOutside(path);
     this.snapshot = {
-      path: this.target.location.pathname,
+      path,
+      backEntries: this.recent(-1),
+      forwardEntries: this.recent(1),
       canGoBack: !this.pending && this.index > 0,
       canGoForward: !this.pending && this.index >= 0 && this.index < this.entries.length - 1,
     };
@@ -126,26 +149,26 @@ class NavigationHistory {
     this.publish();
   };
 
-  private traverse(delta: -1 | 1): void {
-    if (!this.active || this.pending) return;
+  go = (steps: number): void => {
+    if (!this.active || this.pending || !Number.isInteger(steps) || steps === 0) return;
     this.sync();
-    if (delta < 0 ? !this.snapshot.canGoBack : !this.snapshot.canGoForward) return;
+    if (this.index < 0 || !this.entries[this.index + steps]) return;
     // Browser traversal is asynchronous. Lock before calling it so repeated clicks cannot escape the segment.
     this.pending = true;
     this.publish();
-    try { this.target.history.go(delta); }
+    try { this.target.history.go(steps); }
     catch (error) { this.pending = false; this.publish(); throw error; }
-  }
+  };
 
-  back = (): void => { this.traverse(-1); };
-  forward = (): void => { this.traverse(1); };
+  back = (): void => { this.go(-1); };
+  forward = (): void => { this.go(1); };
 }
 
 export function RouterProvider({ children }: { children: ReactNode }) {
   const [history] = useState(() => new NavigationHistory(window));
   const snapshot = useSyncExternalStore(history.subscribe, history.getSnapshot);
   useEffect(() => history.start(), [history]);
-  const value = useMemo(() => ({ ...snapshot, navigate: history.navigate, back: history.back, forward: history.forward }), [history, snapshot]);
+  const value = useMemo(() => ({ ...snapshot, navigate: history.navigate, go: history.go, back: history.back, forward: history.forward }), [history, snapshot]);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }
 

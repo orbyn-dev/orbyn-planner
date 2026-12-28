@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { addWall, wallMinutes } from "../../core/planner/wall";
 import { CannotMoveSeries, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
-import { sourceEdit, type Occurrence } from "../../core/planner/occurrences";
+import { sourceEdit, UnrepresentableTime, type Occurrence } from "../../core/planner/occurrences";
 import type { NewEvent, PlannerStore } from "../../core/planner/types";
 import { useStore } from "../../state/store";
 import { HOUR_PX } from "../../styles/tokens";
 import { useUi, type EventBlock } from "../../ui/product/UiProvider";
+import { popoverOpen } from "../../ui/primitives/usePopover";
 import { dialogBackgroundLocked } from "../../ui/primitives/useDialog";
 import { EventScopeDialog } from "./EventScopeDialog";
 import { CalendarContextMenu, type BookingAction } from "./CalendarContextMenu";
@@ -79,6 +80,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   }, [keyboardFocus, store, daysKey]);
 
   const blocked = () => dialogBackgroundLocked() || ui.newEventDate !== null || !!move;
+  const shortcutsBlocked = () => blocked() || (!menu && popoverOpen());
   const cancel = () => {
     gesture.current = null;
     cells.current = new Set();
@@ -136,7 +138,9 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       });
     } catch (error) {
       setMove(null);
-      ui.setEventError(error instanceof CannotMoveSeries ? error.message : "Couldn’t move that event.");
+      if (error instanceof CannotMoveSeries) ui.setEventError(error.message);
+      else if (error instanceof UnrepresentableTime) ui.setEventError(`Couldn’t move that event. ${error.message}`);
+      else ui.setEventError("Couldn’t move that event.");
     } finally { saving.current = false; }
   };
   const requestMove = (occ: Occurrence, block: EventBlock, keyboard = false) => {
@@ -249,7 +253,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     const nativeClipboard = (event: ClipboardEvent) => {
       // Tauri's native Edit menu may dispatch DOM copy/paste instead of a browser keydown.
       // Handle our local snapshot only; never read or write clipboardData.
-      if (event.defaultPrevented || !shortcutAllowed({ target: event.target, altKey: false, isComposing: false }) || blocked()) return;
+      if (event.defaultPrevented || !shortcutAllowed({ target: event.target, altKey: false, isComposing: false }) || shortcutsBlocked()) return;
       if (event.type === "copy" && document.getSelection()?.isCollapsed === false) return;
       const focused = document.activeElement instanceof Element ? eventFrom(document.activeElement) : undefined;
       const source = menu?.store === store ? menu.source : focused ? snapshotOccurrence(focused) : lastSource.current?.store === store ? lastSource.current.template : null;
@@ -257,7 +261,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       if (event.type === "paste" && clipboard?.store === store && pasteTarget.current) { event.preventDefault(); closeMenu(true); paste(menu?.store === store ? menu.target : pasteTarget.current); }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !shortcutAllowed(event) || blocked()) return;
+      if (event.defaultPrevented || !shortcutAllowed(event) || shortcutsBlocked()) return;
       if (event.key === "Escape") { cancel(); closeMenu(true); return; }
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.repeat) return;
       const key = event.key.toLowerCase();
@@ -289,8 +293,9 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   });
 
   const onEventKey = (event: ReactKeyboardEvent<HTMLElement>, occ: Occurrence) => {
+    if (event.defaultPrevented || shortcutsBlocked()) return;
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) { showMenu(event, occ); return; }
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing || blocked() || occ.event.readOnly) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing || occ.event.readOnly) return;
     const delta = { ArrowUp: [0, -30], ArrowDown: [0, 30], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
     if (!delta) return;
     event.preventDefault();

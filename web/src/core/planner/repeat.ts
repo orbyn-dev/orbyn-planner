@@ -339,6 +339,7 @@ export function splitAt(series: Series, at: string): [Series, Series] {
   if (before === 0) throw new RepeatError("SplitAtFirst");
   const first: Series = { ...series, repeat: { ...series.repeat }, skipped: series.skipped.filter((d) => d < at) };
   const following: Series = {
+    ...series,
     start: at,
     repeat: { ...series.repeat, weekdays: [...series.repeat.weekdays] },
     skipped: series.skipped.filter((d) => d >= at),

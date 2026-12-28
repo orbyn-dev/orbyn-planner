@@ -1,19 +1,20 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { hasMacShortcuts } from "../../state/shortcuts";
 import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
 import { Icon } from "../../ui/primitives/Icon";
 import type { IconName } from "../../ui/primitives/icons";
 
-export const SETTINGS_CATEGORIES = ["Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
+export const SETTINGS_CATEGORIES = ["Account", "Planning", "Shortcuts", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
 export const SETTINGS_ICONS: Record<SettingsCategory, IconName> = {
-  Account: "user", Planning: "clock", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
+  Account: "user", Planning: "clock", Shortcuts: "keyboard", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
 };
 
 export const filterCategories = (find: string): SettingsCategory[] =>
-  SETTINGS_CATEGORIES.filter((category) => category.toLowerCase().includes(find.trim().toLowerCase()));
+  SETTINGS_CATEGORIES.filter((category) => (category !== "Shortcuts" || hasMacShortcuts()) && category.toLowerCase().includes(find.trim().toLowerCase()));
 
 function openingCategory(target: ReturnType<typeof peekSettingsTarget>): SettingsCategory {
-  return SETTINGS_CATEGORIES.find((category) => category === target.category) ?? "Planning";
+  return filterCategories("").find((category) => category === target.category) ?? "Planning";
 }
 
 interface SettingsNavState {

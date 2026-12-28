@@ -130,7 +130,7 @@ export interface CalendarEvent {
    * (`repeat.skip.<date>`), so two devices that skip different dates both keep their skip.
    */
   repeat: Series | null;
-  /** The time zone a subscribed event is written in, so each repeat keeps its wall time there. Null for your own events. */
+  /** The IANA zone an event is written in. Null for floating times and all-day events. */
   zone: string | null;
   /** Set on the one-off copy made by "This event" on a repeating event: which date of which event it replaces. */
   overrideOf: { id: string; date: string } | null;
@@ -284,8 +284,64 @@ export const RESTORE_DAYS = 30;
 /** A synchronous view of one calendar operation. Its writes are staged until the operation returns. */
 export type EventWriter = Pick<PlannerStore, "getState" | "addEvent" | "updateEvent" | "deleteEvent">;
 
+/** Accepted mutation envelopes for the retryable v1 command surface. */
+export type PlannerMutation = {
+  version: 1;
+  operation_id: string;
+  profile_id: string;
+} & (
+  | { command: "task.create"; args: { title: string; list_id: string; due?: string | null; reminder?: number | null; checklist?: { title: string }[]; notes?: string; priority?: Priority } }
+  | { command: "checklist.rename"; revision: string; args: { task_id: string; entry_id: string; title: string } }
+  | { command: "checklist.complete"; revision?: string; args: { task_id: string; entry_id: string; done: boolean } }
+  | { command: "reminder.set"; revision: string; args: { task_id: string; reminder: number | null } }
+);
+
+export interface CommandReceipt {
+  version: 1;
+  operation_id: string;
+  task_id: string;
+  revision: string;
+  local: "saved";
+  sync: "queued" | "synced" | "unavailable" | "failed";
+  reminder: "scheduled" | "pending_worker" | "permission_blocked" | "not_applicable";
+}
+
+/** The native shell supplies grant identity, never a tool argument. */
+export interface BridgeCall {
+  version: 1;
+  profile: string;
+  grant: string;
+  action: string;
+  args: Record<string, unknown>;
+}
+
+export interface PlannerCommands {
+  /** The authenticated host supplies the login proof separately from the untrusted request. */
+  dispatch(call: BridgeCall, signal: AbortSignal, loginBinding?: string): Promise<unknown>;
+  readonly version: 1;
+  readonly profileId: string;
+  get(profileId: string, taskId: string): Promise<{ task: Task; revision: string }>;
+  execute(request: PlannerMutation): Promise<CommandReceipt>;
+  /** The mounted view may also edit a memory-only planner. Its optimistic values are never receipts. */
+  readonly ui: {
+    get(tasks: readonly Task[], id: string | null): Task | undefined;
+    create(input: NewTask): Promise<Task | null>;
+    complete(taskId: string, entryId: string, done: boolean): void;
+    setReminder(taskId: string, reminder: number | null): void;
+  };
+}
+
 /** What the UI talks to. The Rust engine will implement the same shape. */
 export interface PlannerStore {
+  readonly ownerClient?: boolean;
+  reminderPermission?(ask: boolean): Promise<{
+    permission: "unsupported" | "default" | "granted" | "denied";
+    worker: boolean;
+    connector: boolean;
+  }>;
+  /** Hand account settings to the exclusive desktop owner. */
+  openOwnerAccount?(): void;
+  readonly commands: PlannerCommands;
   subscribe(listener: () => void): () => void;
   getState(): PlannerState;
   readonly ready: Promise<void>;
