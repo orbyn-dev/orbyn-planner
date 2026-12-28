@@ -545,3 +545,6 @@ Only demos whose app title is Orbyn Planner or Orbyn Account are listed (21 of 8
 | `collapse` Planner · Narrow window | drawer slides from -100%; scrim fades | slow 300ms, exit 210ms · out, exit io | under 768px the sidebar becomes a tab bar plus a "More" sheet (`app/App.tsx:88`, `styles/app.css:151-159`), no drawer at 900px and no slide | differs |
 | `reduced` (row 1) Planner · Today | opacity only, 150ms | base 200ms, exit 140ms normally; 150ms under reduced motion | `styles/tokens.css:130-135` forces colour and opacity transitions at `--m-fast`; spinner stands still (`styles/app.css:92`) | matched (code read, not filmed) |
 | `reduced` (row 2) Planner · Today | opacity only, 150ms | same as row 1 | same as row 1 | matched (code read, not filmed) |
+## Calendar interaction approval
+
+The user-approved calendar prototype in the implementation chat adds release-to-create, Ctrl/Cmd block collection, description/profile/event color, timed dragging, and calendar context Copy/Paste/Duplicate with shortcuts. It extends the existing calendar and New event patterns; production implementation preserves token owners and recurrence/read-only rules. The prototype is approval evidence for this interaction change, not a replacement design source for unrelated screens.

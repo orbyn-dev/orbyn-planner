@@ -51,6 +51,36 @@ const lists = "Open All lists ⌘6 | - | New list ⇧⌘L";
 const settings = "Open Settings ⌘, | - | Theme ▸";
 const calendar = "Shown Space | Show only this ⌥⌘O | - | Rename ⌥⌘R | Colour ▸ | - | Manage calendars ⇧⌘M";
 
+it("keeps calendar and shell context menus and their shortcuts separate", async () => {
+  window.history.replaceState(null, "", "/calendar");
+  const store = await open();
+  act(() => { store.addEvent({ title: "Booking", start: "2026-12-22T09:00", end: "2026-12-22T10:00" }); });
+  const block = await screen.findByRole("button", { name: /Booking/ });
+  act(() => block.focus());
+  fireEvent.contextMenu(block);
+  const menu = screen.getByRole("menu", { name: "Event actions" });
+  fireEvent.keyDown(menu, { key: "2", metaKey: true });
+  expect(location.pathname).toBe("/calendar");
+  fireEvent.contextMenu(tab("Tasks"));
+  expect(screen.queryByRole("menu", { name: "Event actions" })).toBeNull();
+  const shell = screen.getByRole("menu");
+  expect(fireEvent.keyDown(shell, { key: "c", metaKey: true })).toBe(true);
+  expect(fireEvent.copy(shell)).toBe(true);
+  fireEvent.keyDown(shell, { key: "Escape" });
+  expect(fireEvent.keyDown(block, { key: "c", metaKey: true })).toBe(false);
+  expect(screen.getAllByText(/Copied “Booking”/)).toHaveLength(1);
+
+  fireEvent.keyDown(block, { key: "ArrowRight" });
+  await act(() => store.flush());
+  expect(store.getState().events).toMatchObject([{ start: "2026-12-23T09:00" }]);
+  const moved = screen.getByRole("button", { name: /Booking/ });
+  act(() => { expect(setShortcut("tasks", "meta+d")).toBe(true); });
+  fireEvent.keyDown(moved, { key: "d", metaKey: true });
+  expect(location.pathname).toBe("/calendar");
+  expect(screen.getByRole("dialog", { name: "New event" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Title")).toHaveValue("Booking");
+});
+
 it.each([
   ["Today", () => tab("Today"), "Open Today ⌘1 | - | New task ⌘N | New event ⇧⌘E", "New event", "New event"],
   ["Tasks", () => tab("Tasks"), "Open Tasks ⌘2 | - | New task ⌘N | Search tasks ⌘K | - | As List ⌃⌘1 | As Board ⌃⌘2 | - | Completed and deleted ⇧⌘D", "Search tasks", "Search or add"],
@@ -261,4 +291,47 @@ it("announces reassigned shortcuts separately from menu item names", async () =>
   act(() => { setShortcut("new-event", "alt+meta+j"); });
   fireEvent.contextMenu(tab("Today"));
   expect(screen.getByRole("menuitem", { name: "New event" })).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+J");
+});
+
+it("blocks calendar keys behind sign-in", async () => {
+  localStorage.setItem("orbyn-planner.local-only", "1");
+  window.history.replaceState(null, "", "/calendar");
+  const auth = createAuthServices({ keys: createMemoryKeyStore(), ensureCrypto: async () => {} });
+  const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+  await store.ready;
+  store.addEvent({ title: "Booking", start: "2026-12-22T09:00", end: "2026-12-22T10:00" });
+  render(<ClockProvider value={() => now}><App store={store} auth={auth} /></ClockProvider>);
+  (await screen.findByRole("button", { name: /Booking/ })).focus();
+  fireEvent.click(screen.getByRole("button", { name: /Profile,/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const create = await screen.findByRole("button", { name: "Create an account" });
+  create.focus();
+  fireEvent.keyDown(create, { key: "d", metaKey: true });
+  expect(screen.queryByRole("dialog", { name: "New event" })).toBeNull();
+});
+
+it.each(["k", "n", ","])("keeps Ctrl+%s inside Event actions on Windows", async key => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+  window.history.replaceState(null, "", "/calendar");
+  await open();
+  await screen.findByRole("radio", { name: "Week" });
+  fireEvent.contextMenu(document.querySelector("[data-slot]")!);
+  fireEvent.keyDown(screen.getByRole("menu"), { key, ctrlKey: true });
+  expect(location.pathname).toBe("/calendar");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each(["browser", "Windows"])("allows Search over Calendars but keeps it out of New event in %s", async platform => {
+  if (platform === "browser") vi.unstubAllGlobals();
+  else vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  window.history.replaceState(null, "", "/calendar");
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Calendars" }));
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  expect(screen.getByRole("dialog", { name: "Search or add" })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.click(screen.getByRole("button", { name: "New event" }));
+  fireEvent.keyDown(screen.getByLabelText("Title"), { key: "k", ctrlKey: true });
+  expect(screen.queryByRole("dialog", { name: "Search or add" })).toBeNull();
 });

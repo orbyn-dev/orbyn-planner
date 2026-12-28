@@ -907,10 +907,10 @@ describe("keyboard", () => {
     expect(within(dialog).getByLabelText("When")).toHaveValue("Thu 5 Nov, 15:00 – 16:00");
   });
 
-  it("Week: clicking a slot also adds an event there", async () => {
+  it("Week: clicking a slot opens its selected half-hour block on release", async () => {
     await open();
     await userEvent.click(document.querySelector('[data-slot="2026-11-04T10"]') as HTMLElement);
-    expect(within(screen.getByRole("dialog", { name: "New event" })).getByLabelText("When")).toHaveValue("Wed 4 Nov, 10:00 – 11:00");
+    expect(within(screen.getByRole("dialog", { name: "New event" })).getByLabelText("When")).toHaveValue("Wed 4 Nov, 10:00 – 10:30");
   });
 });
 
@@ -1147,4 +1147,16 @@ describe("pending event writes", () => {
     await act(() => store.flush());
     expect(dialog).not.toBeInTheDocument();
   });
+});
+
+it("releases the panel column when an untouched occurrence moves away", async () => {
+  const store = await open({ seed: s => s.addEvent({ title: "Shift", start: "2026-11-05T09:00", end: "2026-11-05T10:00" }) });
+  const block = await screen.findByRole("button", { name: /Shift/ });
+  fireEvent.click(block);
+  expect(document.querySelector(".has-panel")).not.toBeNull();
+  fireEvent.keyDown(screen.getByRole("button", { name: /Shift.*9:00/ }), { key: "ArrowRight" });
+  await act(() => store.flush());
+  expect(store.getState().events[0]?.start).toBe("2026-11-06T09:00");
+  expect(screen.queryByLabelText("Title")).toBeNull();
+  expect(document.querySelector(".has-panel")).toBeNull();
 });
