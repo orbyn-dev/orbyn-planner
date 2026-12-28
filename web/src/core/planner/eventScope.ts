@@ -204,8 +204,8 @@ export async function deleteOccurrence(store: PlannerStore, occ: Occurrence, sco
       const master = current.get(event.id);
       if (!master?.repeat || master.deletedAt || master.readOnly || master.zone !== event.zone) return false;
       if (scope === "this") {
-        if (master.start !== event.start || master.end !== event.end || master.repeat.start !== shortened.start ||
-          !sameRule(master.repeat.repeat, shortened.repeat)) return false;
+        // The date only names the same day while the series starts where it did, on the same rule.
+        if (master.repeat.start !== shortened.start || !sameRule(master.repeat.repeat, shortened.repeat)) return false;
         const repeat = { ...master.repeat, skipped: master.repeat.skipped.filter(d => d !== date) };
         if (!master.repeat.skipped.includes(date) || !isOccurrence(repeat, date) ||
           overridesOf(events, master).some(o => o.overrideOf!.date === date)) return false;

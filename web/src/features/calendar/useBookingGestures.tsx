@@ -150,7 +150,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     } finally { setSaving(false); }
   };
   const requestMove = (occ: Occurrence, block: EventBlock, origin: Element | null = null) => {
-    if (occ.event.readOnly || (occ.start === block.start && occ.end === block.end)) return;
+    if (saving || occ.event.readOnly || (occ.start === block.start && occ.end === block.end)) return;
     const pending = { occ, block, store, origin };
     if (occ.event.repeat) setMove(pending); else saveMove(pending, "this");
   };

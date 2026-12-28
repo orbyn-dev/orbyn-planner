@@ -9,15 +9,14 @@ import { Check, dueText, isOpen, needsAction, sortByDue, useTaskActions } from "
 import { HOUR_PX } from "../../styles/tokens";
 import { isAllDayLike, layoutDay } from "./layout";
 import { VirtualList } from "../../ui/primitives/VirtualList";
+import { useBookingGestures } from "./useBookingGestures";
+import type { EventBlock } from "../../ui/product/UiProvider";
 import { colourOf } from "./presentation";
 export { colourOf } from "./presentation";
 
 const px = (minutes: number) => (minutes * HOUR_PX) / 60;
 const eventKey = (day: string, occurrence: Occurrence) => JSON.stringify([day, occurrenceKey(occurrence)]);
 type GridFocus = { key: string; top: number; slot: boolean };
-import { useBookingGestures } from "./useBookingGestures";
-import type { EventBlock } from "../../ui/product/UiProvider";
-
 
 function range(occ: Occurrence): string {
   if (occ.allDay) return "All day";

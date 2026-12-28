@@ -10,6 +10,7 @@ import { dateKey } from "../../core/planner/dates";
 import { formatWhen, type When } from "../../core/planner/whenParser";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useDialog } from "../../ui/primitives/useDialog";
+import { popoverOpen } from "../../ui/primitives/usePopover";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { StaleOperation } from "../../data/local/persistence";
 import { CannotMoveSeries, EventChanged, sameEventVersion, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
@@ -66,7 +67,14 @@ function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: b
   const [untouched] = useState(draft);
   const [saving, setSaving] = useState(false);
   const stale = !saving && changed && draft === untouched;
-  useLayoutEffect(() => { if (stale) onRefresh(); }, [stale, onRefresh]);
+  useLayoutEffect(() => {
+    if (!stale) return;
+    // A half-typed time in an open picker is not in the draft yet. Wait until the picker is left.
+    const show = () => { if (!popoverOpen()) onRefresh(); };
+    show();
+    document.addEventListener("focusin", show);
+    return () => document.removeEventListener("focusin", show);
+  }, [stale, onRefresh]);
 
   const start = allDay ? startDay : `${startDay}T${startTime}`;
   const end = allDay ? endDay : `${endDay}T${endTime}`;

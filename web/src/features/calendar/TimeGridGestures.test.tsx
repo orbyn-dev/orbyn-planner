@@ -482,6 +482,19 @@ it("drags the later source occurrence on a shared viewer date", async () => {
   expect(store.getState().events.find(e => e.overrideOf)?.start).toBe("2026-11-02T04:40");
 });
 
+it("does not ask about a second move while the first is still saving", async () => {
+  const { store } = await setup(s => {
+    seedEvent(s);
+    s.addEvent({ title: "Weekly", start: "2026-11-06T13:00", end: "2026-11-06T14:00", repeat: repeatEvery("weekly") });
+  });
+  fireEvent.keyDown(screen.getByRole("button", { name: /Planning/ }), { key: "ArrowDown" });
+  fireEvent.keyDown(screen.getByRole("button", { name: /Weekly/ }), { key: "ArrowDown" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(() => store.flush());
+  fireEvent.keyDown(screen.getByRole("button", { name: /Weekly/ }), { key: "ArrowDown" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+});
+
 it("leaves focus in a newer editor after a keyboard move", async () => {
   const { store, container } = await setup(seedEvent);
   const block = screen.getByRole("button", { name: /Planning/ });

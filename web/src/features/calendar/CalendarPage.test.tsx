@@ -1117,6 +1117,22 @@ describe("pending event writes", () => {
     expect(screen.getByLabelText("Notes")).toHaveValue("Changed elsewhere");
   });
 
+  it("keeps a half-typed time when the event changes elsewhere, then refreshes once it is left alone", async () => {
+    const { store, first } = await panel(new MemoryPersistence());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: /^When,/ }));
+    const time = screen.getByLabelText("Start time");
+    act(() => time.focus());
+    fireEvent.change(time, { target: { value: "09:45" } });
+    await act(() => store.applyRemote([{ type: "event", id: first.id, fields: { notes: "Changed elsewhere" } }]));
+    expect(screen.getByLabelText("Start time")).toBe(time);
+    expect(time).toHaveValue("09:45");
+    fireEvent.change(time, { target: { value: "09:00" } });
+    fireEvent.keyDown(time, { key: "Escape" });
+    act(() => screen.getByLabelText("Title").focus());
+    expect(screen.getByLabelText("Notes")).toHaveValue("Changed elsewhere");
+  });
+
   it.each(["Save", "Delete"])("locks the scope dialog during %s", async action => {
     const { store } = await panel(new MemoryPersistence(), true);
     fireEvent.click(screen.getByText(action));

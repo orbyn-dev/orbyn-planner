@@ -143,6 +143,14 @@ it("keeps detached copies when deleting a former series", async () => {
   reopened.close();
 });
 
+it("undoes a deletion after the series only changed its length", async () => {
+  const { store, on } = await daily();
+  const undo = await deleteOccurrence(store, on("2026-11-02")[0]!, "this");
+  await store.saveEvents(events => editOccurrence(events, on("2026-11-03")[0]!, "all", { start: "2026-11-03T09:00", end: "2026-11-03T10:00" }));
+  expect(await undo()).toBe(true);
+  expect(on("2026-11-02").map(o => o.end)).toEqual(["2026-11-02T10:00"]);
+});
+
 it("refuses to unskip a date after the series shifted", async () => {
   const { store, on } = await daily();
   await deleteOccurrence(store, on("2026-11-01")[0]!, "this");
