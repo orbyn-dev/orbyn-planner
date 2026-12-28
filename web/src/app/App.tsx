@@ -6,6 +6,7 @@ import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
+import { loadSettingsPage, SettingsNavProvider } from "../features/settings";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
@@ -54,7 +55,7 @@ const loadLists = () => import("../features/lists/ListsPage").then((m) => ({ def
 const loadProjects = () => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage }));
 const loadProject = () => import("../features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage }));
 const loadNotifications = () => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }));
-const loadSettings = () => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage }));
+const loadSettings = () => loadSettingsPage().then((m) => ({ default: m.SettingsPage }));
 const loadCompleted = () => import("../features/tasks/CompletedPage").then((m) => ({ default: m.CompletedPage }));
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -194,7 +195,7 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
 }
 
 function Shell() {
-  const { path, canGoBack, canGoForward, back, forward } = useRouter();
+  const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
   const mac = useMemo(() => isMacShell(), []);
   const phone = useMediaQuery(PHONE_QUERY);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
@@ -204,6 +205,16 @@ function Shell() {
   const sheetMain = useRef<HTMLDivElement>(null);
   const widthFlags = useContentWidth(sheetGrid, sheetMain);
   useSheetOverlay(sheetGrid);
+  const inSettings = path === "/settings";
+  const settingsSidebar = inSettings && !phone && !widthFlags.tight;
+  const returnTo = useRef("/today");
+  useEffect(() => {
+    if (!inSettings) returnTo.current = path;
+  }, [path, inSettings]);
+  const leaveSettings = useCallback(() => {
+    navigate(returnTo.current);
+    main.current?.focus();
+  }, [navigate]);
   const ui = useUi();
   const windowsTitlebar = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
   // The page-action slot: a page registers one descriptor; the top row draws it.
@@ -231,6 +242,7 @@ function Shell() {
   const page = project ? () => <LazyRoute key="loadProject" load={loadProject} pageProps={{ id: decodeURIComponent(project[1]!) }} /> : (PAGES[path === "/" ? "/today" : path] ?? PAGES["/today"]!);
 
   return (
+    <SettingsNavProvider active={inSettings} inSidebar={settingsSidebar}>
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
       <a
@@ -245,7 +257,7 @@ function Shell() {
       </a>
       <ShellShortcuts setup={showFirstRun} newEvent={path === "/calendar" ? activePageAction?.onClick : undefined}>
         {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
-        <Sidebar setup={showFirstRun} width={sideWidth} onWidthChange={setSideWidth} />
+        <Sidebar setup={showFirstRun} onSettingsBack={settingsSidebar ? leaveSettings : undefined} width={sideWidth} onWidthChange={setSideWidth} />
       </ShellShortcuts>
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
@@ -275,6 +287,7 @@ function Shell() {
       {ui.searchOpen && <SearchDialog />}
       <Toast />
     </div>
+    </SettingsNavProvider>
   );
 }
 

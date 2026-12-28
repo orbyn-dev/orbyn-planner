@@ -89,8 +89,25 @@ it.each([
   ["Work", "button", "List name", "/lists"],
   ["Team", "checkbox", "Calendar name", "/settings"],
 ])("renames %s once on arrival and again on the open page", async (name, role, label, path) => {
+  const resize: ((width: number) => void)[] = [];
+  if (path === "/settings") {
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe(target: Element) {
+        if (target.classList.contains("sheet-grid")) resize.push(width => this.callback([{ contentRect: { width } }]));
+      }
+      disconnect() {}
+    });
+  }
   await open();
+  act(() => resize.forEach(change => change(900)));
   for (const current of [name, name + "2"]) {
+    if (path === "/settings" && current !== name) {
+      // Narrowing the sheet brings the calendar shortcuts back while Settings stays open.
+      expect(side().getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
+      act(() => resize.forEach(change => change(540)));
+      expect(screen.getByRole("button", { name: /Category.*Calendars/ })).toBeInTheDocument();
+    }
     side().getByRole(role, { name: current }).focus();
     await here("r");
     const field = await screen.findByRole("textbox", { name: label });
