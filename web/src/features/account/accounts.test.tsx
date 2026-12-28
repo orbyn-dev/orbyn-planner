@@ -145,6 +145,7 @@ describe("the public pages", () => {
   it("the landing page (Planner Designs v60 landing): See how it works is a plain link to the planner page in this tab, Get started, a quiet Sign in, and no Use without an account", async () => {
     await mount(services());
     const how = await screen.findByRole("link", { name: "See how it works" });
+    expect(screen.getByText(/Plan your day/)).not.toHaveTextContent(/shar(e|ing)/i);
     expect(how).toHaveAttribute("href", PLANNER_PAGE_URL);
     expect(PLANNER_PAGE_URL).toBe("https://orbyn.dev/planner");
     expect(how).not.toHaveAttribute("target");

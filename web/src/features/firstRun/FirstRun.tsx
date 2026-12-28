@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FeedNotice } from "../calendar";
 import { usePrefs } from "../../state/prefs";
 import { NotAvailable, Planned } from "../../ui/product/Planned";
 import { localeWeekStart, type WeekStart } from "../../core/planner/dates";
@@ -196,6 +197,7 @@ export function FirstRun({ onDone }: { onDone: () => void }) {
                   <>
                     <label htmlFor="fr-cal-url" className="sr-only">Feed address</label>
                     <input id="fr-cal-url" className={calendarError ? "field err" : "field"} type="url" placeholder="https://…" value={address} aria-invalid={calendarError !== null || undefined} onChange={(e) => setAddress(e.target.value)} />
+                    <FeedNotice />
                     {calendarError && <span className="fr-error" role="alert">{calendarError}</span>}
                     {checking && <span className="t3 fr-checking" role="status"><span className="spin" aria-hidden="true" /> Checking…</span>}
                   </>
