@@ -39,6 +39,11 @@ h1, h2, h3, h4, h5, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Native Windows/WebView menus can use a light popup even when the closed control is dark.
+   Give every native option an opaque theme surface and matching ink, including compact .inp selects. */
+select { color-scheme: inherit; }
+select option, select optgroup { background-color: var(--main); color: var(--t1); }
+select option:disabled, select optgroup:disabled { color: var(--t3); }
 button { cursor: pointer; }
 :focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
 
@@ -166,6 +171,18 @@ button { cursor: pointer; }
 :root.resizing, :root.resizing * { user-select: none; cursor: col-resize !important; } /* while the sidebar is dragged: no text selection, one cursor */
 .nav .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-rail:focus-visible { outline: none; }
+/* Settings in the sidebar (Planner Designs settings-in-sidebar): Back, Find a setting and the categories replace the main menu. */
+.settings-nav { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; overflow: auto; }
+.settings-nav .nav { background: transparent; text-align: left; cursor: pointer; }
+.settings-nav .nav:hover { background: var(--raise); }
+.settings-nav .nav.on { background: var(--sel); color: var(--t1); }
+.settings-nav .nav.back { margin-bottom: var(--sp-6); color: var(--t1); font-weight: var(--fw-medium); }
+.settings-nav .nav:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: calc(var(--bw-2) * -1); }
+.side[data-expanded="false"] .settings-nav .search { display: none; }
+.side .settings-nav .nav { height: var(--sp-29); gap: var(--sp-10); border-radius: var(--r-8); }
+.side .settings-nav .search { height: var(--sp-32); gap: var(--sp-8); border-radius: var(--r-9); }
+.side .settings-nav .nav .ic { width: var(--sp-15); height: var(--sp-15); }
+.side .settings-nav .search .ic { width: var(--sp-13); height: var(--sp-13); }
 .search {
   display: flex; align-items: center; gap: var(--sp-8); height: var(--sp-32); margin-bottom: var(--sp-4); padding: 0 var(--sp-10);
   border: var(--bw) solid var(--line-btn); border-radius: var(--r-pill); background: var(--raise); color: var(--t3); font-size: var(--fs-14);
@@ -2777,6 +2794,7 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
   }
   :root[data-titlebar="overlay"] .sheet-main :is(.ph, .compact-head, .cv-head, .pg-head, .pp-head) > :is(.sub, .page-sub) { font-size: var(--fs-13); line-height: var(--sp-22); }
   :root[data-titlebar="overlay"] .tasks-head .acts { align-self: center; }
+  :root[data-titlebar="overlay"] .settings-nav .search,
   :root[data-titlebar="overlay"] .sheet-main :is(.pill.chip, .filter-chip, .search-tasks, .pj-find, .lists-split .search, .st-search, .srch, .pg-acts .ghost, .list-head .icon-btn) {
     height: var(--sp-28); min-height: var(--sp-28); border-radius: var(--r-6); font-size: var(--fs-13); font-weight: var(--fw-regular);
   }
@@ -2788,7 +2806,7 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
     border: solid currentColor; border-width: 0 var(--bw-1-3) var(--bw-1-3) 0; transform: rotate(45deg);
   }
   :root[data-titlebar="overlay"] .pj-find { width: var(--sp-136); }
-  :root[data-titlebar="overlay"] :is(.pj-find, .st-search) input { min-width: 0; flex: 1; font-size: var(--fs-13); }
+  :root[data-titlebar="overlay"] :is(.pj-find, .st-search, .settings-nav .search) input { min-width: 0; flex: 1; font-size: var(--fs-13); }
 }
 @media (max-width: 1099px) {
   :root[data-titlebar="overlay"] .shell-brand { display: none; }

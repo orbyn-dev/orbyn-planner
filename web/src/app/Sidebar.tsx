@@ -1,5 +1,6 @@
 import { useShellMenu } from "./shellMenus";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SettingsSidebar } from "../features/settings";
 import { browserStorage } from "../lib/browserStorage";
 import { isDesktop } from "../lib/platform";
 import { hasMacShortcuts, shortcutText, useShortcuts } from "../state/shortcuts";
@@ -28,7 +29,7 @@ function readSidebarPinned(): boolean {
  * The desktop sidebar: New task, the month, lists and calendars, and Settings at the foot. The main pages are the tabs in the top row.
  * Collapsed, it is a 48 px rail with New task, Lists and Settings.
  */
-export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
+export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSettingsBack?: () => void; width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
   const menu = useShellMenu();
   const ui = useUi();
   const shortcuts = useShortcuts();
@@ -77,6 +78,7 @@ export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidt
   return (
     <aside className="side" data-pinned={pinned} data-expanded={pinned}>
       <SidebarRail width={width} onChange={onWidthChange} hidden={phone || !pinned} />
+      {onSettingsBack ? <SettingsSidebar collapsed={!pinned} onBack={onSettingsBack} /> : <>
       {!phone && (
         <>
           <button {...menu("New task", "new")} type="button" className="btn side-new" aria-label="New task" aria-keyshortcuts={keys} title={shortcutTitle("New task", hint)} disabled={!ready || setup} onClick={() => ui.openNewTask()}>
@@ -88,6 +90,7 @@ export function Sidebar({ width, onWidthChange, setup }: { width: number; onWidt
         </>
       )}
       <div className="sb-foot"><NavLink item={SETTINGS} contextMenu={phone ? undefined : "settings"} collapsed={!pinned} /></div>
+      </>}
     </aside>
   );
 }

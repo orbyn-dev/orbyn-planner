@@ -139,6 +139,7 @@ const goLocalOnly = async () => {
 };
 const openAccount = async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Account" }));
+  await screen.findByRole("heading", { name: "Account", level: 2 });
 };
 
 describe("the public pages", () => {
@@ -178,7 +179,7 @@ describe("the public pages", () => {
     await mount(services(), "/settings");
     await goLocalOnly();
     await openAccount();
-    expect(screen.getByText("This device only")).toBeInTheDocument();
+    expect(await screen.findByText("This device only")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByRole("form", { name: "Sign in" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to the planner" }));
@@ -1006,7 +1007,7 @@ describe("signing out", () => {
     const auth = services();
     await mount(auth, path);
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: path === "/settings" ? "Settings" : "Primary" });
     return auth;
   }
 
@@ -1152,10 +1153,13 @@ describe("signing out", () => {
     await userEvent.type(screen.getByLabelText("Password"), SAM.password);
     await userEvent.click(screen.getByRole("button", { name: "Continue with a password" }));
     await verifyEmail(SAM.email);
+    // Account changes remount the planner and clear the previous Settings selection.
+    await openAccount();
     await screen.findByText("1 trusted device across Orbyn");
     engine.expireAllSessions();
     await auth.api.devices().catch(() => undefined);
     await waitFor(() => expect(auth.tokens.token()).toBeNull());
+    await openAccount();
     expect(await screen.findByText("This device only")).toBeInTheDocument();
   });
 
@@ -1353,7 +1357,7 @@ describe("the protection level", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     if (used) await signStandardProtection(auth, auth.tokens.getSession()!);
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return auth;
@@ -1488,7 +1492,7 @@ describe("deleting the account", () => {
     const auth = services(keys);
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return { auth, keys };
   }
@@ -1525,7 +1529,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     const view = await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await scheduleDeletion(auth, auth.tokens.getSession()!);
     return { auth, view };
   }
@@ -1542,7 +1546,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await scheduleDeletion(auth, auth.tokens.getSession()!);
     await screen.findByRole("status", { name: "Account deletion" });
 
@@ -1556,7 +1560,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     // Another device scheduled it; this one has not looked yet.
     engine.accounts.get("sam@example.com")!.deletion = { at: nowMs + 7 * 86_400_000, token: "t" };
     await expect(auth.api.setProtection({ level: "standard", seq: 9, prev: "x", signed_at: 1, device_signature: "s" } as never)).rejects.toMatchObject({ code: "deletion_scheduled" });
