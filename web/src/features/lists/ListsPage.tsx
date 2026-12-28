@@ -46,7 +46,7 @@ function ListHeader({ list, sub, request }: { list: TaskList; sub: string; reque
   }
   const save = () => {
     const next = name.trim();
-    if (next && next !== list.name) store.updateList(list.id, { name: next });
+    if (!list.isInbox && next && next !== list.name) store.updateList(list.id, { name: next });
     setEditing(false);
   };
   // Arrow keys and Home/End move through the menu; Tab closes it and returns to the trigger (Escape and outside click are usePopover's).
@@ -151,7 +151,8 @@ export function ListsPage() {
   const ordered = useMemo(() => [...lists].sort((a, b) => Number(b.isInbox) - Number(a.isInbox)), [lists]);
   const selected = ordered.find((l) => l.id === ui.listId) ?? ordered[0];
   const asked = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
-  const request = ready && hasMacShortcuts() ? asked : null;
+  const mac = hasMacShortcuts();
+  const request = ready && mac ? asked : null;
   const [handled, setHandled] = useState<ShellRequest | null>(null);
   if (request?.kind === "new-list" && request !== handled) {
     setHandled(request);
@@ -256,7 +257,7 @@ export function ListsPage() {
       </nav>
 
       <div className="r list-detail" aria-label={selected?.name ?? "List"} role="region">
-        {selected && <ListHeader list={selected} request={request} sub={[`${openCount(tasks, selected.id)} open`, offline && "offline"].filter(Boolean).join(" · ")} />}
+        {selected && <ListHeader key={mac ? selected.id : undefined} list={selected} request={request} sub={[`${openCount(tasks, selected.id)} open`, offline && "offline"].filter(Boolean).join(" · ")} />}
         {offline && (
           <div className="offline-banner">
             <div className="banner" role="status">

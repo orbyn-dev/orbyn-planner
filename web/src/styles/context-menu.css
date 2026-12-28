@@ -1,0 +1,25 @@
+/* planner-mac-shortcuts.html v1, mac-menu-tabs through mac-menu-dark. */
+.context-menu {
+  position: fixed; z-index: 1000; width: var(--sp-260);
+  max-width: calc(100vw - var(--sp-16)); max-height: calc(100vh - var(--sp-16)); overflow: auto; overscroll-behavior: contain;
+  padding: var(--sp-5); background: var(--surface-pop); border: var(--bw) solid var(--line2); border-radius: var(--r-10);
+  box-shadow: var(--sh-pop); backdrop-filter: blur(var(--blur-pop)); -webkit-backdrop-filter: blur(var(--blur-pop));
+  color: var(--t1); font-size: var(--fs-13); line-height: 1; user-select: none; outline: none;
+}
+.context-menu[data-submenu] { width: calc(var(--sp-180) + var(--sp-8)); }
+.context-menu hr { border: 0; height: var(--bw); background: var(--line); margin: var(--sp-5) var(--sp-8); }
+.context-menu button {
+  display: flex; align-items: center; width: 100%; height: var(--sp-26); padding: 0 var(--sp-8);
+  border: 0; border-radius: var(--r-6); background: transparent; white-space: nowrap; cursor: default; outline: none;
+}
+.context-menu button:focus, .context-menu button[aria-expanded="true"] { background: var(--sel); }
+.context-menu button:disabled { color: var(--t3); }
+.context-menu .ic { width: var(--sp-12); height: var(--sp-12); }
+.context-menu button > .ic { margin-left: auto; color: var(--t3); }
+.context-tick { flex: none; width: var(--sp-18); margin-left: calc(-1 * var(--sp-2)); display: inline-flex; }
+.context-dot { flex: none; width: var(--sp-9); height: var(--sp-9); border-radius: 50%; margin-right: var(--sp-8); }
+.context-label { line-height: var(--sp-18); overflow: hidden; text-overflow: ellipsis; }
+.context-key {
+  margin-left: auto; padding-left: var(--sp-24); color: var(--t3);
+  font-family: -apple-system, system-ui, sans-serif; letter-spacing: calc(var(--ls-code) / 3);
+}

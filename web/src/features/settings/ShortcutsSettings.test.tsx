@@ -83,6 +83,8 @@ it("announces rejected keys without changing the saved shortcut", async () => {
     await userEvent.click(search);
     fireEvent.keyDown(search, { key, metaKey: key === "q" });
     expect(screen.getByText(message)).toHaveAttribute("role", "status");
+    expect(search).toHaveTextContent(key === "q" ? "⌘Q" : "B");
+    expect(search).toHaveAccessibleName(`Search, ${search.textContent}`);
     expect(isRecordingShortcut()).toBe(false);
     expect(getShortcuts().search).toBe("meta+k");
     await userEvent.click(button("OK"));
@@ -98,6 +100,8 @@ it("asks before moving a binding, including on reset, and restores all defaults"
   await userEvent.click(project);
   fireEvent.keyDown(project, { key: "3", metaKey: true });
   expect(screen.getByText("Calendar already uses ⌘3.")).toBeInTheDocument();
+  expect(project).toHaveTextContent("⌘3");
+  expect(project).toHaveAccessibleName("New project, ⌘3");
   expect(isRecordingShortcut()).toBe(false);
   expect(getShortcuts().calendar).toBe("meta+3");
   await userEvent.click(button("Use here instead"));
