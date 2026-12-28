@@ -9,7 +9,10 @@ export type ShellRequest =
   | { readonly kind: "rename-list"; readonly id: string }
   | { readonly kind: "rename-calendar"; readonly id: string };
 
-let request: ShellRequest | null = null;
+export interface CalendarDayRequest { day: string }
+
+// A sidebar day and a shell action share one slot, even before the route mounts.
+let request: ShellRequest | CalendarDayRequest | null = null;
 const listeners = new Set<() => void>();
 const notify = () => { listeners.forEach((listener) => listener()); };
 
@@ -19,10 +22,17 @@ export function requestShell(next: ShellRequest): void {
   notify();
 }
 
-export const peekShellRequest = (): ShellRequest | null => request;
+export const peekShellRequest = (): ShellRequest | null => request && "kind" in request ? request : null;
+
+export function requestCalendarDay(day: string): void {
+  request = { day };
+  notify();
+}
+
+export const peekCalendarDay = (): CalendarDayRequest | null => request && "day" in request ? request : null;
 
 /** Only the request that was acted on is cleared, so a newer one is not lost. */
-export function consumeShellRequest(expected: ShellRequest): void {
+function consume(expected: ShellRequest | CalendarDayRequest): void {
   if (request !== expected) return;
   request = null;
   notify();
@@ -31,4 +41,24 @@ export function consumeShellRequest(expected: ShellRequest): void {
 export function subscribeShellRequests(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
+}
+
+export const consumeShellRequest = (expected: ShellRequest) => consume(expected);
+export const consumeCalendarDay = (expected: CalendarDayRequest) => consume(expected);
+
+const destinations: Record<ShellRequest["kind"], string> = {
+  "tasks-view": "/tasks",
+  "calendar-view": "/calendar",
+  "calendar-today": "/calendar",
+  "projects-show": "/projects",
+  "new-project": "/projects",
+  "new-list": "/lists",
+  "rename-list": "/lists",
+  "rename-calendar": "/settings",
+};
+
+export function discardRequestsOutside(path: string): void {
+  if (!request) return;
+  const destination = "day" in request ? "/calendar" : destinations[request.kind];
+  if (path !== destination) consume(request);
 }

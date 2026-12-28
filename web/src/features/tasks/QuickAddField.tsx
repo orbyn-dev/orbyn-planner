@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePrefs } from "../../state/prefs";
 import { useNow } from "../../state/clock";
 import { useUi } from "../../ui/product/UiProvider";
 import { usePlannerSelector, useStore } from "../../state/store";
@@ -12,12 +13,13 @@ export function QuickAddField({ listId, example = "Call Sam tomorrow 3pm #work !
   const ready = usePlannerSelector((state) => state.ready);
   const ui = useUi();
   const now = useNow();
+  const { prefs } = usePrefs();
   const [text, setText] = useState("");
   const [keep, setKeep] = useState(false);
   const typed = text.trim();
   const parsed = useMemo(
-    () => (keep ? { title: typed, due: null, listId: null, priority: "none" as const, repeat: null } : parseQuickAdd(text, now, lists)),
-    [text, typed, keep, now, lists],
+    () => (keep ? { title: typed, due: null, listId: null, priority: "none" as const, repeat: null } : parseQuickAdd(text, now, lists, prefs.weekStart)),
+    [text, typed, keep, now, lists, prefs.weekStart],
   );
   const preview = keep ? "" : describeParse(parsed, lists, now);
 

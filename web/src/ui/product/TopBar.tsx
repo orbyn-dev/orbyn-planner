@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Icon } from "../primitives/Icon";
+
+type ControlProps = Pick<ComponentProps<"button">, "title" | "onContextMenu" | "onKeyDown" | "onMouseDown" | "onPointerDown" | "aria-haspopup" | "aria-expanded" | "aria-controls">;
 
 /**
  * The one 44 px top row across the sidebar and the sheet, in browsers and on macOS: window controls and the tabs on the left, the app's mark, and the page action, search, notifications and profile on the right. Windows draws the same parts in its own title row.
@@ -12,6 +14,9 @@ export function TopBar({
   canForward,
   onBack,
   onForward,
+  backProps,
+  forwardProps,
+  toggleProps,
   tabs,
   brand,
   children,
@@ -23,6 +28,9 @@ export function TopBar({
   canForward: boolean;
   onBack: () => void;
   onForward: () => void;
+  backProps?: ControlProps;
+  forwardProps?: ControlProps;
+  toggleProps?: ControlProps;
   tabs?: ReactNode;
   brand?: ReactNode;
   children?: ReactNode;
@@ -30,13 +38,13 @@ export function TopBar({
   const controls = (
     <>
       {mac && <span className="bar-lights" aria-hidden="true" />}
-      <button type="button" className="icon-btn" aria-label={sideHidden ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={!sideHidden} onClick={onToggle}>
+      <button {...(mac && toggleProps)} type="button" className="icon-btn" aria-label={sideHidden ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={!sideHidden} onClick={onToggle}>
         <Icon name="sidebar" />
       </button>
-      <button type="button" className={canBack ? "icon-btn" : "icon-btn dim"} aria-label="Back" disabled={!canBack} onClick={canBack ? onBack : undefined}>
+      <button {...(mac && (canBack ? backProps : { title: backProps?.title }))} type="button" className={canBack ? "icon-btn" : "icon-btn dim"} aria-label="Back" disabled={!canBack} onClick={canBack ? onBack : undefined}>
         <Icon name="left" />
       </button>
-      <button type="button" className={canForward ? "icon-btn" : "icon-btn dim"} aria-label="Forward" disabled={!canForward} onClick={canForward ? onForward : undefined}>
+      <button {...(mac && (canForward ? forwardProps : { title: forwardProps?.title }))} type="button" className={canForward ? "icon-btn" : "icon-btn dim"} aria-label="Forward" disabled={!canForward} onClick={canForward ? onForward : undefined}>
         <Icon name="right" />
       </button>
     </>

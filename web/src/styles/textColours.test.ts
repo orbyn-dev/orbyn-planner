@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 const nodeFs = "node:fs";
@@ -40,6 +39,7 @@ describe("text uses t1 to t3; t4 is for icons, borders and dividers", () => {
 
 /** WCAG contrast of the text colour t3 on each surface, per theme, read from tokens.css. */
 describe("t3 text is readable in light, dark and Dim", () => {
+  const appCss = read(path.join(SRC, "styles/app.css"));
   const css = read(path.join(SRC, "styles/tokens.css"));
   const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const lum = (c: number[]) => 0.2126 * lin(c[0]!) + 0.7152 * lin(c[1]!) + 0.0722 * lin(c[2]!);
@@ -52,9 +52,49 @@ describe("t3 text is readable in light, dark and Dim", () => {
   const rgba = (v: string) => v.match(/rgba\((\d+),(\d+),(\d+),([.\d]+)\)/)!.slice(1).map(Number) as [number, number, number, number];
 
   for (const theme of ["light", "dark", "dim"]) {
+    const block = css.slice(css.indexOf(`:root[data-theme="${theme}"]`));
+    const get = (name: string) => block.match(new RegExp(`--${name}:\\s*([^;]+);`))![1]!.trim();
+
+    it.each(["desktop", "phone"])(`${theme}: the text of finished tasks keeps 4.5:1 on %s`, (layout) => {
+      // jsdom evaluates screen media queries but has no viewport layout.
+      const style = document.createElement("style");
+      style.textContent = layout === "phone" ? appCss.replaceAll("@media (max-width: 767px)", "@media screen") : appCss;
+      const rows = document.createElement("div");
+      rows.innerHTML = `
+        <div class="cp-wrap"><ul class="tbl"><li class="tr completed done">
+          <span></span><span class="tcell"><span class="ttwrap"><button class="tt link-btn">Completed</button></span></span>
+          <span><span class="tag">List</span></span><span>Yesterday</span>
+        </li></ul></div>
+        <ul class="tbl"><li class="tr compact active done">
+          <span></span><span class="tcell"><span class="ttwrap"><button class="tt link-btn">Tasks</button><span class="tagchips"><span class="tagchip">Tag</span></span></span><span class="listline">List</span></span>
+          <span><span class="due">Fri</span></span><span class="pri">High</span>
+        </li></ul>
+        <ul class="today-list"><li class="row done"><span class="time">09:00</span><button class="what link-btn">Today</button><span class="meta">Done</span></li></ul>
+        <ul class="cards"><li class="tcard done" data-done="true"><button class="tt tc-title link-btn">Card</button><span class="tc-meta">Work</span></li></ul>`;
+      document.head.append(style);
+      document.body.append(rows);
+      try {
+        const base = hex(get(layout === "phone" ? "bg" : "main"));
+        const texts = [...rows.querySelectorAll<HTMLElement>("*")].filter((el) => el.childElementCount === 0 && el.textContent!.trim() !== "");
+        expect(texts).toHaveLength(13);
+        for (const title of texts) {
+          const token = getComputedStyle(title).color.match(/^var\(--(t[123])\)$/)![1]!;
+          const [r, g, b, alpha] = rgba(get(token));
+          let opacity = alpha;
+          for (let el: HTMLElement | null = title; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+          for (const fill of ["none", "raise", "sel"]) {
+            const overlay = fill === "none" ? null : rgba(get(fill));
+            const surface = overlay ? blend(overlay.slice(0, 3), overlay[3], base) : base;
+            expect.soft(ratio(blend([r, g, b], opacity, surface), surface), `${title.textContent} on ${fill}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      } finally {
+        rows.remove();
+        style.remove();
+      }
+    });
+
     it(`${theme}: at least 4.5:1 on the page, the main surface and a raised one`, () => {
-      const block = css.slice(css.indexOf(`:root[data-theme="${theme}"]`));
-      const get = (name: string) => block.match(new RegExp(`--${name}:\\s*([^;]+);`))![1]!.trim();
       const bg = hex(get("bg"));
       const main = hex(get("main"));
       const [r, g, b, a3] = rgba(get("t3"));

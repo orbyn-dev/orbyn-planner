@@ -1,19 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests, type ShellRequest } from "../../state/shellRequests";
+import { hasMacShortcuts } from "../../state/shortcuts";
 import { formatTime } from "../../core/planner/dates";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { LIST_COLOURS, type ListColour, type PlannerCalendar } from "../../core/planner/types";
 import { Swatch } from "../../ui/product/Swatch";
 import { NEEDS_ENGINE } from "../../lib/engine";
 import { NOT_SUPPORTED } from "../../core/planner/ics";
-import { FeedError, feedAddress, refreshCalendar, subscriptionsAvailable } from "../../state/subscriptions";
+import { FeedError, feedAddress, refreshCalendar, subscriptionsAvailable, useFeedMode } from "../../state/subscriptions";
 
 const COLOUR_NAMES: Record<ListColour, string> = { c1: "Blue", c2: "Green", c3: "Purple", c4: "Orange" };
 
-function Row({ calendar }: { calendar: PlannerCalendar }) {
+function Row({ calendar, request }: { calendar: PlannerCalendar; request: ShellRequest | null }) {
   const store = useStore();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(calendar.name);
   const feed = calendar.kind.type === "subscribed" ? calendar.kind : null;
+
+  const rename = () => {
+    setName(calendar.name);
+    setRenaming(true);
+  };
+  const [handled, setHandled] = useState<ShellRequest | null>(null);
+  if (request?.kind === "rename-calendar" && request.id === calendar.id && request !== handled) {
+    setHandled(request);
+    rename();
+  }
 
   const save = () => {
     const next = name.trim();
@@ -50,7 +62,7 @@ function Row({ calendar }: { calendar: PlannerCalendar }) {
             ))}
           </span>
           {!renaming && (
-            <button type="button" className="ghost" onClick={() => { setName(calendar.name); setRenaming(true); }}>
+            <button type="button" className="ghost" onClick={rename}>
               Rename
             </button>
           )}
@@ -86,12 +98,30 @@ function Row({ calendar }: { calendar: PlannerCalendar }) {
 /** Every calendar, with its colour, name and whether it is shown. Subscribed ones show their refresh state. */
 export function CalendarList() {
   const calendars = usePlannerSelector((state) => state.calendars);
+  const asked = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = hasMacShortcuts() ? asked : null;
+  useEffect(() => {
+    if (request?.kind === "rename-calendar") consumeShellRequest(request);
+  }, [request]);
   return (
     <ul className="cal-list" aria-label="Calendars">
       {calendars.map((c) => (
-        <Row key={c.id} calendar={c} />
+        <Row key={c.id} calendar={c} request={request} />
       ))}
     </ul>
+  );
+}
+
+export function FeedNotice() {
+  const mode = useFeedMode();
+  if (mode !== "browser" && mode !== "engine") return <span className="t3">{mode}.</span>;
+  return (
+    <span className="t3" style={{ fontSize: "var(--fs-12-5)" }}>
+      {mode === "engine"
+        ? "The Orbyn server receives the feed link and reads the calendar contents."
+        : "Your browser reads the feed directly from the calendar provider."}{" "}
+      Orbyn Planner refreshes subscribed calendars once an hour while it’s open.
+    </span>
   );
 }
 
@@ -148,6 +178,7 @@ export function CalendarForms({ onDone }: { onDone?: () => void }) {
             <>
               <label htmlFor="cal-url">Subscribe by link</label>
               <input id="cal-url" className="field" type="url" placeholder="https://example.com/holidays.ics" value={url} onChange={(e) => setUrl(e.target.value)} aria-describedby={problem ? "cal-url-problem" : undefined} />
+              <FeedNotice />
               {problem && <p id="cal-url-problem" className="err" role="alert">{problem}</p>}
             </>
           )}
@@ -157,6 +188,7 @@ export function CalendarForms({ onDone }: { onDone?: () => void }) {
           </div>
         </form>
       )}
+      {mode !== "subscribe" && subscriptionsAvailable() && <FeedNotice />}
     </>
   );
 }

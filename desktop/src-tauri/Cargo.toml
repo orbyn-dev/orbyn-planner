@@ -14,9 +14,10 @@ license-file = "../../LICENSE"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Opens a web link in the system browser. tauri-plugin-opener wraps this too, but brings zbus on Linux for a feature the shell never uses.
+open = { version = "5", features = ["shellexecute-on-windows"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
 tauri-plugin-window-state = "2"
 url = "2"
 

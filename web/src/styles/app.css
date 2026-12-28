@@ -39,6 +39,11 @@ h1, h2, h3, h4, h5, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Native Windows/WebView menus can use a light popup even when the closed control is dark.
+   Give every native option an opaque theme surface and matching ink, including compact .inp selects. */
+select { color-scheme: inherit; }
+select option, select optgroup { background-color: var(--main); color: var(--t1); }
+select option:disabled, select optgroup:disabled { color: var(--t3); }
 button { cursor: pointer; }
 :focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
 
@@ -166,6 +171,18 @@ button { cursor: pointer; }
 :root.resizing, :root.resizing * { user-select: none; cursor: col-resize !important; } /* while the sidebar is dragged: no text selection, one cursor */
 .nav .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-rail:focus-visible { outline: none; }
+/* Settings in the sidebar (Planner Designs settings-in-sidebar): Back, Find a setting and the categories replace the main menu. */
+.settings-nav { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; overflow: auto; }
+.settings-nav .nav { background: transparent; text-align: left; cursor: pointer; }
+.settings-nav .nav:hover { background: var(--raise); }
+.settings-nav .nav.on { background: var(--sel); color: var(--t1); }
+.settings-nav .nav.back { margin-bottom: var(--sp-6); color: var(--t1); font-weight: var(--fw-medium); }
+.settings-nav .nav:focus-visible { outline: var(--bw-2) solid var(--t1); outline-offset: calc(var(--bw-2) * -1); }
+.side[data-expanded="false"] .settings-nav .search { display: none; }
+.side .settings-nav .nav { height: var(--sp-29); gap: var(--sp-10); border-radius: var(--r-8); }
+.side .settings-nav .search { height: var(--sp-32); gap: var(--sp-8); border-radius: var(--r-9); }
+.side .settings-nav .nav .ic { width: var(--sp-15); height: var(--sp-15); }
+.side .settings-nav .search .ic { width: var(--sp-13); height: var(--sp-13); }
 .search {
   display: flex; align-items: center; gap: var(--sp-8); height: var(--sp-32); margin-bottom: var(--sp-4); padding: 0 var(--sp-10);
   border: var(--bw) solid var(--line-btn); border-radius: var(--r-pill); background: var(--raise); color: var(--t3); font-size: var(--fs-14);
@@ -354,7 +371,6 @@ code, kbd, samp, pre, .mono, .mono-input, .mono-code, .mono-field, .fingerprint,
   .ph:not(.today-head):not(.list-head) .acts .btn { display: none; }
   .pillx.offline { height: auto; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-12); font-size: var(--fs-12-5); }
   .today-stats, .cols .aside { display: none; }
-  .row.done { opacity: .55; }
   .week-fold > .kv { width: 100%; height: var(--sp-48); border: 0; border-bottom: var(--bw) solid var(--line); background: none; padding: 0; color: var(--t1); font: inherit; cursor: pointer; }
   .week-fold > .kv b { display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--t3); }
   .cols { grid-template-columns: 1fr; padding: 0 var(--sp-16); }
@@ -512,6 +528,11 @@ textarea.field { height: auto; padding: var(--sp-8) var(--sp-12); resize: vertic
 .card-title { font-weight: var(--fw-medium); font-size: var(--fs-16); }
 .form { display: flex; flex-direction: column; gap: var(--sp-10); }
 .form label { font-size: var(--fs-12); color: var(--t2); }
+.modal-back .nt-dialog.new-event-dialog { max-height: calc(100dvh - var(--sp-40)); overflow-y: auto; }
+.new-event-block { display: flex; flex-direction: column; gap: var(--sp-6); padding-block: var(--sp-6); border-bottom: var(--bw) solid var(--line); }
+.event-colour-row { gap: var(--sp-8); flex-wrap: wrap; }
+.event-colour-row .colours { align-items: center; flex-wrap: wrap; }
+.event-colour-row .pill[aria-checked="true"] { background: var(--sel); color: var(--t1); }
 .two { display: flex; gap: var(--sp-6); }
 .dialog-actions { display: flex; gap: var(--sp-6); justify-content: flex-end; margin-top: var(--sp-4); }
 [role="option"] { cursor: pointer; }
@@ -1161,9 +1182,6 @@ button.pillx { border: 0; }
 .board:focus-within + .board-hint { display: block; }
 .board-hint kbd { font-family: var(--mono); font-size: var(--fs-10-5); background: var(--raise); border-radius: var(--r-5); padding: var(--sp-1) var(--sp-5); color: var(--t2); }
 @media (hover: none) { .more-btn { opacity: 1; } }
-/* A task finished today stays in place, struck through and faded; the Completed section's day labels are quiet (Planner Designs v51 work-list). */
-/* The tick box stays full, as the frames draw it (lists, work-list: a white box in dark); the rest of the row fades. */
-.tbl .tr.done > :not(:first-child) { opacity: .55; }
 .bh.sub { color: var(--t3); }
 /* The Tags row (Planner Designs v51 task-panel-tags, p-row-tags): chips and a "+" in the row, and a popover of checkboxes. */
 .tags-btn { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-6); }
@@ -1415,7 +1433,8 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .tr .due { font-size: var(--fs-12); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tr .due.amber { color: var(--amber-text); font-weight: var(--fw-medium); }
 .tr .pri { font-size: var(--fs-12); color: var(--t2); white-space: nowrap; }
-.tbl .tr.done > :not(:first-child) { opacity: .55; }
+/* Finished rows go quiet through colour, not opacity: a faded t3 falls below 4.5:1, and the title is still a button. */
+.tbl .tr.done :is(.lst, .listline, .tagchip, .tag, .due, .pri) { color: var(--t3); }
 .tr.compact { min-height: var(--sp-46); align-items: center; }
 .tr.compact .tcell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; overflow: hidden; }
 /* The compact row leaves the tag chips to the open panel; the full row keeps them beside the title. */
@@ -1465,7 +1484,6 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .tcard .tc-title { display: block; padding-right: var(--sp-20); font-size: var(--fs-13); font-weight: var(--fw-regular); line-height: 18px; color: var(--t1); text-align: left; }
 .tcard .tc-meta { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; font-size: var(--fs-11-5); line-height: 16px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tcard.done .tc-title { text-decoration-color: var(--t3); }
-.tcard.done .tc-meta { opacity: .55; }
 .tcard .tc-meter { height: var(--sp-4); border-radius: var(--r-pill); background: var(--line); }
 .tcard .tc-meter i { border-radius: var(--r-pill); background: var(--t1); }
 .board-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-6); margin: var(--sp-14) 0 0; font-size: var(--fs-12); line-height: 18px; color: var(--t3); }
@@ -2781,6 +2799,7 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
   }
   :root[data-titlebar="overlay"] .sheet-main :is(.ph, .compact-head, .cv-head, .pg-head, .pp-head) > :is(.sub, .page-sub) { font-size: var(--fs-13); line-height: var(--sp-22); }
   :root[data-titlebar="overlay"] .tasks-head .acts { align-self: center; }
+  :root[data-titlebar="overlay"] .settings-nav .search,
   :root[data-titlebar="overlay"] .sheet-main :is(.pill.chip, .filter-chip, .search-tasks, .pj-find, .lists-split .search, .st-search, .srch, .pg-acts .ghost, .list-head .icon-btn) {
     height: var(--sp-28); min-height: var(--sp-28); border-radius: var(--r-6); font-size: var(--fs-13); font-weight: var(--fw-regular);
   }
@@ -2792,11 +2811,33 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
     border: solid currentColor; border-width: 0 var(--bw-1-3) var(--bw-1-3) 0; transform: rotate(45deg);
   }
   :root[data-titlebar="overlay"] .pj-find { width: var(--sp-136); }
-  :root[data-titlebar="overlay"] :is(.pj-find, .st-search) input { min-width: 0; flex: 1; font-size: var(--fs-13); }
+  :root[data-titlebar="overlay"] :is(.pj-find, .st-search, .settings-nav .search) input { min-width: 0; flex: 1; font-size: var(--fs-13); }
 }
 @media (max-width: 1099px) {
   :root[data-titlebar="overlay"] .shell-brand { display: none; }
 }
+
+/* Mac Settings, Shortcuts (6-shortcuts-settings and 7-changing-a-shortcut). */
+.st-main .shortcut-heading { margin: 0; }
+.shortcut-intro, .shortcut-line, .shortcut-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
+.shortcut-intro, .shortcut-line { justify-content: space-between; font-size: var(--fs-13); color: var(--t3); }
+.st-main .kv.shortcut-row { flex-wrap: wrap; min-height: var(--sp-40); gap: 0 var(--sp-8); font-size: var(--fs-13); }
+.shortcut-line { width: 100%; padding: var(--sp-6) 0; color: var(--t1); }
+.shortcut-controls { margin-left: auto; justify-content: flex-end; }
+.shortcut-message, .shortcut-notice { padding-bottom: var(--sp-10); }
+.shortcut-intro button, .st-main .shortcut-controls button {
+  height: var(--sp-26); padding: 0 var(--sp-8); border-radius: var(--r-6); border: 0;
+  font-size: var(--fs-13); font-weight: var(--fw-regular); white-space: nowrap;
+}
+.shortcut-intro button, .shortcut-controls button:not(.btn) { background: transparent; color: var(--t2); }
+.shortcut-intro button:disabled { color: var(--t3); cursor: default; }
+.shortcut-intro button:enabled:hover, .shortcut-controls button:not(.btn):hover { background: var(--raise); }
+.shortcut-controls button.shortcut-key {
+  min-width: var(--sp-52); padding: 0 var(--sp-9); background: var(--main); border: var(--bw) solid var(--line2);
+  color: var(--t1); letter-spacing: var(--sp-1);
+}
+.shortcut-controls .shortcut-key[data-empty="true"] { border-style: dashed; color: var(--t3); letter-spacing: normal; }
+.shortcut-controls .shortcut-key[data-recording="true"] { border: var(--bw-2) solid var(--t1); color: var(--t3); letter-spacing: normal; outline: none; }
 
 /* On a phone the menus of a row (panels, New task, New event, Settings) open at the bottom of the screen. Three classes, so the
    desktop places above, which are measured from the row, cannot push them off it. */

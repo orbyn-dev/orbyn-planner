@@ -1,6 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PrefsProvider } from "../../state/prefs";
+import { StoreProvider } from "../../state/store";
+import { UiProvider, useUi } from "../../ui/product/UiProvider";
+import { NewTaskDialog } from "./NewTaskDialog";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
@@ -53,4 +57,23 @@ describe("New task", () => {
     expect(screen.queryByRole("dialog", { name: "New task" })).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
+});
+
+it("falls back to Inbox when the requested list no longer exists", async () => {
+  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW });
+  await store.ready;
+  const inbox = store.getState().lists.find((list) => list.isInbox)!;
+  function Launcher() {
+    const ui = useUi();
+    return ui.newTaskOpen ? <NewTaskDialog /> : <button onClick={() => ui.openNewTask({ listId: "missing", due: "2026-11-14" })}>Start</button>;
+  }
+  render(
+    <StoreProvider store={store}>
+      <PrefsProvider><UiProvider><Launcher /></UiProvider></PrefsProvider>
+    </StoreProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Start" }));
+  expect(screen.getByLabelText("List")).toHaveValue(inbox.id);
+  await userEvent.type(screen.getByLabelText("Title"), "Call{Enter}");
+  expect(store.getState().tasks[0]).toMatchObject({ listId: inbox.id, due: "2026-11-14" });
 });

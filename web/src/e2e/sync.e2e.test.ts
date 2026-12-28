@@ -96,7 +96,7 @@ describe.skipIf(!engineUrl)("record sync against a real engine", () => {
     const trip = deviceOnly.addList("Trip", "c3");
     const task = deviceOnly.addTask({ title: "Passport", listId: trip.id });
     deviceOnly.addEvent({ title: "Flight", start: "2026-12-01T09:00", end: "2026-12-01T11:00" });
-    expect(a.store.adopt(deviceOnly.getState())).toBe(3);
+    expect(await a.store.adopt(deviceOnly.getState())).toBe(3);
     const ca = run(a);
     const cb = run(b);
     try {

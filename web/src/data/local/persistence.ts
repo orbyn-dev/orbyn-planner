@@ -14,6 +14,7 @@ export const revisionOf = (stamp: DatabaseStamp) => `${stamp.generation}:${stamp
 
 /** A journaled command can touch multiple records. The journal key is local to this profile's database. */
 export interface TaskWrite {
+  adoption?: boolean;
   access?: Access;
   domain?: { call: BridgeCall; newId: () => string; planDigest?: string };
   step?: ChecklistChange;
@@ -579,7 +580,7 @@ export class IdbPersistence implements Persistence {
       let plan: ReturnType<typeof planMutation | typeof compilePlan | typeof eventMutation> | undefined;
       let previewExpiry: number | undefined;
       const tx = journal ? this.transaction(db, [...ALL_STORES, "commands"], "readwrite", { durability: "strict" })
-        : this.transaction(db, ALL_STORES, "readwrite");
+        : this.transaction(db, ALL_STORES, "readwrite", command?.adoption ? { durability: "strict" } : undefined);
       const result: ApplyResult = { records: [], outbox: [] };
       let failure: Error | null = null;
       const abort = (error: Error) => { failure = error; tx.abort(); };

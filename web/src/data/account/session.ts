@@ -8,6 +8,14 @@ export function sessionToken(): string | null {
   return token;
 }
 
+const listeners = new Set<() => void>();
+
+export function subscribeSession(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function setSessionToken(next: string | null): void {
   token = next && next.trim() !== "" ? next : null;
+  for (const listener of listeners) listener();
 }
