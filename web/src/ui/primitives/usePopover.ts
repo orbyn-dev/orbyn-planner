@@ -1,4 +1,15 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+
+let openCount = 0;
+export const popoverOpen = () => openCount > 0;
+
+export function usePopoverPresence(open: boolean) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    openCount++;
+    return () => { openCount--; };
+  }, [open]);
+}
 
 /**
  * A popover that belongs to a control: Escape or a click outside closes it, and focus goes back to the control that opened it, so a
@@ -6,6 +17,7 @@ import { useEffect, useRef, type RefObject } from "react";
  * Changes made in the popover apply at once, so closing never loses anything.
  */
 export function usePopover(open: boolean, close: () => void, anchor: RefObject<HTMLElement | null>): RefObject<HTMLDivElement | null> {
+  usePopoverPresence(open);
   const ref = useRef<HTMLDivElement>(null);
   const onClose = useRef(close);
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { consumeShellRequest, peekShellRequest, subscribeShellRequests } from "../../state/shellRequests";
+import { usePageView } from "../../state/pageViews";
 import { hasMacShortcuts } from "../../state/shortcuts";
 import { useNow } from "../../state/clock";
 import { useUi } from "../../ui/product/UiProvider";
@@ -88,6 +89,7 @@ export function TasksPage() {
   const now = useNow();
   const phone = useMediaQuery(PHONE_QUERY);
   const [view, setView] = useState<View>("list");
+  usePageView(`tasks-${view}`);
   const shell = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
   const request = !phone && hasMacShortcuts() && shell?.kind === "tasks-view" ? shell : null;
   const [handled, setHandled] = useState<typeof request>(null);

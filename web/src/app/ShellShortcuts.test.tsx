@@ -154,3 +154,17 @@ it("keeps shortcuts out of setup", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(location.pathname).toBe("/today");
 });
+
+it.each(["Profile", "context menu"])("ignores navigation and Search while %s is open", async (menu) => {
+  await open();
+  const profile = screen.getByRole("button", { name: /Profile,/ });
+  if (menu === "Profile") fireEvent.click(profile);
+  else fireEvent.contextMenu(profile);
+  press("2");
+  expect(location.pathname).toBe("/today");
+  press("k");
+  expect(screen.queryByRole("dialog", { name: "Search or add" })).toBeNull();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  press("k");
+  expect(screen.getByRole("dialog", { name: "Search or add" })).toBeInTheDocument();
+});

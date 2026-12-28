@@ -28,6 +28,9 @@ import { PHONE_MENU, TABS } from "./nav";
 import { NavLink } from "./NavLink";
 import { ShellBrand, ShellTabs, ShellTools } from "./ShellBar";
 import { Sidebar } from "./Sidebar";
+import { shortcutTitle } from "../lib/shortcuts";
+import { shortcutText, useShortcuts } from "../state/shortcuts";
+import { useShellMenu } from "./shellMenus";
 import { ShellShortcuts } from "./ShellShortcuts";
 import { SyncLine, useSyncStatus, withPersistence, type WaitingChange } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
@@ -175,9 +178,16 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
     published.current?.unregister();
     published.current = null;
   }, [windows]);
+  const shortcuts = useShortcuts();
+  const menu = useShellMenu();
   if (windows) return null;
+  const toggle = sideHidden ? "Expand sidebar" : "Collapse sidebar";
   return (
-    <TopBar mac={mac} sideHidden={sideHidden} onToggle={onToggle} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} tabs={<ShellTabs chrome={chrome} />} brand={<ShellBrand />}>
+    <TopBar mac={mac} sideHidden={sideHidden} onToggle={onToggle} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward}
+      backProps={{ ...menu("Back", "back"), title: shortcutTitle("Back", shortcutText("back", shortcuts)) }}
+      forwardProps={{ ...menu("Forward", "forward"), title: shortcutTitle("Forward", shortcutText("forward", shortcuts)) }}
+      toggleProps={{ title: shortcutTitle(toggle, shortcutText("toggle-sidebar", shortcuts)) }}
+      tabs={<ShellTabs chrome={chrome} />} brand={<ShellBrand />}>
       <ShellTools chrome={chrome} />
     </TopBar>
   );
@@ -223,7 +233,6 @@ function Shell() {
   return (
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
-      <ShellShortcuts setup={showFirstRun} />
       <a
         className="skip"
         href="#content"
@@ -234,8 +243,10 @@ function Shell() {
       >
         Skip to content
       </a>
-      {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
-      <Sidebar setup={showFirstRun} width={sideWidth} onWidthChange={setSideWidth} />
+      <ShellShortcuts setup={showFirstRun} newEvent={path === "/calendar" ? activePageAction?.onClick : undefined}>
+        {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
+        <Sidebar setup={showFirstRun} width={sideWidth} onWidthChange={setSideWidth} />
+      </ShellShortcuts>
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>

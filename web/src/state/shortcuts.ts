@@ -94,9 +94,18 @@ export const resetShortcuts = (): void => save({ ...DEFAULT_SHORTCUTS });
 export const setRecordingShortcut = (on: boolean): void => { recording = on; };
 export const isRecordingShortcut = (): boolean => recording;
 
+const editingKeys = new Set(["Enter", " ", "Tab", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+
+function editing(event: KeyboardEvent): boolean {
+  if (!editingKeys.has(event.key)) return false;
+  const target = event.target instanceof Element ? event.target : document.activeElement;
+  const field = target?.closest("input, textarea, select, [contenteditable]");
+  return !!field && field.getAttribute("contenteditable") !== "false";
+}
+
 /** Which of `ids` this key press runs in the Mac app, if any. */
 export function matchShortcut(event: KeyboardEvent, ids: readonly ShortcutId[]): ShortcutId | null {
-  if (!hasMacShortcuts() || recording || event.defaultPrevented || event.repeat || event.isComposing) return null;
+  if (!hasMacShortcuts() || recording || event.defaultPrevented || event.repeat || event.isComposing || editing(event)) return null;
   const binding = bindingOf(event);
   if (!binding) return null;
   const shortcuts = getShortcuts();

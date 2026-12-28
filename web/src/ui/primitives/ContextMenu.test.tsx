@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -123,7 +123,7 @@ describe("Mac context menu", () => {
     expect(work()).toHaveFocus();
   });
 
-  it("flips at the window edges and clamps a hovered submenu", () => {
+  it("flips at the window edges and clamps a hovered submenu", async () => {
     vi.stubGlobal("innerWidth", 900);
     vi.stubGlobal("innerHeight", 600);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -135,7 +135,7 @@ describe("Mac context menu", () => {
     fireEvent.mouseEnter(colour());
     expect(screen.getByRole("menu", { name: "Colour" })).toHaveStyle({ left: "484px", top: "442px" });
     fireEvent.mouseEnter(screen.getByText("Rename"));
-    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(1));
   });
 
   it("replaces another menu and keeps the original focus until an action moves it", () => {
@@ -188,4 +188,43 @@ describe("Mac context menu", () => {
       expect(screen.queryByRole("menu")).toBeNull();
     }
   });
+});
+
+it("keeps the keyboard focus outline on the active item", async () => {
+  const style = document.createElement("style");
+  style.textContent = "button { outline: 2px solid black }" + (await import("../../styles/context-menu.css?raw")).default;
+  try {
+    render(<Demo />);
+    work().focus();
+    key("ContextMenu");
+    key("ArrowDown");
+    const rename = screen.getByRole("menuitem", { name: "Rename" });
+    expect(rename).toHaveFocus();
+    document.head.append(style);
+    expect(getComputedStyle(rename).outline).toBe("2px solid black");
+  } finally {
+    style.remove();
+  }
+});
+
+it("keeps Colour open when crossing a neighbouring row into its submenu", () => {
+  vi.useFakeTimers();
+  try {
+    render(<Demo />);
+    fireEvent.contextMenu(work());
+    fireEvent.mouseEnter(colour());
+    fireEvent.mouseEnter(screen.getByText("Remove"));
+    fireEvent.mouseEnter(screen.getByRole("menu", { name: "Colour" }));
+    act(() => vi.advanceTimersByTime(500));
+    expect(colour()).toHaveAttribute("aria-expanded", "true");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("describes a shortcut even when only its visible hint is supplied", () => {
+  render(<Demo />);
+  fireEvent.contextMenu(work());
+  expect(screen.getByRole("menuitem", { name: "Open" })).toHaveAccessibleDescription("↩");
+  expect(screen.getByRole("menuitem", { name: "Rename" })).not.toHaveAccessibleDescription();
 });

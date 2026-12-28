@@ -122,12 +122,16 @@ Ctrl+K (⌘K on a Mac) opens Search or add. Desktop apps also open New task with
 
 Only the Mac desktop app offers the full shortcut list. Settings, menus, tooltips and key handling share `core/shortcuts/actions.ts`. Changes stay on this device, in memory if storage is blocked. New bindings require Command. Reserved macOS and editing keys are refused. “Use here instead” transfers a binding and clears its previous action. Saved overrides cannot displace an unchanged default on load.
 
-- **Create.** ⌘N creates a task and ⇧⌘E, ⇧⌘P and ⇧⌘L create an event, project and list respectively.
+While the welcome steps are visible, shell shortcuts and sidebar context menus are unavailable. Open popovers and context menus block shell shortcuts, including Search. Task and event side panels still allow them. Editable fields keep Return, Space, Tab, Backspace, Delete and the arrows even with modifiers. Command shortcuts on letters and digits still work there.
+
+Page requests survive loading and expire on navigation away from the destination. A sidebar day, Calendar view and Go to today share one pending request. The latest choice wins.
+
+- **Create.** ⌘N creates a task and ⇧⌘E, ⇧⌘P and ⇧⌘L create an event, project and list respectively. In Calendar’s Day view, the New event shortcut and tab and New task menus use the displayed day.
 - **Go to.** ⌘K opens search. ⌘1–7 open Today, Tasks, Calendar, Projects, Inbox, All lists and Notifications in order. ⇧⌘D opens Completed and deleted, ⌘, opens Settings and ⌘[ and ⌘] go back and forward.
 - **View.** ⌃⌘S toggles the sidebar. ⌃⌘1–8 choose List, Board, Month, Week, Day, Agenda, Active and Done in order. ⌘T goes to today in Calendar, ⇧⌘M manages calendars and ⇧⌘R marks all notifications as read.
 - **Selected item.** Only a focused sidebar list, calendar or day accepts its applicable actions. Return opens, ⌥⌘N and ⌥⌘E create here, ⌥⌘R renames, Space toggles a calendar and ⌥⌘O shows only that calendar. Return and Space always activate focused controls even after reassignment.
 
-Mac desktop right-click, Control-click and keyboard menus use Planner popovers in all themes. They show current shortcuts, omit removed hints and tick current choices. Arrow keys navigate, Return chooses and Escape closes, restoring focus. Menus and submenus stay inside the window at 900px.
+Mac desktop right-click, Control-click and keyboard menus use Planner popovers in all themes. They show current shortcuts, omit removed hints and tick current choices. Arrow keys navigate, Return chooses and Escape closes, restoring focus. Keyboard focus uses the shared focus ring. Shortcuts are announced separately from item names. Submenus allow a brief diagonal crossing over another row. Menus and submenus stay inside the window at 900px (Orbyn Designs `planner-mac-shortcuts.html` v1, `mac-menu-tabs` through `mac-menu-dark`).
 
 - Tabs open their page. Today adds New task and New event. Tasks adds New task, Search tasks, List, Board and Completed and deleted. Calendar adds New event, Go to today, Month, Week, Day, Agenda and Manage calendars. Projects adds New project, Active and Done.
 - Back and Forward list named history entries nearest first, with the shortcut on the first. The bell opens Notifications or marks all as read. Profile offers Sign in or Account, Theme and Settings. Settings offers Open Settings and Theme.
