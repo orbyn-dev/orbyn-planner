@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
 import { useDialog } from "../ui/primitives/useDialog";
-import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
+import { DayPanel, EventErrorBanner, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
@@ -261,6 +261,7 @@ function Shell() {
       </ShellShortcuts>
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
+        <EventErrorBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
           <div ref={sheetMain} className="sheet-main"><ContentWidthContext.Provider value={widthFlags}><PageActionContext.Provider value={setPageAction}>{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : ["/", "/today", "/tasks", "/calendar", "/lists"].includes(path) ? page() : <FullPlannerPage>{page()}</FullPlannerPage>}</PageActionContext.Provider></ContentWidthContext.Provider></div>
           <DayPanel />
@@ -325,7 +326,7 @@ export function App({ store, auth, initialTaskId = null }: { store?: PlannerStor
       <PrefsProvider>
         <AuthProvider services={auth ?? null}>
           <BootSplash />
-          <PlannerStores fixed={store}>
+          <PlannerStores fixed={store} initialTaskId={initialTaskId}>
             <AuthGate>
               <SyncProvider>
                 <RouterProvider>
@@ -347,23 +348,25 @@ export function App({ store, auth, initialTaskId = null }: { store?: PlannerStor
  * on this device alone. Each is its own database, so one account never sees another's records or outbox, and
  * the planner is built again (nothing carried over) when the account changes. A store passed in (tests) is used as is.
  */
-function PlannerStores({ fixed, children }: { fixed?: PlannerStore; children: ReactNode }) {
+function PlannerStores({ fixed, children, initialTaskId }: { fixed?: PlannerStore; initialTaskId: string | null; children: ReactNode }) {
   const auth = useAuth();
   // Discover the saved identity before opening any database. The auth gate still owns crypto retry UI.
   if (auth?.status === "loading") return <AuthGate>{null}</AuthGate>;
-  return <ReadyPlannerStores fixed={fixed}>{children}</ReadyPlannerStores>;
+  return <ReadyPlannerStores fixed={fixed} initialTaskId={initialTaskId}>{children}</ReadyPlannerStores>;
 }
 
-function ReadyPlannerStores({ fixed, children }: { fixed?: PlannerStore; children: ReactNode }) {
+function ReadyPlannerStores({ fixed, children, initialTaskId }: { fixed?: PlannerStore; initialTaskId: string | null; children: ReactNode }) {
   const auth = useAuth();
   const accountId = usePlannerAccountId();
   const memoryOnly = auth?.keysInMemory === true && accountId !== null;
   const store = useMemo(() => fixed ?? (memoryOnly && accountId ? memoryPlannerFor(accountId) : plannerFor(accountId, initialViewFor(window.location.pathname))), [fixed, accountId, memoryOnly]);
   return (
     <StoreProvider key={fixed ? "fixed" : memoryOnly ? `memory-${accountId}` : (accountId ?? "device")} store={store}>
-      {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
-      {memoryOnly && <MemoryOnlyGuard />}
-      {children}
+      <UiProvider key={accountId ?? "device"} initialTaskId={initialTaskId}>
+        {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
+        {memoryOnly && <MemoryOnlyGuard />}
+        {children}
+      </UiProvider>
     </StoreProvider>
   );
 }

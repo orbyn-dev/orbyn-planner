@@ -3,7 +3,7 @@ import { VirtualList } from "../../ui/primitives/VirtualList";
 import { dateOf, formatTime, parseDue, shortDay } from "../../core/planner/dates";
 import { touchesDay } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
-import type { Occurrence } from "../../core/planner/occurrences";
+import { matchesOccurrence, occurrenceKey, sourceDate, type Occurrence } from "../../core/planner/occurrences";
 import { colourOf, eventMeta } from "./presentation";
 export { eventMeta } from "./presentation";
 
@@ -23,15 +23,15 @@ export function AgendaView({ days, occurrences, today, compact = false }: { days
       {groups.map((g) => (
         <section key={g.day} className="cv-grp" aria-label={g.day === today ? "Today" : shortDay(dateOf(g.day))}>
           <div className="cv-gh">{g.day === today ? `Today · ${shortDay(dateOf(g.day))}` : shortDay(dateOf(g.day))}</div>
-          <VirtualList className="cv-arows agenda-rows" totalCount={groups.reduce((n, group) => n + group.items.length, 0)} items={g.items} getKey={(o) => `event:${o.event.id}:${o.date}:${g.day}`}>
+          <VirtualList className="cv-arows agenda-rows" totalCount={groups.reduce((n, group) => n + group.items.length, 0)} items={g.items} getKey={occurrenceKey}>
             {(o) => {
               const meta = eventMeta(o);
-              const on = ui.eventKey?.id === o.event.id && ui.eventKey.date === o.date;
+              const on = matchesOccurrence(o, ui.eventKey);
               return (
-                <li className={on ? "cv-arow on" : "cv-arow"} data-row-id={o.event.id}>
+                <li className={on ? "cv-arow on" : "cv-arow"} data-row-id={o.event.id} data-occurrence-key={occurrenceKey(o)}>
                   <span className="cv-atime">{o.allDay ? "All day" : formatTime(parseDue(o.start).date)}</span>
                   <span className="cv-adot" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
-                  <button type="button" className="cv-atitle link-btn" onClick={() => ui.openEvent(o.event.id, o.date)}>{o.event.title}</button>
+                  <button type="button" className="cv-atitle link-btn" onClick={() => ui.openEvent(o.event.id, o.date, sourceDate(o))}>{o.event.title}</button>
                   <span className="cv-ameta meta">{meta}</span>
                 </li>
               );

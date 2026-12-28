@@ -16,7 +16,7 @@ import { MONTHS, WEEKDAYS, addDays, dateKey, formatTime, isDueToday, parseDue } 
 import { daysBetween, lastDayOf, touchesDay } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
 import { usePrefs } from "../../state/prefs";
-import { expandEvents, type Occurrence } from "../../core/planner/occurrences";
+import { occurrenceKey, sourceDate, expandEvents, type Occurrence } from "../../core/planner/occurrences";
 import { eventMeta } from "../calendar";
 import { colourOf } from "../calendar";
 import { CurrentTask } from "./CurrentTask";
@@ -86,10 +86,10 @@ function EventRow({ occ, day, at }: { occ: Occurrence; day: string; at?: { index
     meta = daysBetween(day, last) === 1 ? `Until ${clock(occ.end)} tomorrow` : `Until ${range(last)} ${clock(occ.end)}`;
   }
   return (
-    <li className="row" data-row-id={occ.event.id} {...(at ? { "aria-posinset": at.index + 1, "aria-setsize": at.of } : {})}>
+    <li className="row" data-row-id={occ.event.id} data-occurrence-key={occurrenceKey(occ)} {...(at ? { "aria-posinset": at.index + 1, "aria-setsize": at.of } : {})}>
       <span className="time">{time}</span>
       <span className="sw" style={{ background: colourOf(calendars, occ.event) }} aria-hidden="true" />
-      <button type="button" className="what link-btn" onClick={() => ui.openEvent(occ.event.id, occ.date)}>{title}{tiling && <span className="t3"> · {tiling}</span>}</button>
+      <button type="button" className="what link-btn" onClick={() => ui.openEvent(occ.event.id, occ.date, sourceDate(occ))}>{title}{tiling && <span className="t3"> · {tiling}</span>}</button>
       <span className="meta">{meta}</span>
     </li>
   );
@@ -375,13 +375,13 @@ export function TodayPage() {
               {allDay.length > 0 && (
                 <>
                   <div className="bh" style={{ paddingTop: "var(--sp-2)" }}><b>All day</b><span>{allDay.length}</span></div>
-                  <VirtualList estimateSize={44} items={allDay} getKey={(occ) => `event:${occ.event.id}:${occ.date}`} getRowId={(occ) => occ.event.id}>
+                  <VirtualList estimateSize={44} items={allDay} getKey={occurrenceKey} getRowId={(occ) => occ.event.id}>
                     {(occ) => <EventRow occ={occ} day={key} />}
                   </VirtualList>
                   {entries.length > 0 && <div className="bh" style={{ paddingTop: "var(--sp-10)" }}><b>Timed</b><span></span></div>}
                 </>
               )}
-              {entries.length > 0 && <VirtualList estimateSize={44} items={entries} getKey={(e) => e.kind === "task" ? `task:${e.task.id}` : `event:${e.occ.event.id}:${e.occ.date}`} getRowId={(e) => e.kind === "task" ? e.task.id : e.occ.event.id}>
+              {entries.length > 0 && <VirtualList estimateSize={44} items={entries} getKey={(e) => e.kind === "task" ? `task:${e.task.id}` : occurrenceKey(e.occ)} getRowId={(e) => e.kind === "task" ? e.task.id : e.occ.event.id}>
                 {(e, i) => e.kind === "task" ? <TodayRow task={e.task} unsynced={unsynced.has(e.task.id)} at={entries.length > 40 ? { index: i, of: entries.length } : undefined} /> : <EventRow occ={e.occ} day={key} at={entries.length > 40 ? { index: i, of: entries.length } : undefined} />}
               </VirtualList>}
               {g.overdue.length > 0 && (

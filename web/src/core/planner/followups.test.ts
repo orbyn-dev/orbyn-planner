@@ -55,11 +55,11 @@ describe("undo after a repeat scope edit", () => {
       const e = store.addEvent({ title: "Stand-up", calendarId: cal.id, start: "2026-11-02T09:00", end: "2026-11-02T09:30", series: { start: "2026-11-02", repeat: repeatEvery("weekly"), skipped: [] } });
       const before = JSON.stringify(store.getState().events.map((x) => [x.id, x.title, x.start, x.end, x.repeat, x.deletedAt]));
       const occ = expandEvents(store.getState().events, "2026-11-09", "2026-11-09")[0]!;
-      const { undo } = undoableEvents(store, () =>
-        editOccurrence(store, occ, scope, { title: "Moved", start: "2026-11-09T10:00", end: "2026-11-09T10:30" }),
+      const { undo } = await undoableEvents(store, (events) =>
+        editOccurrence(events, occ, scope, { title: "Moved", start: "2026-11-09T10:00", end: "2026-11-09T10:30" }),
       );
       expect(store.getState().events.filter((x) => x.deletedAt === null).some((x) => x.title === "Moved")).toBe(true);
-      undo();
+      await undo();
       const live = store.getState().events.filter((x) => x.deletedAt === null);
       expect(live.map((x) => [x.id, x.title, x.start, x.end, x.repeat, x.deletedAt])).toEqual(JSON.parse(before).map((x: unknown[]) => [x[0], x[1], x[2], x[3], x[4], x[5]]));
       void e;

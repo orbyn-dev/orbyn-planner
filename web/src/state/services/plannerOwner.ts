@@ -122,6 +122,8 @@ export async function startOwner(options: Options): Promise<Owner> {
                   if (expected.generation !== generation || expected.revision !== current.revision) throw new CommandError("stale_revision");
                   if (!await live() || signal.aborted) throw unavailable();
                   const value = await replayEditor(s, intent, ids => { allocated = ids; });
+                  // The event receipt already contains the committed records and outbox.
+                  if (intent.name === "saveEvents" && value) return value;
                   await s.flush();
                   if (value === null || s.getState().persistence.status !== "ok") throw new CommandError("persistence_failed");
                   const delta = await persistence.changes(current);
