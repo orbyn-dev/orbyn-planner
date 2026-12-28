@@ -88,7 +88,7 @@ export function replayEditor(store: LocalStore, intent: Intent, allocate: (ids: 
   if (ids.length) {
     const state = store.getState();
     const existing = new Set([...state.tasks, ...state.tags, ...state.lists, ...state.projects, ...state.events,
-      ...state.calendars, ...state.projects.flatMap(p => p.sections)].map(row => row.id));
+      ...state.calendars, ...state.outbox, ...state.projects.flatMap(p => p.sections)].map(row => row.id));
     if (ids.some(id => existing.has(id))) throw new CommandError("operation_conflict");
   }
   if (name === "saveEvents") {

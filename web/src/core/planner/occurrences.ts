@@ -17,11 +17,19 @@ export interface Occurrence {
   allDay: boolean;
 }
 
+/** Two source dates can fall on the same viewer day when the clocks go back. */
+export const sourceDate = (occ: Occurrence) => occ.source?.start.slice(0, 10) ?? occ.date;
+export const occurrenceKey = (occ: Occurrence) => `event:${occ.event.id}:${sourceDate(occ)}`;
+
+export function matchesOccurrence(occ: Occurrence, key: { id: string; date: string; sourceDate?: string } | null) {
+  return key?.id === occ.event.id && (key.sourceDate ? sourceDate(occ) === key.sourceDate : occ.date === key.date);
+}
+
 export class UnrepresentableTime extends Error {}
 
 export function sourceOccurrence(occ: Occurrence): Occurrence {
   if (!occ.source) return occ;
-  return { ...occ, ...occ.source, date: occ.source.start.slice(0, 10) };
+  return { ...occ, ...occ.source, date: sourceDate(occ) };
 }
 
 /** Only changed endpoints need conversion. A repeated viewer hour can name two instants. */

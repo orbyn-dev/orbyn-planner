@@ -1032,15 +1032,19 @@ it("guards event actions while historical records are still loading", async () =
 });
 
 describe("pending event writes", () => {
-  async function panel(persistence: MemoryPersistence | IdbPersistence) {
+  async function panel(persistence: MemoryPersistence | IdbPersistence, recurring = false) {
     const store = new LocalStore({ persistence, broadcast: false });
     await store.ready;
-    const first = store.addEvent({ title: "First", start: "2026-11-06T09:00", end: "2026-11-06T10:00" });
+    const first = store.addEvent({ title: "First", repeat: recurring ? repeatEvery("daily") : null, start: "2026-11-06T09:00", end: "2026-11-06T10:00" });
     const second = store.addEvent({ title: "Second", start: "2026-11-06T11:00", end: "2026-11-06T12:00" });
     await store.flush();
     function Fixture() {
       const ui = useUi();
-      return <>{[first, second].map(e => <button key={e.id} onClick={() => ui.openEvent(e.id, "2026-11-06")}>{e.title}</button>)}<EventPanel /><Toast /></>;
+      return <>
+        {[first, second].map(e => <button key={e.id} onClick={() => ui.openEvent(e.id, "2026-11-06")}>{e.title}</button>)}
+        <button onClick={() => ui.openEvent(first.id, "2026-11-06", "2026-11-06")}>Open from grid</button>
+        <EventPanel /><Toast />
+      </>;
     }
     render(<StoreProvider store={store}><PrefsProvider><UiProvider><Fixture /></UiProvider></PrefsProvider></StoreProvider>);
     fireEvent.click(screen.getByText("First"));
@@ -1097,4 +1101,46 @@ describe("pending event writes", () => {
     expect(store.getState().events[0]?.deletedAt).toBeNull();
     expect(screen.queryByText(/Kept for 30 days/)).toBeNull();
   });
+
+  it("retains a draft on a second click on the same event", async () => {
+    await panel(new MemoryPersistence());
+    fireEvent.click(screen.getByText("First"));
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+    fireEvent.click(screen.getByText("Open from grid"));
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+  });
+
+  it("refreshes untouched notes without a timestamp change", async () => {
+    const { store, first } = await panel(new MemoryPersistence());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "First" } });
+    await act(() => store.applyRemote([{ type: "event", id: first.id, fields: { notes: "Changed elsewhere" } }]));
+    expect(screen.getByLabelText("Notes")).toHaveValue("Changed elsewhere");
+  });
+
+  it.each(["Save", "Delete"])("locks the scope dialog during %s", async action => {
+    const { store } = await panel(new MemoryPersistence(), true);
+    fireEvent.click(screen.getByText(action));
+    const dialog = screen.getByRole("dialog");
+    const submit = within(dialog).getByText(action === "Save" ? "Save" : "Delete event");
+    fireEvent.click(submit);
+    expect(within(dialog).getByText("Cancel")).toBeDisabled();
+    expect(submit).toBeDisabled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.mouseDown(dialog.parentElement!);
+    expect(dialog).toBeInTheDocument();
+    await act(() => store.flush());
+    expect(dialog).not.toBeInTheDocument();
+  });
+});
+
+it("releases the panel column when an untouched occurrence moves away", async () => {
+  const store = await open({ seed: s => s.addEvent({ title: "Shift", start: "2026-11-05T09:00", end: "2026-11-05T10:00" }) });
+  const block = await screen.findByRole("button", { name: /Shift/ });
+  fireEvent.click(block);
+  expect(document.querySelector(".has-panel")).not.toBeNull();
+  fireEvent.keyDown(screen.getByRole("button", { name: /Shift.*9:00/ }), { key: "ArrowRight" });
+  await act(() => store.flush());
+  expect(store.getState().events[0]?.start).toBe("2026-11-06T09:00");
+  expect(screen.queryByLabelText("Title")).toBeNull();
+  expect(document.querySelector(".has-panel")).toBeNull();
 });

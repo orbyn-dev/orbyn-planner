@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
@@ -264,4 +264,20 @@ it("retries the same quick-add after a lost reply without a second copy", async 
   await userEvent.keyboard("{Enter}");
   expect(store.getState().events).toHaveLength(1);
   expect(screen.queryByRole("combobox")).toBeNull();
+});
+
+it.each(["Escape", "backdrop", "shortcut"])("keeps a saving quick-add through %s", async close => {
+  const persistence = new MemoryPersistence();
+  const { store } = await open(persistence);
+  await store.flush();
+  let fail!: () => void;
+  vi.spyOn(persistence, "apply").mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("Full")); }));
+  await userEvent.keyboard("{Control>}k{/Control}");
+  const input = screen.getByRole("combobox");
+  await userEvent.type(input, "dentist friday 3pm{Enter}");
+  if (close === "backdrop") fireEvent.mouseDown(screen.getByRole("dialog").parentElement!);
+  else await userEvent.keyboard(close === "Escape" ? "{Escape}" : "{Control>}k{/Control}");
+  await act(async () => { fail(); await store.flush(); });
+  expect(screen.getByRole("combobox")).toHaveValue("dentist friday 3pm");
+  expect(screen.getByRole("alert")).toHaveTextContent("Your draft is still here");
 });

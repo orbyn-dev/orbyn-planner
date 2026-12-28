@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
-import { deleteOccurrence, editOccurrence, undoableEvents } from "./eventScope";
+import { CannotMoveSeries, deleteOccurrence, editOccurrence, undoableEvents } from "./eventScope";
 import { expandEvents, sourceEdit } from "./occurrences";
 import { repeatEvery } from "./repeat";
 
@@ -130,4 +130,72 @@ it("stages after adoption and rejects an older version even if the date still ex
   });
   await expect(move(occ)).rejects.toThrow("This event changed");
   expect(on(occ.date)).toHaveLength(2);
+});
+
+it("keeps detached copies when deleting a former series", async () => {
+  const { store, move, on, persistence } = await daily();
+  await move();
+  await store.saveEvents(events => editOccurrence(events, on("2026-11-01")[0]!, "all", { repeat: null }));
+  await deleteOccurrence(store, on("2026-11-01")[0]!, "all");
+  const reopened = new LocalStore({ persistence, broadcast: false });
+  await reopened.ready;
+  expect(expandEvents(reopened.getState().events, "2026-11-02", "2026-11-02").map(o => o.start)).toEqual(["2026-11-02T10:00"]);
+  reopened.close();
+});
+
+it("refuses to unskip a date after the series shifted", async () => {
+  const { store, on } = await daily();
+  await deleteOccurrence(store, on("2026-11-01")[0]!, "this");
+  const undo = await deleteOccurrence(store, on("2026-11-02")[0]!, "this");
+  await store.saveEvents(events => editOccurrence(events, on("2026-11-03")[0]!, "all", {
+    start: "2026-11-04T09:00", end: "2026-11-04T09:30",
+  }));
+  expect(await undo()).toBe(false);
+  expect(on("2026-11-02")).toHaveLength(0);
+});
+
+it.each([
+  ["monthly", "2026-01-30", "2026-04-30", "2026-05-01", "all"],
+  ["monthly", "2025-12-30", "2026-01-30", "2026-01-31", "following"],
+  ["yearly", "2026-02-28", "2026-02-28", "2026-03-01", "all"],
+] as const)("rejects uneven %s moves from %s", async (frequency, start, date, to, scope) => {
+  const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+  await store.ready;
+  const repeat = repeatEvery(frequency);
+  if (frequency === "monthly") repeat.end = { type: "until", value: "2026-04-30" };
+  const event = store.addEvent({ title: "Series", allDay: true, start, end: start, repeat });
+  await store.flush();
+  const occ = expandEvents([event], date, date)[0]!;
+  await expect(store.saveEvents(events => editOccurrence(events, occ, scope, { start: to, end: to }))).rejects.toThrow(CannotMoveSeries);
+  expect(store.getState().events).toEqual([event]);
+});
+
+it("allows a move between unrelated queued task writes", async () => {
+  const { store, move } = await daily();
+  store.addTask({ title: "Before" });
+  const moving = move();
+  store.addTask({ title: "After" });
+  await expect(moving).resolves.toMatchObject({ result: { start: "2026-11-02T10:00" } });
+  await store.flush();
+  expect(store.getState().tasks).toHaveLength(2);
+});
+
+it("refuses to unskip a date under a changed rule", async () => {
+  const { store, on } = await daily();
+  const occ = on("2026-11-02")[0]!;
+  const undo = await deleteOccurrence(store, occ, "this");
+  const series = store.getState().events[0]!.repeat!;
+  store.updateEvent(occ.event.id, { repeat: { ...series, repeat: { ...series.repeat, end: { type: "count", value: 10 } } } });
+  expect(await undo()).toBe(false);
+  expect(on(occ.date)).toHaveLength(0);
+});
+
+it("moves an evenly spaced monthly series", async () => {
+  const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+  await store.ready;
+  const event = store.addEvent({ title: "Monthly", start: "2026-01-15", end: "2026-01-15", allDay: true, repeat: repeatEvery("monthly") });
+  const occ = expandEvents([event], "2026-02-15", "2026-02-15")[0]!;
+  await store.saveEvents(events => editOccurrence(events, occ, "all", { start: "2026-02-16", end: "2026-02-16" }));
+  expect(expandEvents(store.getState().events, "2026-01-01", "2026-03-31").map(o => o.date))
+    .toEqual(["2026-01-16", "2026-02-16", "2026-03-16"]);
 });

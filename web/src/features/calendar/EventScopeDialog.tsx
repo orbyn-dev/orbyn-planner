@@ -17,9 +17,10 @@ const dayName = (key: string): string => {
  * rows to choose from, the first chosen, then one button: Save, or the red Delete event. There are no guest lines: telling guests
  * returns when guests and invitations exist.
  */
-export function EventScopeDialog({ mode, event, date, onChoose, onCancel }: { mode: "save" | "delete"; event: CalendarEvent; date: string; onChoose: (scope: Scope) => void; onCancel: () => void }) {
+export function EventScopeDialog({ mode, event, date, onChoose, onCancel, saving }: { saving: boolean; mode: "save" | "delete"; event: CalendarEvent; date: string; onChoose: (scope: Scope) => void; onCancel: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useDialog(ref, onCancel);
+  const cancel = () => { if (!saving) onCancel(); };
+  useDialog(ref, cancel);
   const [scope, setScope] = useState<Scope>("this");
   const title = mode === "delete" ? `Delete “${event.title}”?` : "Change a repeating event";
   const rows: { scope: Scope; label: string; hint: string | null }[] = [
@@ -29,12 +30,12 @@ export function EventScopeDialog({ mode, event, date, onChoose, onCancel }: { mo
   ];
   return (
     <Portal>
-      <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
         <div ref={ref} className="authcard scope-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
           <b className="card-title">{title}</b>
           <div role="radiogroup" aria-label="Which events" className="scope-rows">
             {rows.map((r, i) => (
-              <button key={r.scope} type="button" role="radio" aria-checked={scope === r.scope} className="scope-row" data-autofocus={i === 0 ? "" : undefined} onClick={() => setScope(r.scope)}>
+              <button key={r.scope} type="button" disabled={saving} role="radio" aria-checked={scope === r.scope} className="scope-row" data-autofocus={i === 0 ? "" : undefined} onClick={() => setScope(r.scope)}>
                 <span className="scope-radio" aria-hidden="true" />
                 <span>
                   <span className="scope-label">{r.label}</span>
@@ -45,11 +46,11 @@ export function EventScopeDialog({ mode, event, date, onChoose, onCancel }: { mo
           </div>
           {mode === "delete" && <p className="t3">Deleted events are kept for 30 days in Completed and deleted.</p>}
           <div className="dialog-actions">
-            <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+            <button type="button" disabled={saving} className="ghost" onClick={cancel}>Cancel</button>
             {mode === "delete" ? (
-              <button type="button" className="danger" onClick={() => onChoose(scope)}>Delete event</button>
+              <button type="button" disabled={saving} className="danger" onClick={() => onChoose(scope)}>Delete event</button>
             ) : (
-              <button type="button" className="btn" onClick={() => onChoose(scope)}>Save</button>
+              <button type="button" disabled={saving} className="btn" onClick={() => onChoose(scope)}>Save</button>
             )}
           </div>
         </div>

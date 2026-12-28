@@ -3,7 +3,7 @@ import { addWall, wallMinutes } from "../../core/planner/wall";
 import { StaleOperation } from "../../data/local/persistence";
 import { useAuth } from "../../state/account";
 import { CannotMoveSeries, EventChanged, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
-import { sourceEdit, UnrepresentableTime, type Occurrence } from "../../core/planner/occurrences";
+import { occurrenceKey, sourceDate, sourceEdit, UnrepresentableTime, type Occurrence } from "../../core/planner/occurrences";
 import type { NewEvent, PlannerStore } from "../../core/planner/types";
 import { useStore } from "../../state/store";
 import { HOUR_PX } from "../../styles/tokens";
@@ -19,7 +19,7 @@ type Gesture = {
   pointer: number; anchor: BookingSlot; x: number; y: number;
 } & ({ kind: "select"; base: Set<string>; add: boolean } | { kind: "move"; occ: Occurrence; offset: number; moved: boolean; block: EventBlock });
 interface Menu { x: number; y: number; source: NewEvent | null; target: BookingSlot; anchor: HTMLElement; store: PlannerStore }
-interface Move { occ: Occurrence; block: EventBlock; store: PlannerStore; keyboard: boolean }
+interface Move { occ: Occurrence; block: EventBlock; store: PlannerStore; origin: Element | null }
 
 /** Calendar-only transient state. Clipboard content never reaches the system clipboard or survives a store change/unmount. */
 export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
@@ -39,7 +39,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   const [preview, setPreview] = useState<EventBlock | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [move, setMove] = useState<Move | null>(null);
-  const [keyboardFocus, setKeyboardFocus] = useState<{ store: PlannerStore; daysKey: string; id: string; date: string } | null>(null);
+  const [keyboardFocus, setKeyboardFocus] = useState<{ store: PlannerStore; daysKey: string; key: string; origin: Element } | null>(null);
   const owner = useRef(store);
   const daysKey = days.join(",");
   const [lifetime, setLifetime] = useState({ store, daysKey });
@@ -68,14 +68,16 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
 
   useEffect(() => {
     if (!keyboardFocus || keyboardFocus.store !== store || keyboardFocus.daysKey !== daysKey) return;
+    const mayFocus = () => document.activeElement === keyboardFocus.origin || document.activeElement === document.body;
     let focusFrame = 0;
     // Wait for the destination's occurrence list and dialog cleanup, then reveal virtualized rows before focusing.
     const revealFrame = requestAnimationFrame(() => {
-      document.dispatchEvent(new CustomEvent("planner:reveal-row", { detail: keyboardFocus.id }));
+      if (!mayFocus()) return setKeyboardFocus(null);
+      document.dispatchEvent(new CustomEvent("planner:reveal-row", { detail: keyboardFocus.key }));
       focusFrame = requestAnimationFrame(() => {
         const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-row-id][data-event-date]") ?? [])
-          .find((element) => element.dataset.rowId === keyboardFocus.id && element.dataset.eventDate === keyboardFocus.date);
-        target?.focus();
+          .find(element => element.dataset.occurrenceKey === keyboardFocus.key);
+        if (mayFocus()) target?.focus();
         setKeyboardFocus(null);
       });
     });
@@ -122,16 +124,19 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     if (action === "duplicate" && source) duplicate(source);
   };
 
-  const saving = useRef(false);
+  const [saving, setSaving] = useState(false);
   const saveMove = async (pending: Move, scope: Scope) => {
-    if (saving.current) return;
+    if (saving) return;
     if (pending.store !== store) return;
     try {
       const { occurrence, start, end } = sourceEdit(pending.occ, pending.block.start, pending.block.end);
-      saving.current = true;
+      setSaving(true);
       const { result, undo } = await undoableEvents(store, (events) => editOccurrence(events, occurrence, scope, { start, end }));
       setMove(null);
-      if (pending.keyboard) setKeyboardFocus({ store, daysKey, id: result?.id ?? pending.occ.event.id, date: pending.block.start.slice(0, 10) });
+      if (pending.origin) {
+        const key = `event:${result?.id ?? pending.occ.event.id}:${start.slice(0, 10)}`;
+        setKeyboardFocus({ store, daysKey, key, origin: pending.origin });
+      }
       ui.showToast("Event moved", async () => {
         try { if (!await undo()) ui.setEventError("This event changed. Open it again before moving it."); }
         catch { ui.setEventError("Couldn’t undo that move."); }
@@ -142,17 +147,17 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       else if (error instanceof CannotMoveSeries) ui.setEventError(error.message);
       else if (error instanceof UnrepresentableTime) ui.setEventError(`Couldn’t move that event. ${error.message}`);
       else ui.setEventError("Couldn’t move that event.");
-    } finally { saving.current = false; }
+    } finally { setSaving(false); }
   };
-  const requestMove = (occ: Occurrence, block: EventBlock, keyboard = false) => {
+  const requestMove = (occ: Occurrence, block: EventBlock, origin: Element | null = null) => {
     if (occ.event.readOnly || (occ.start === block.start && occ.end === block.end)) return;
-    const pending = { occ, block, store, keyboard };
+    const pending = { occ, block, store, origin };
     if (occ.event.repeat) setMove(pending); else saveMove(pending, "this");
   };
 
   const eventFrom = (target: Element): Occurrence | undefined => {
     const node = target.closest<HTMLElement>("[data-event-date][data-row-id]");
-    return node ? occurrences.find((occ) => occ.event.id === node.dataset.rowId && occ.date === node.dataset.eventDate) : undefined;
+    return node ? occurrences.find((occ) => occurrenceKey(occ) === node.dataset.occurrenceKey) : undefined;
   };
   const slotFrom = (target: Element): BookingSlot | null => {
     const node = target.closest<HTMLElement>("[data-slot]");
@@ -243,7 +248,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
       requestMove(active.occ, active.block);
     } else {
       suppressClick.current = true;
-      ui.openEvent(active.occ.event.id, active.occ.date);
+      ui.openEvent(active.occ.event.id, active.occ.date, sourceDate(active.occ));
     }
   };
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -306,7 +311,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     const delta = { ArrowUp: [0, -30], ArrowDown: [0, 30], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
     if (!delta) return;
     event.preventDefault();
-    requestMove(occ, { start: addWall(occ.start, delta[0]!, occ.allDay ? 0 : delta[1]!), end: addWall(occ.end, delta[0]!, occ.allDay ? 0 : delta[1]!) }, true);
+    requestMove(occ, { start: addWall(occ.start, delta[0]!, occ.allDay ? 0 : delta[1]!), end: addWall(occ.end, delta[0]!, occ.allDay ? 0 : delta[1]!) }, event.currentTarget);
   };
 
   return {
@@ -319,7 +324,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     contextSlot: (event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>, slot: BookingSlot) => showMenu(event, undefined, slot),
     overlays: <>
       {menu?.store === store && <CalendarContextMenu x={menu.x} y={menu.y} label={menu.source?.title ?? slotTime(menu.target).replace("T", " · ")} event={!!menu.source} canPaste={clipboard?.store === store} onAction={actOnMenu} onClose={closeMenu} />}
-      {move?.store === store && <EventScopeDialog mode="save" event={move.occ.event} date={move.occ.date} onCancel={() => setMove(null)} onChoose={(scope) => saveMove(move, scope)} />}
+      {move?.store === store && <EventScopeDialog saving={saving} mode="save" event={move.occ.event} date={move.occ.date} onCancel={() => setMove(null)} onChoose={(scope) => saveMove(move, scope)} />}
     </>,
   };
 }

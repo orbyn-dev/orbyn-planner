@@ -4,7 +4,7 @@ import { VirtualList } from "../../ui/primitives/VirtualList";
 import { usePopover } from "../../ui/primitives/usePopover";
 import { useUi } from "../../ui/product/UiProvider";
 import { dateOf, dueDayKey, formatTime, parseDue, WEEKDAYS, MONTHS } from "../../core/planner/dates";
-import { expandEvents } from "../../core/planner/occurrences";
+import { occurrenceKey, sourceDate, expandEvents } from "../../core/planner/occurrences";
 import { touchesDay } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
 import { Check, useTaskActions } from "../tasks";
@@ -94,12 +94,12 @@ export function DayPanel() {
           {occurrences.length > 0 && (
             <>
               <div className="bh"><b>Events</b><span>{occurrences.length}</span></div>
-              <VirtualList className="blk" items={occurrences} getKey={(o) => `event:${o.event.id}:${o.date}`} getRowId={(o) => o.event.id}>
+              <VirtualList className="blk" items={occurrences} getKey={occurrenceKey} getRowId={(o) => o.event.id}>
                 {(o) => (
-                  <li className="row" data-row-id={o.event.id} style={{ gridTemplateColumns: "var(--sp-44) var(--sp-16) minmax(0,1fr) auto" }}>
+                  <li className="row" data-row-id={o.event.id} data-occurrence-key={occurrenceKey(o)} style={{ gridTemplateColumns: "var(--sp-44) var(--sp-16) minmax(0,1fr) auto" }}>
                     <span className="time">{o.allDay ? "All day" : formatTime(parseDue(o.start).date)}</span>
                     <span className="sw" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
-                    <button type="button" className="what link-btn" onClick={() => ui.openEvent(o.event.id, o.date)}>{o.event.title}</button>
+                    <button type="button" className="what link-btn" onClick={() => ui.openEvent(o.event.id, o.date, sourceDate(o))}>{o.event.title}</button>
                     <span className="meta">{eventMeta(o)}</span>
                   </li>
                 )}

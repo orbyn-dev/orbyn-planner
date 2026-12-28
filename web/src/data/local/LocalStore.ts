@@ -104,7 +104,7 @@ export class LocalStore implements PlannerStore {
   private preparedSnapshots = new WeakMap<PlannerState, DatabaseStamp>();
   private hydrationSeen: Set<string> | null = null;
   private readonly initialView: InitialView;
-  private pending = new Map<string, number>();
+  private pending = new Map<string, { type: RecordType; count: number; confirmed?: boolean }>();
   /** Refs skipped to protect optimistic edits remain owed even if the journal cursor advances. */
   private deferredRefresh = new Map<string, Ref>();
   /** A committed write can still owe a read retry; this is not an unsaved-write failure. */
@@ -713,13 +713,23 @@ export class LocalStore implements PlannerStore {
       this.emit();
     }
     if (!this.writable) return propagate ? Promise.reject(new Error("The planner is not writable")) : Promise.resolve();
-    for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 0) + 1);
+    for (const p of patches) {
+      const key = refKey(p);
+      const pending = this.pending.get(key) ?? { type: p.type, count: 0 };
+      pending.count++;
+      this.pending.set(key, pending);
+    }
+    let reread = false;
     const settle = () => {
       for (const p of patches) {
         const key = refKey(p);
-        const count = this.pending.get(key)!;
-        if (count === 1) this.pending.delete(key);
-        else this.pending.set(key, count - 1);
+        const pending = this.pending.get(key)!;
+        if (--pending.count) continue;
+        this.pending.delete(key);
+        if (pending.confirmed) {
+          this.deferredRefresh.set(key, { type: p.type, id: p.id });
+          reread = true;
+        }
       }
     };
     const write = async () => {
@@ -728,13 +738,11 @@ export class LocalStore implements PlannerStore {
         settle();
         return;
       }
-      if (complete && this.state.persistence.status === "failed" && this.state.persistence.reason !== new StaleOperation().message) {
-        failure = new Error(this.state.persistence.reason);
-        settle();
-        return;
-      }
       let settled = false;
+      const status = this.state.persistence;
+      const blocked = complete && status.status === "failed" && status.reason !== new StaleOperation().message;
       try {
+        if (blocked) throw new Error(status.reason);
         // The revision alone is not a complete-view certificate: a refresh may have skipped refs
         // while an earlier edit was pending. Such candidates must be rebuilt after recovery.
         if (complete && this.hasDeferredReads()) throw new StaleOperation();
@@ -751,8 +759,14 @@ export class LocalStore implements PlannerStore {
         settled = true;
         if (this.closed) return;
         if (this.state.persistence.status === "failed" && this.state.persistence.reason === new StaleOperation().message) this.state = { ...this.state, persistence: this.persistence.durable ? { status: "ok" } : { status: "memory" } };
-        // A contiguous own receipt has no unknown intervening state to reconcile into later
-        // optimistic writes. Unlike a skipped refresh, it creates no new read debt for those refs.
+        // Later optimistic edits include earlier optimistic changes, but never a hidden
+        // confirmed receipt. Reread those records when their last pending edit settles.
+        if (confirmedEvents) {
+          for (const row of result.records) {
+            const pending = this.pending.get(refKey(row));
+            if (pending) pending.confirmed = true;
+          }
+        }
         const knownOwnWrite = !result.stamp && !this.stamp || Boolean(result.before && this.stamp && result.before.generation === this.stamp.generation && result.before.revision === this.stamp.revision);
         this.reconcile(result, knownOwnWrite);
         // This result proves only our own refs. A skipped revision must still be replayed before
@@ -769,13 +783,13 @@ export class LocalStore implements PlannerStore {
           // edits remain protected by install(). No stale batch ever reached records or outbox.
           try { this.install(await this.persistence.load()); } catch { /* Keep the visible failure if recovery cannot read. */ }
           this.setPersistence({ status: "failed", reason: new StaleOperation().message });
-        } else if (!confirmedEvents) {
+        } else if (!confirmedEvents && !blocked) {
           this.setPersistence({ status: "failed", reason: describe(error, "write") });
         }
         // Confirmed event writes have no optimistic state to recover. Their caller displays the
         // rejected receipt and retains the draft, so a retry can use the same complete view.
       }
-      if (settled && !failure && !this.closed) {
+      if ((settled || reread) && !this.closed) {
         try {
           await this.reconcileDeferred(patches);
           if (!this.deferredRefresh.size) this.deferredReadError = undefined;
@@ -1221,7 +1235,9 @@ export class LocalStore implements PlannerStore {
       const status = this.state.persistence;
       if (status.status === "failed" && status.reason !== new StaleOperation().message) throw new Error(status.reason);
       // A later optimistic edit can already be on screen, ahead of its queued write.
-      if (this.pending.size) throw new StaleOperation();
+      for (const { type } of this.pending.values()) {
+        if (type === "event" || type === "calendar") throw new StaleOperation();
+      }
       this.assertCompleteView();
       const { inputs, value } = this.stageEvents(stage);
       if (inputs.length) await this.commit(inputs, true, true, this.stamp, undefined, batch);

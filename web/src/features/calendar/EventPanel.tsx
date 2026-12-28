@@ -12,8 +12,8 @@ import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useDialog } from "../../ui/primitives/useDialog";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { StaleOperation } from "../../data/local/persistence";
-import { CannotMoveSeries, EventChanged, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
-import { expandEvents, sourceEdit, sourceOccurrence, type Occurrence } from "../../core/planner/occurrences";
+import { CannotMoveSeries, EventChanged, sameEventVersion, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
+import { expandEvents, matchesOccurrence, occurrenceKey, sourceDate, sourceEdit, sourceOccurrence, type Occurrence } from "../../core/planner/occurrences";
 import type { Repeat } from "../../core/planner/repeat";
 import type { ListColour, Person, Response } from "../../core/planner/types";
 import { RESPONSE_LABELS, parsePeople } from "./eventForm";
@@ -64,7 +64,8 @@ function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: b
   // Nothing typed yet, so there is no draft to keep: show the event as it is now.
   const draft = JSON.stringify([title, when, calendarId, place, repeatRule, reminder, people, email, notes, profile, colour]);
   const [untouched] = useState(draft);
-  const stale = changed && draft === untouched;
+  const [saving, setSaving] = useState(false);
+  const stale = !saving && changed && draft === untouched;
   useLayoutEffect(() => { if (stale) onRefresh(); }, [stale, onRefresh]);
 
   const start = allDay ? startDay : `${startDay}T${startTime}`;
@@ -72,14 +73,15 @@ function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: b
   const invalid = title.trim() === "" || end < start;
   const editable = useMemo(() => calendars.filter((c) => c.kind.type === "local" || c.id === event.calendarId), [calendars, event.calendarId]);
 
-  const [saving, setSaving] = useState(false);
   const save = async (scope: Scope) => {
     if (!ready || saving) return;
     setSaving(true);
     let created: ReturnType<typeof editOccurrence>;
+    let savedDate: string;
     let undo: (() => void) | undefined;
     try {
       const source = sourceEdit(occ, start, end, allDay);
+      savedDate = source.start.slice(0, 10);
       const done = await undoableEvents(store, (events) => editOccurrence(events, source.occurrence, scope, {
         title: title.trim(),
         allDay,
@@ -109,7 +111,7 @@ function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: b
     } finally { setSaving(false); }
     setAsk(null);
     setSaveError(null);
-    ui.finishEvent(ui.eventKey, { id: created?.id ?? event.id, date: startDay });
+    ui.finishEvent(ui.eventKey, { id: created?.id ?? event.id, date: startDay, sourceDate: savedDate });
     ui.showToast("Event saved", undo);
   };
 
@@ -122,7 +124,7 @@ function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: b
       ui.showToast(`“${event.title}” deleted. Kept for 30 days.`, async () => {
         try { if (!await undo()) ui.setEventError(new EventChanged().message); }
         catch { ui.setEventError("Couldn’t undo that change."); }
-      }, { focusUndo: true, focusRowOnUndo: event.id });
+      }, { focusUndo: true, focusRowOnUndo: occurrenceKey(occ) });
     } catch (error) {
       setAsk(null);
       setSaveError(error instanceof EventChanged || error instanceof StaleOperation ? new EventChanged().message : "Couldn’t delete that event.");
@@ -212,7 +214,7 @@ function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: b
         )}
       </div>
 
-      {ask && <EventScopeDialog mode={ask} event={event} date={occ.date} onCancel={() => setAsk(null)} onChoose={(scope) => (ask === "save" ? save(scope) : remove(scope))} />}
+      {ask && <EventScopeDialog saving={saving} mode={ask} event={event} date={occ.date} onCancel={() => setAsk(null)} onChoose={(scope) => (ask === "save" ? save(scope) : remove(scope))} />}
     </aside>
   );
   return phone ? <Portal>{panel}</Portal> : panel;
@@ -236,17 +238,24 @@ export function EventErrorBanner() {
 export function EventPanel() {
   const events = usePlannerSelector((state) => state.events);
   const ready = usePlannerSelector((state) => state.ready);
-  const { eventKey } = useUi();
+  const { eventKey, finishEvent } = useUi();
   const occ = useMemo(() => {
     if (!eventKey) return null;
     const event = events.find((e) => e.id === eventKey.id && e.deletedAt === null);
-    return event ? (expandEvents([event], eventKey.date, eventKey.date).find((o) => o.date === eventKey.date) ?? null) : null;
+    return event ? (expandEvents([event], eventKey.date, eventKey.date).find((o) => matchesOccurrence(o, eventKey)) ?? null) : null;
   }, [events, eventKey]);
+  // Date-only callers resolve once, before a second click or a refresh can pick another occurrence.
+  useLayoutEffect(() => {
+    if (eventKey && !eventKey.sourceDate && occ) finishEvent(eventKey, { ...eventKey, sourceDate: sourceDate(occ) });
+  }, [eventKey, occ, finishEvent]);
   // A refresh must not replace a draft or the version it was based on. An untouched panel asks for it.
   const [opened, setOpened] = useState({ eventKey, occ, version: 0 });
   if (eventKey !== opened.eventKey || (!opened.occ && occ)) {
     setOpened({ eventKey, occ, version: opened.version + 1 });
   }
-  const refresh = useCallback(() => setOpened(({ version }) => ({ eventKey, occ, version: version + 1 })), [eventKey, occ]);
-  return opened.occ ? <Panel key={opened.version} occ={opened.occ} changed={occ?.event.updatedAt !== opened.occ.event.updatedAt} onRefresh={refresh} ready={ready} /> : null;
+  const refresh = useCallback(() => {
+    if (!occ) finishEvent(eventKey, null);
+    else setOpened(({ version }) => ({ eventKey, occ, version: version + 1 }));
+  }, [eventKey, occ, finishEvent]);
+  return opened.occ ? <Panel key={opened.version} occ={opened.occ} changed={!occ || !sameEventVersion(occ.event, opened.occ.event)} onRefresh={refresh} ready={ready} /> : null;
 }

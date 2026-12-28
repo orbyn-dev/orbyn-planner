@@ -2,13 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
+import { PrefsProvider } from "../../state/prefs";
 import { StoreProvider, usePlanner } from "../../state/store";
 import { UiProvider, useUi, useToasts } from "../../ui/product/UiProvider";
 import { expandEvents } from "../../core/planner/occurrences";
 import { HOUR_PX } from "../../styles/tokens";
 import { Toast } from "../../ui/primitives/Toast";
 import { TimeGrid } from "./TimeGrid";
-import { EventErrorBanner } from "./EventPanel";
+import { EventPanel, EventErrorBanner } from "./EventPanel";
 import { repeatEvery } from "../../core/planner/repeat";
 import * as zones from "../../core/planner/zones";
 
@@ -444,4 +445,79 @@ it("consumes Escape when cancelling selection before Undo", async () => {
   expect(screen.getByRole("button", { name: /Undo/ })).toBeInTheDocument();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();
+});
+
+async function foldedDay() {
+  vi.stubEnv("TZ", "America/New_York");
+  const date = "2026-11-01";
+  const { store, rerender } = await setup(s => s.addEvent({
+    title: "Fold", start: date + "T04:10", end: date + "T04:30", zone: "UTC", repeat: repeatEvery("daily"),
+  }));
+  await store.flush();
+  const occurrences = expandEvents(store.getState().events, date, date);
+  rerender(<StoreProvider store={store}><UiProvider>
+    <TimeGrid days={[date]} occurrences={occurrences} today={date} now={new Date(2026, 10, 1)} mode="day" />
+    <PrefsProvider><EventPanel /></PrefsProvider><Probe />
+  </UiProvider></StoreProvider>);
+  const blocks = screen.getAllByRole("button", { name: /Fold/ });
+  expect(blocks).toHaveLength(2);
+  return { store, first: blocks[0]!, late: blocks[1]! };
+}
+
+it("opens the later source occurrence on a shared viewer date", async () => {
+  const { first, late } = await foldedDay();
+  fireEvent.click(late);
+  expect(screen.getByRole("button", { name: /When/ })).toHaveTextContent("23:10");
+  expect(late).toHaveAttribute("aria-current", "true");
+  expect(first).not.toHaveAttribute("aria-current");
+});
+
+it("drags the later source occurrence on a shared viewer date", async () => {
+  const { store, late } = await foldedDay();
+  fireEvent.pointerDown(late, { button: 0, pointerId: 1, clientX: 20, clientY: 23 * HOUR_PX });
+  fireEvent.pointerMove(late, { pointerId: 1, clientX: 20, clientY: 23.5 * HOUR_PX });
+  fireEvent.pointerUp(late, { pointerId: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await act(() => store.flush());
+  expect(store.getState().events.find(e => e.overrideOf)?.start).toBe("2026-11-02T04:40");
+});
+
+it("leaves focus in a newer editor after a keyboard move", async () => {
+  const { store, container } = await setup(seedEvent);
+  const block = screen.getByRole("button", { name: /Planning/ });
+  block.focus();
+  fireEvent.keyDown(block, { key: "ArrowDown" });
+  const input = container.appendChild(document.createElement("input"));
+  input.focus();
+  await act(() => store.flush());
+  await act(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(input).toHaveFocus();
+});
+
+it.each([true, false])("focuses a delayed deletion Undo unless focus moved (%s)", async moved => {
+  const persistence = new MemoryPersistence();
+  const { store, rerender, container } = await setup(seedEvent, persistence);
+  rerender(<StoreProvider store={store}><UiProvider><Grid /><PrefsProvider><EventPanel /></PrefsProvider><Toast /></UiProvider></StoreProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /Planning/ }));
+  fireEvent.click(screen.getByText("Delete"));
+  await act(() => store.flush());
+  const apply = persistence.apply.bind(persistence);
+  let release!: () => void;
+  const delay = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(persistence, "apply").mockImplementationOnce(async (...args) => { await delay; return apply(...args); });
+  fireEvent.click(screen.getByText("Undo"));
+  const input = container.appendChild(document.createElement("input"));
+  if (moved) input.focus();
+  await act(() => new Promise<void>(resolve => setTimeout(resolve, 180)));
+  await act(async () => { release(); await store.flush(); });
+  const block = screen.getByRole("button", { name: /Planning/ });
+  await act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+  expect(moved ? input : block).toHaveFocus();
+});
+
+it("duplicates the later source occurrence by keyboard and menu", async () => {
+  const { late } = await foldedDay();
+  fireEvent.keyDown(late, { key: "ContextMenu" });
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "d", ctrlKey: true });
+  expect(draft().blocks[0].start).toBe("2026-11-01T23:10");
 });

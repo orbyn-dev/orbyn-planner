@@ -1,6 +1,6 @@
 import { addWall, daysBetween, wallMinutes } from "./wall";
 import type { Occurrence } from "./occurrences";
-import { DAYS, firstOccurrence, isOccurrence, newSeries, skip, splitAt, type Day, type Repeat, type Series } from "./repeat";
+import { DAYS, firstOccurrence, isOccurrence, newSeries, sameCalendarSpacing, skip, splitAt, type Day, type Repeat, type Series } from "./repeat";
 import type { CalendarEvent, EventPatch, EventWriter, PlannerStore } from "./types";
 
 /** Which events an edit or delete reaches: "This event", "This and following", "All events". */
@@ -23,8 +23,8 @@ const shiftDate = (date: string, by: number) => addWall(date, by);
 
 /** Raised when a move cannot be written as a repeat the engine understands. */
 export class CannotMoveSeries extends Error {
-  constructor() {
-    super("This repeat can’t be moved like that, because some of its days would fall in a different week of the cycle. Move this event only, or change the repeat.");
+  constructor(reason = "some of its days would fall in a different week of the cycle") {
+    super(`This repeat can’t be moved like that, because ${reason}. Move this event only, or change the repeat.`);
     this.name = "CannotMoveSeries";
   }
 }
@@ -72,20 +72,35 @@ export class EventChanged extends Error {
   constructor() { super("This event changed. Open it again before editing it."); }
 }
 
+export function sameEventVersion(a: CalendarEvent, b: CalendarEvent): boolean {
+  return a === b || (a.updatedAt === b.updatedAt && a.zone === b.zone && a.readOnly === b.readOnly &&
+    EVENT_FIELDS.every(key => same(a[key], b[key])));
+}
+
 function checkOccurrence(store: OccurrenceWriter, { event, date }: Occurrence) {
   const current = store.getState().events.find(e => e.id === event.id);
-  if (!current || current.deletedAt || current.readOnly || current.updatedAt !== event.updatedAt || current.zone !== event.zone ||
-    EVENT_FIELDS.some(key => !same(current[key], event[key])) ||
+  if (!current || current.deletedAt || current.readOnly || !sameEventVersion(current, event) ||
     (current.repeat ? !isOccurrence(current.repeat, date) || overridesOf(store, current).some(o => o.overrideOf!.date === date)
       : current.start.slice(0, 10) !== date)) throw new EventChanged();
 }
 
-function shiftedRule(rule: Repeat, by: number): Repeat {
-  return {
-    ...rule,
-    weekdays: shiftWeekdays(rule.weekdays, by),
-    end: rule.end.type === "until" ? { ...rule.end, value: shiftDate(rule.end.value, by) } : rule.end,
+function shiftedSeries(series: Series, by: number): Series {
+  if (breaksCycle(series, by)) throw new CannotMoveSeries();
+  const rule = series.repeat;
+  const next = {
+    ...series,
+    start: shiftDate(series.start, by),
+    repeat: {
+      ...rule,
+      weekdays: shiftWeekdays(rule.weekdays, by),
+      end: rule.end.type === "until" ? { ...rule.end, value: shiftDate(rule.end.value, by) } : rule.end,
+    },
+    skipped: series.skipped.map(d => shiftDate(d, by)),
   };
+  if (by && (rule.frequency === "monthly" || rule.frequency === "yearly") && !sameCalendarSpacing(series, next)) {
+    throw new CannotMoveSeries("the dates would shift by different numbers of days");
+  }
+  return next;
 }
 
 /**
@@ -114,18 +129,10 @@ export function editOccurrence(store: OccurrenceWriter, occ: Occurrence, scope: 
     const moved = moveBase(event, occ, start, end, fields.allDay ?? event.allDay);
     const day = moved.start.slice(0, 10);
     const by = daysBetween(series.start, day);
-    if (rule === undefined && breaksCycle(series, by)) throw new CannotMoveSeries();
     let next: Series | null;
     if (rule === null) next = null;
     else if (rule) next = { ...series, ...newSeries(day, rule), skipped: series.skipped.map((d) => shiftDate(d, by)) };
-    else {
-      next = {
-        ...series,
-        start: day,
-        repeat: shiftedRule(series.repeat, by),
-        skipped: series.skipped.map((d) => shiftDate(d, by)),
-      };
-    }
+    else next = shiftedSeries(series, by);
     store.updateEvent(event.id, { ...fields, ...moved, repeat: next });
     // The moved copies of single dates travel with the series by the same number of days.
     if (by !== 0) {
@@ -145,15 +152,10 @@ export function editOccurrence(store: OccurrenceWriter, occ: Occurrence, scope: 
   const [first, following] = splitAt(series, occ.date);
   const day = start.slice(0, 10);
   const by = daysBetween(occ.date, day);
-  if (rule === undefined && breaksCycle(following, by)) throw new CannotMoveSeries();
+  const next = rule === null ? null : rule
+    ? { ...following, ...newSeries(day, rule), skipped: following.skipped.map(d => shiftDate(d, by)) }
+    : shiftedSeries(following, by);
   store.updateEvent(event.id, { repeat: first });
-  const skipped = following.skipped.map((d) => shiftDate(d, by));
-  const next: Series | null =
-    rule === null
-      ? null
-      : rule
-        ? { ...following, ...newSeries(day, rule), skipped }
-        : { ...following, start: day, repeat: shiftedRule(following.repeat, by), skipped };
   const created = store.addEvent({ ...copyOf(event), zone: event.zone, ...fields, start, end, repeat: null, series: next });
   // One-off copies of later dates now belong to the new series.
   for (const o of overridesOf(store, event)) {
@@ -188,7 +190,7 @@ export async function deleteOccurrence(store: PlannerStore, occ: Occurrence, sco
     const all = !original || scope === "all" || (scope === "following" && startsSeries(event, date));
     const shortened = all ? null : scope === "this" ? skip(original, date) : splitAt(original, date)[0];
     if (shortened) events.updateEvent(event.id, { repeat: shortened });
-    const overrides = overridesOf(events, event);
+    const overrides = original ? overridesOf(events, event) : [];
     const gone = all ? [event, ...overrides] : scope === "this" ? [] : overrides.filter(o => o.overrideOf!.date >= date);
     for (const row of gone) events.deleteEvent(row.id);
     return { gone, shortened };
@@ -202,6 +204,8 @@ export async function deleteOccurrence(store: PlannerStore, occ: Occurrence, sco
       const master = current.get(event.id);
       if (!master?.repeat || master.deletedAt || master.readOnly || master.zone !== event.zone) return false;
       if (scope === "this") {
+        if (master.start !== event.start || master.end !== event.end || master.repeat.start !== shortened.start ||
+          !sameRule(master.repeat.repeat, shortened.repeat)) return false;
         const repeat = { ...master.repeat, skipped: master.repeat.skipped.filter(d => d !== date) };
         if (!master.repeat.skipped.includes(date) || !isOccurrence(repeat, date) ||
           overridesOf(events, master).some(o => o.overrideOf!.date === date)) return false;

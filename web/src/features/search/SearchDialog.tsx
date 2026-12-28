@@ -52,7 +52,7 @@ export function SearchDialog() {
 
   const [query, setQuery] = useState("");
   const draftId = useRef<string>(undefined);
-  const [saving, setSaving] = useState(false);
+  const saving = ui.searchSaving;
   const [saveFailed, setSaveFailed] = useState(false);
   const [active, setActive] = useState(0);
   const q = query.trim();
@@ -118,17 +118,17 @@ export function SearchDialog() {
         const start = parsed.due;
         // An hour long, which may run past midnight.
         const end = timed ? makeDue(new Date(parseDue(parsed.due).date.getTime() + 3_600_000), true) : day;
-        setSaving(true);
+        ui.setSearch("saving");
         try {
           const event = await store.saveEvents(events => {
             const added = events.addEvent({ title: parsed.title, allDay: !timed, start, end }, draftId.current);
             draftId.current = added.id;
             return added;
           });
-          if (ref.current) ui.closeSearch();
+          ui.setSearch(null);
           ui.showToast(`Added “${event.title}”`);
         } catch {
-          setSaving(false);
+          ui.setSearch("open");
           setSaveFailed(true);
         }
       } else {

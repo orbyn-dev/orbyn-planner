@@ -48,8 +48,9 @@ export interface ToastOptions {
 
 export interface EventKey {
   id: string;
-  /** The date of the occurrence that was opened. */
+  /** The viewer date for navigation, and the source date if opened from a known occurrence. */
   date: string;
+  sourceDate?: string;
 }
 
 interface NewTaskDefaults {
@@ -72,7 +73,7 @@ interface Ui {
   eventKey: EventKey | null;
   eventError: string | null;
   setEventError: (message: string | null) => void;
-  openEvent: (id: string, date: string) => void;
+  openEvent: (id: string, date: string, sourceDate?: string) => void;
   closeEvent: () => void;
   finishEvent: (opened: EventKey | null, next: EventKey | null) => void;
   /** The day a new event starts on, while the New event dialog is open. */
@@ -97,6 +98,8 @@ interface Ui {
   openMenu: () => void;
   closeMenu: () => void;
   searchOpen: boolean;
+  searchSaving: boolean;
+  setSearch: (status: "open" | "saving" | null) => void;
   openSearch: () => void;
   closeSearch: () => void;
   showToast: (message: string, undo?: () => void, options?: ToastOptions) => void;
@@ -118,7 +121,7 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
   const [newEventTitle, setNewEventTitle] = useState("");
   const [newEventDraft, setNewEventDraft] = useState<NewEventDraft | null>(null);
   const [listId, setListId] = useState<string | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState<"open" | "saving" | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [newTaskDefaults, setNewTaskDefaults] = useState<NewTaskDefaults>({});
@@ -168,9 +171,10 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
       eventKey,
       eventError,
       setEventError,
-      openEvent: (id: string, date: string) => {
+      openEvent: (id: string, date: string, sourceDate?: string) => {
         setTaskId(null);
-        setEventKey({ id, date });
+        setEventKey(current => current?.id === id && (sourceDate ? current.sourceDate === sourceDate : current.date === date)
+          ? current : { id, date, sourceDate });
       },
       closeEvent: () => setEventKey(null),
       finishEvent: (opened, next) => setEventKey(current => current === opened ? next : current),
@@ -204,13 +208,15 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
       menuOpen,
       openMenu: () => setMenuOpen(true),
       closeMenu: () => setMenuOpen(false),
-      searchOpen,
-      openSearch: () => setSearchOpen(true),
-      closeSearch: () => setSearchOpen(false),
+      searchOpen: search !== null,
+      searchSaving: search === "saving",
+      setSearch,
+      openSearch: () => setSearch(current => current ?? "open"),
+      closeSearch: () => setSearch(current => current === "saving" ? current : null),
       showToast,
       dismissToast,
     }),
-    [todaySelection, newTaskDefaults, taskId, eventKey, eventError, dayKey, newEventDate, newEventTime, newEventTitle, newEventDraft, listId, newTaskOpen, searchOpen, menuOpen, showToast, dismissToast],
+    [todaySelection, newTaskDefaults, taskId, eventKey, eventError, dayKey, newEventDate, newEventTime, newEventTitle, newEventDraft, listId, newTaskOpen, search, menuOpen, showToast, dismissToast],
   );
   const toastState = useMemo(() => ({ toasts, dismissToast }), [toasts, dismissToast]);
   return <UiContext.Provider value={value}><ToastContext.Provider value={toastState}>{children}</ToastContext.Provider></UiContext.Provider>;
