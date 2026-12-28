@@ -1,3 +1,4 @@
+import { eventMetadataFields } from "../planner/eventMetadata";
 import { validTagFields } from "../planner/records";
 import type { RecordType } from "../planner/types";
 
@@ -126,6 +127,6 @@ export function valuesOf(fields: StampedFields): Record<string, unknown> {
  * id isn't UUID-form, a value that isn't true or false, or more than 100 tags) are dropped, and the task is not quarantined.
  */
 export function sanitizeFields(type: RecordType, fields: Record<string, unknown>): Record<string, unknown> {
-  return type === "task" ? validTagFields(fields) : fields;
+  return type === "task" ? validTagFields(fields) : type === "event" ? eventMetadataFields(fields) : fields;
 }
 

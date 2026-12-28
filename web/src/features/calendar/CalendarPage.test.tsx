@@ -4,6 +4,7 @@ import { IdbPersistence } from "../../data/local/persistence";
 import { StoreProvider } from "../../state/store";
 import { PrefsProvider } from "../../state/prefs";
 import { UiProvider, useUi } from "../../ui/product/UiProvider";
+import { Toast } from "../../ui/primitives/Toast";
 import { EventPanel } from "./EventPanel";
 import { NewEventDialog } from "./NewEventDialog";
 import { NewTaskDialog } from "../tasks";
@@ -61,6 +62,65 @@ const seedWeek = (s: LocalStore) => {
   s.addTask({ title: "Prepare the launch slides", due: "2026-11-05" });
   s.addTask({ title: "Book the dentist", due: "2026-11-30" });
 };
+
+describe("zoned event panel", () => {
+  beforeEach(() => { vi.stubEnv("TZ", "UTC"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  async function panelFor(start: string, end: string, day: string) {
+    const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+    await store.ready;
+    const event = store.addEvent({ title: "New York", start, end, zone: "America/New_York", repeat: repeatEvery("weekly") });
+    await store.flush();
+    function Fixture() {
+      const ui = useUi();
+      return <><button onClick={() => ui.openEvent(event.id, day)}>Open event</button><EventPanel /></>;
+    }
+    render(<ClockProvider value={() => NOW}><StoreProvider store={store}><PrefsProvider><UiProvider><Fixture /></UiProvider></PrefsProvider></StoreProvider></ClockProvider>);
+    fireEvent.click(screen.getByText("Open event"));
+    return store;
+  }
+
+  it.each(["Only this event", "This and following events"])("keeps a cross-midnight title edit in the source zone for %s", async (choice) => {
+    const store = await panelFor("2026-10-26T22:00", "2026-10-26T23:00", "2026-11-03");
+    const shown = screen.getByRole("button", { name: /^When,/ }).textContent;
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByText("Save"));
+    const dialog = within(screen.getByRole("dialog", { name: "Change a repeating event" }));
+    fireEvent.click(dialog.getByText(choice));
+    fireEvent.click(dialog.getByText("Save"));
+    await act(() => store.flush());
+    await waitFor(() => expect(store.getState().events).toHaveLength(2));
+    const replacement = store.getState().events.find((e) => e.title === "Renamed");
+    expect(replacement).toMatchObject({ zone: "America/New_York", start: "2026-11-02T22:00", end: "2026-11-02T23:00" });
+    if (choice === "Only this event") expect(replacement?.overrideOf?.date).toBe("2026-11-02");
+    expect(screen.getByRole("button", { name: /^When,/ }).textContent).toBe(shown);
+    expect(screen.getByLabelText("Title")).toHaveValue("Renamed");
+  });
+
+  it("skips the source date when deleting only the displayed occurrence", async () => {
+    const store = await panelFor("2026-10-26T22:00", "2026-10-26T23:00", "2026-11-03");
+    fireEvent.click(screen.getByText("Delete"));
+    fireEvent.click(screen.getByText("Delete event"));
+    await act(() => store.flush());
+    expect(store.getState().events[0]?.repeat?.skipped).toEqual(["2026-11-02"]);
+  });
+
+  it("refuses an unrepresentable fold before staging a panel edit", async () => {
+    const store = await panelFor("2026-11-01T00:30", "2026-11-01T02:00", "2026-11-01");
+    const save = vi.spyOn(store, "saveEvents");
+    fireEvent.click(screen.getByRole("button", { name: /^When,/ }));
+    const end = screen.getByLabelText("End time");
+    fireEvent.change(end, { target: { value: "06:30" } });
+    fireEvent.blur(end);
+    fireEvent.keyDown(end, { key: "Escape" });
+    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Change a repeating event" })).getByText("Save"));
+    await act(() => store.flush());
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText("Couldn’t save that change.")).toBeInTheDocument();
+  });
+});
 
 describe("Week view", () => {
   it("places events by time, overlaps side by side with an amber note, and counts them", async () => {
@@ -427,10 +487,14 @@ describe("Event panel", () => {
     expect(document.querySelector(".cv-agenda.compact")).toBeNull();
   });
 
-  it("duplicates an event", async () => {
+  it("confirms a prefilled duplicate before creating a separate event", async () => {
     const store = await open({ seed: seedWeek });
     await userEvent.click(screen.getByRole("button", { name: /Lunch with Maya/ }));
     await userEvent.click(within(screen.getByRole("complementary", { name: "Event" })).getByRole("button", { name: "Duplicate" }));
+    expect(store.getState().events.filter((e) => e.title === "Lunch with Maya")).toHaveLength(1);
+    const draft = screen.getByRole("dialog", { name: "New event" });
+    expect(within(draft).getByLabelText("Title")).toHaveValue("Lunch with Maya");
+    await userEvent.click(within(draft).getByRole("button", { name: "Add event" }));
     expect(store.getState().events.filter((e) => e.title === "Lunch with Maya")).toHaveLength(2);
   });
 });
@@ -630,7 +694,7 @@ describe("Calendars (in Settings)", () => {
     const feed = store.getState().calendars.find((c) => c.kind.type === "subscribed")!;
     expect(["c1", "c2", "c3", "c4"]).toContain(feed.colour);
     expect(within(await screen.findByRole("radiogroup", { name: "Colour of Holidays" })).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Blue", "Green", "Purple", "Orange"]);
-    await userEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
     await userEvent.click(await screen.findByRole("button", { name: "Bonfire night" }));
     const panel = screen.getByRole("complementary", { name: "Event" });
     expect(within(panel).getByText(/can’t be changed here/)).toBeInTheDocument();
@@ -965,4 +1029,122 @@ it("guards event actions while historical records are still loading", async () =
   expect(within(reopened).getByRole("button", { name: "Add event" })).toBeEnabled();  expect(within(panel).getByRole("button", { name: "Duplicate" })).toBeEnabled();
   expect(store.getState().events).toHaveLength(1);
   store.close(); globalThis.indexedDB = original;
+});
+
+describe("pending event writes", () => {
+  async function panel(persistence: MemoryPersistence | IdbPersistence, recurring = false) {
+    const store = new LocalStore({ persistence, broadcast: false });
+    await store.ready;
+    const first = store.addEvent({ title: "First", repeat: recurring ? repeatEvery("daily") : null, start: "2026-11-06T09:00", end: "2026-11-06T10:00" });
+    const second = store.addEvent({ title: "Second", start: "2026-11-06T11:00", end: "2026-11-06T12:00" });
+    await store.flush();
+    function Fixture() {
+      const ui = useUi();
+      return <>
+        {[first, second].map(e => <button key={e.id} onClick={() => ui.openEvent(e.id, "2026-11-06")}>{e.title}</button>)}
+        <button onClick={() => ui.openEvent(first.id, "2026-11-06", "2026-11-06")}>Open from grid</button>
+        <EventPanel /><Toast />
+      </>;
+    }
+    render(<StoreProvider store={store}><PrefsProvider><UiProvider><Fixture /></UiProvider></PrefsProvider></StoreProvider>);
+    fireEvent.click(screen.getByText("First"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Typed" } });
+    return { store, first };
+  }
+
+  it("keeps typed details on a stale panel save", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const { store, first } = await panel(new IdbPersistence());
+    const other = new LocalStore({ persistence: new IdbPersistence(), broadcast: false });
+    await other.ready;
+    other.updateEvent(first.id, { notes: "Remote notes" });
+    await other.flush();
+    fireEvent.click(screen.getByText("Save"));
+    await act(() => store.flush());
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+    expect(screen.getByRole("alert")).toHaveTextContent("This event changed");
+    expect(store.getState().events[0]?.notes).toBe("Remote notes");
+    other.close();
+    store.close();
+  });
+
+  it("shows an outside change while nothing has been typed, and closes when the event goes", async () => {
+    const { store, first } = await panel(new MemoryPersistence());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "First" } });
+    act(() => store.updateEvent(first.id, { title: "Moved", start: "2026-11-06T13:00", end: "2026-11-06T14:00" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Moved");
+    expect(screen.getByRole("button", { name: /When/ })).toHaveTextContent("13:00");
+    act(() => store.deleteEvent(first.id));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    await act(() => store.flush());
+  });
+
+  it("leaves a newer panel open after a delayed receipt", async () => {
+    const { store } = await panel(new MemoryPersistence());
+    fireEvent.click(screen.getByText("Save"));
+    expect(screen.getByLabelText("Title").closest("[inert]")).not.toBeNull();
+    fireEvent.click(screen.getByText("Second"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Second draft" } });
+    await act(() => store.flush());
+    expect(store.getState().events[0]?.title).toBe("Typed");
+    expect(screen.getByLabelText("Title")).toHaveValue("Second draft");
+  });
+
+  it("does not announce or close a failed deletion", async () => {
+    const persistence = new MemoryPersistence();
+    const { store } = await panel(persistence);
+    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("Full"));
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => store.flush());
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t delete");
+    expect(store.getState().events[0]?.deletedAt).toBeNull();
+    expect(screen.queryByText(/Kept for 30 days/)).toBeNull();
+  });
+
+  it("retains a draft on a second click on the same event", async () => {
+    await panel(new MemoryPersistence());
+    fireEvent.click(screen.getByText("First"));
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+    fireEvent.click(screen.getByText("Open from grid"));
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+  });
+
+  it("refreshes untouched notes without a timestamp change", async () => {
+    const { store, first } = await panel(new MemoryPersistence());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "First" } });
+    await act(() => store.applyRemote([{ type: "event", id: first.id, fields: { notes: "Changed elsewhere" } }]));
+    expect(screen.getByLabelText("Notes")).toHaveValue("Changed elsewhere");
+  });
+
+  it("keeps a half-typed time when the event changes elsewhere, then refreshes once it is left alone", async () => {
+    const { store, first } = await panel(new MemoryPersistence());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: /^When,/ }));
+    const time = screen.getByLabelText("Start time");
+    act(() => time.focus());
+    fireEvent.change(time, { target: { value: "09:45" } });
+    await act(() => store.applyRemote([{ type: "event", id: first.id, fields: { notes: "Changed elsewhere" } }]));
+    expect(screen.getByLabelText("Start time")).toBe(time);
+    expect(time).toHaveValue("09:45");
+    fireEvent.change(time, { target: { value: "09:00" } });
+    fireEvent.keyDown(time, { key: "Escape" });
+    act(() => screen.getByLabelText("Title").focus());
+    expect(screen.getByLabelText("Notes")).toHaveValue("Changed elsewhere");
+  });
+
+  it.each(["Save", "Delete"])("locks the scope dialog during %s", async action => {
+    const { store } = await panel(new MemoryPersistence(), true);
+    fireEvent.click(screen.getByText(action));
+    const dialog = screen.getByRole("dialog");
+    const submit = within(dialog).getByText(action === "Save" ? "Save" : "Delete event");
+    fireEvent.click(submit);
+    expect(within(dialog).getByText("Cancel")).toBeDisabled();
+    expect(submit).toBeDisabled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.mouseDown(dialog.parentElement!);
+    expect(dialog).toBeInTheDocument();
+    await act(() => store.flush());
+    expect(dialog).not.toBeInTheDocument();
+  });
 });

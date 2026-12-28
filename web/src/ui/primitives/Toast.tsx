@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TOAST_MS, TOAST_UNDO_MS, useToasts, type ToastState } from "../product/UiProvider";
-import { focusRow } from "../../lib/focus";
+import { focusIsNowhere, focusRow } from "../../lib/focus";
 import { Icon } from "./Icon";
 
 /**
@@ -51,10 +51,13 @@ function ToastBody({ toast, dismissToast }: { toast: ToastState; dismissToast: (
           ref={undo}
           type="button"
           className="ghost sm toast-action"
-          onClick={() => {
-            toast.undo?.();
+          onClick={async () => {
+            const origin = document.activeElement;
+            const restored = toast.undo?.();
             dismiss();
-            if (toast.focusRowOnUndo) focusRow(toast.focusRowOnUndo);
+            if (!toast.focusRowOnUndo) return;
+            await restored;
+            if (focusIsNowhere() || document.activeElement === origin) focusRow(toast.focusRowOnUndo);
           }}
         >
           Undo

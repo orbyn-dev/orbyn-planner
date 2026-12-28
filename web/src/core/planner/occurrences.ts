@@ -1,5 +1,6 @@
 import { addWall, daysBetween, lastDayOf, wallMinutes } from "./wall";
-import { wallToLocal } from "./zones";
+import { instantToWall, wallToLocal } from "./zones";
+import { parseDue } from "./dates";
 import { occurrences as seriesOccurrences, type Repeat } from "./repeat";
 import type { CalendarEvent } from "./types";
 
@@ -8,10 +9,43 @@ export interface Occurrence {
   event: CalendarEvent;
   /** The date of this occurrence's start, `YYYY-MM-DD`. */
   date: string;
+  /** Original wall times, retained even when the viewer sees a repeated hour. */
+  source?: { start: string; end: string };
   /** `YYYY-MM-DDTHH:mm`, or `YYYY-MM-DD` for an all-day event. */
   start: string;
   end: string;
   allDay: boolean;
+}
+
+/** Two source dates can fall on the same viewer day when the clocks go back. */
+export const sourceDate = (occ: Occurrence) => occ.source?.start.slice(0, 10) ?? occ.date;
+export const occurrenceKey = (occ: Occurrence) => `event:${occ.event.id}:${sourceDate(occ)}`;
+
+export function matchesOccurrence(occ: Occurrence, key: { id: string; date: string; sourceDate?: string } | null) {
+  return key?.id === occ.event.id && (key.sourceDate ? sourceDate(occ) === key.sourceDate : occ.date === key.date);
+}
+
+export class UnrepresentableTime extends Error {}
+
+export function sourceOccurrence(occ: Occurrence): Occurrence {
+  if (!occ.source) return occ;
+  return { ...occ, ...occ.source, date: sourceDate(occ) };
+}
+
+/** Only changed endpoints need conversion. A repeated viewer hour can name two instants. */
+export function sourceEdit(occ: Occurrence, start: string, end: string, allDay = occ.allDay) {
+  const occurrence = sourceOccurrence(occ);
+  const zone = occ.event.zone;
+  if (!zone || allDay) return { occurrence, start, end };
+  const convert = (value: string, key: "start" | "end") => {
+    if (value === occ[key]) return occurrence[key];
+    const wall = instantToWall(zone, parseDue(value).date);
+    return wall && wallToLocal(zone, wall) === value ? wall : null;
+  };
+  const from = convert(start, "start");
+  const to = convert(end, "end");
+  if (!from || !to || to <= from) throw new UnrepresentableTime("This time range can’t be represented in the event’s time zone.");
+  return { occurrence, start: from, end: to };
 }
 
 /** Moves an event's start and end to start on `date`, keeping its length and its times of day. */
@@ -86,7 +120,7 @@ function zonedUncached(event: CalendarEvent, from: string, to: string): Occurren
     let end = wallToLocal(zone, w.end) ?? w.end;
     // A start inside a skipped hour moves forward by the gap; an end that then lands at or before it keeps the written length.
     if (end <= start) end = addWall(start, 0, length);
-    if (start.slice(0, 10) <= to && lastDayOf(start, end, false) >= from) out.push({ event, date: start.slice(0, 10), start, end, allDay: false });
+    if (start.slice(0, 10) <= to && lastDayOf(start, end, false) >= from) out.push({ event, date: start.slice(0, 10), start, end, source: w, allDay: false });
   }
   return out;
 }

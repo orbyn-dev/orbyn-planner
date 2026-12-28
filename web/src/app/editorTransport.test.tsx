@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -137,6 +137,66 @@ it("preserves optimistic IDs for immediate dependent non-MCP edits and chunks ri
   } finally { await f.stop(); }
 });
 
+it("sends a confirmed booking to the owner as one fenced edit and retries a stale edit", async () => {
+  const f = await fixture();
+  try {
+    const e = await f.open();
+    const s = e.store;
+    const block = { title: "Slot", start: "2028-03-03T10:00", end: "2028-03-03T11:00" };
+    const calendar = s.addCalendar("Schedule", "c3");
+    const saving = s.saveEvents(events => [
+      events.addEvent({ ...block, calendarId: calendar.id }),
+      events.addEvent({ ...block, title: "Other" }),
+    ]);
+    expect(s.getState().events).toEqual([]);
+    const [first, second] = await saving;
+    expect(s.getState().events.map(event => event.id).sort()).toEqual([first!.id, second!.id].sort());
+
+    await f.call("task.create", { operation_id: crypto.randomUUID(), list_id: "inbox", title: "Concurrent" });
+    const edit = () => s.saveEvents(events => {
+      events.updateEvent(first!.id, { profile: "Team", colour: "c2" });
+      events.deleteEvent(second!.id);
+    });
+    await expect(edit()).rejects.toThrow("changed");
+    expect(s.getState().events.every(event => !event.profile && !event.deletedAt)).toBe(true);
+    await edit();
+    await f.close(e);
+    const reopened = await f.open();
+    expect(reopened.store.getState().events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: first!.id, calendarId: calendar.id, profile: "Team", colour: "c2" }),
+      expect.objectContaining({ id: second!.id, deletedAt: expect.any(String) }),
+    ]));
+    await f.close(reopened);
+  } finally { await f.stop(); }
+});
+
+it("reports a failure on the second block without saving either block or its outbox", async () => {
+  const f = await fixture();
+  try {
+    const e = await f.open();
+    const put = IDBObjectStore.prototype.put;
+    let writes = 0;
+    const fault = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value, key) {
+      const result = put.call(this, value, key);
+      if (this.name === "events" && ++writes === 2) this.transaction.abort();
+      return result;
+    });
+    try {
+      await expect(e.store.saveEvents(events => {
+        events.addEvent({ title: "First", start: "2028-03-03T10:00", end: "2028-03-03T11:00" });
+        events.addEvent({ title: "Second", start: "2028-03-03T12:00", end: "2028-03-03T13:00" });
+      })).rejects.toMatchObject({ code: "persistence_failed" });
+    } finally { fault.mockRestore(); }
+    expect(writes).toBe(2);
+    expect(e.store.getState().events).toEqual([]);
+    await f.close(e);
+    const reopened = await f.open();
+    expect(reopened.store.getState().events).toEqual([]);
+    expect(reopened.store.getState().outbox.some(entry => entry.type === "event")).toBe(false);
+    await f.close(reopened);
+  } finally { await f.stop(); }
+});
+
 it("routes calendars, local feeds, stable checklist edits and deletion through a single owner", async () => {
   const f = await fixture();
   try {
@@ -196,12 +256,35 @@ it("rejects stale edits, expired sessions and methods outside the editor surface
     await expect(f.host.editor(f.host.binding, edit, async () => false)).rejects.toMatchObject({ code: "unavailable" });
     const invalid = { method: "edit", expected, intent: { name: "updateCalendar", args: ["personal", { kind: { type: "local" } }], ids: [] } } as const;
     await expect(f.host.editor(f.host.binding, invalid as never, async () => true)).rejects.toMatchObject({ code: "invalid_input" });
+    for (const entry of [["updateEvent", "missing", { readOnly: false }], ["addTask", { title: "Outside the batch" }]]) {
+      const batch = { method: "edit" as const, expected, intent: { name: "saveEvents" as const, args: [entry], ids: [] } };
+      await expect(f.host.editor(f.host.binding, batch, async () => true)).rejects.toMatchObject({ code: "invalid_input" });
+    }
     await f.call("task.create", { operation_id: crypto.randomUUID(), list_id: "inbox", title: "Remote" });
     e.store.addTag("Stale", "c1");
     await e.store.flush();
     expect(e.store.getState().persistence.status).toBe("failed");
     expect(e.store.getState().tags).toEqual([]);
     expect(e.store.getState().tasks).toMatchObject([{ title: "Remote" }]);
+    await f.close(e);
+  } finally { await f.stop(); }
+});
+
+it("returns the committed booking even if the next delta read fails", async () => {
+  const { IdbPersistence } = await import("../data/local/persistence");
+  const f = await fixture();
+  const changes = IdbPersistence.prototype.changes;
+  try {
+    const e = await f.open();
+    const spy = vi.spyOn(IdbPersistence.prototype, "changes").mockImplementation(async function (this: InstanceType<typeof IdbPersistence>, stamp) {
+      const result = await changes.call(this, stamp);
+      if (result.records.some(r => r.type === "event")) throw new Error("Read failed");
+      return result;
+    });
+    try {
+      await expect(e.store.saveEvents(events => events.addEvent({ title: "Saved", start: "2026-11-01T09:00", end: "2026-11-01T09:30" }))).resolves.toMatchObject({ title: "Saved" });
+    } finally { spy.mockRestore(); }
+    expect(e.store.getState().events).toHaveLength(1);
     await f.close(e);
   } finally { await f.stop(); }
 });

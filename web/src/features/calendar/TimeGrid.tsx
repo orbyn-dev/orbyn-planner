@@ -3,7 +3,7 @@ import { useUi } from "../../ui/product/UiProvider";
 import { WEEKDAYS, dateOf, formatTime, isOverdue, parseDue, startOfDay } from "../../core/planner/dates";
 import { lastDayOf, touchesDay } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
-import type { Occurrence } from "../../core/planner/occurrences";
+import { matchesOccurrence, occurrenceKey, sourceDate, type Occurrence } from "../../core/planner/occurrences";
 import type { Task } from "../../core/planner/types";
 import { Check, dueText, isOpen, needsAction, sortByDue, useTaskActions } from "../tasks";
 import { HOUR_PX } from "../../styles/tokens";
@@ -13,7 +13,7 @@ import { colourOf } from "./presentation";
 export { colourOf } from "./presentation";
 
 const px = (minutes: number) => (minutes * HOUR_PX) / 60;
-const eventKey = (day: string, occurrence: Occurrence) => JSON.stringify([day, occurrence.event.id, occurrence.date]);
+const eventKey = (day: string, occurrence: Occurrence) => JSON.stringify([day, occurrenceKey(occurrence)]);
 type GridFocus = { key: string; top: number; slot: boolean };
 
 function range(occ: Occurrence): string {
@@ -98,7 +98,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
     element.addEventListener("scroll", measure, { passive: true });
     const reveal = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
-      const position = [...placed.values()].flat().find((item) => item.occ.event.id === id);
+      const position = [...placed.values()].flat().find((item) => occurrenceKey(item.occ) === id);
       if (!position) return;
       setFocusedEvent(id);
       element.scrollTop = px(position.top);
@@ -228,8 +228,8 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
           <div className="cv-allday" style={{ gridTemplateColumns: columns }}>
             <span className="cv-adl" style={{ gridRow: `1 / span ${Math.max(2, bars.length + (singles.length > 0 ? 1 : 0))}` }}>All day</span>
             {bars.map((b, k) => (
-              <div key={`${b.occ.event.id}-${b.occ.date}`} className="cv-adb adb" style={{ gridColumn: `${b.start + 2} / span ${b.len}`, gridRow: 1 + k }}>
-                <button type="button" className="cv-chipbar" style={{ borderLeftColor: colourOf(calendars, b.occ.event) }} onClick={() => ui.openEvent(b.occ.event.id, b.occ.date)}>
+              <div key={occurrenceKey(b.occ)} className="cv-adb adb" style={{ gridColumn: `${b.start + 2} / span ${b.len}`, gridRow: 1 + k }}>
+                <button type="button" className="cv-chipbar" data-row-id={b.occ.event.id} data-occurrence-key={occurrenceKey(b.occ)} style={{ borderLeftColor: colourOf(calendars, b.occ.event) }} onClick={() => ui.openEvent(b.occ.event.id, b.occ.date, sourceDate(b.occ))}>
                   {b.occ.event.title} · {dayWord(b.from)} to {dayWord(b.to)}
                 </button>
               </div>
@@ -237,7 +237,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
             {singles.length > 0 && days.map((d, i) => (
               <div key={d} className="cv-adc adc" style={{ gridColumn: i + 2, gridRow: 1 + bars.length }}>
                 {byDay.get(d)!.filter((o) => singles.includes(o)).map((o) => (
-                  <button key={`${o.event.id}-${o.date}`} type="button" className="cv-chipbar" style={{ borderLeftColor: colourOf(calendars, o.event) }} onClick={() => ui.openEvent(o.event.id, o.date)}>
+                  <button key={occurrenceKey(o)} type="button" className="cv-chipbar" data-row-id={o.event.id} data-occurrence-key={occurrenceKey(o)} style={{ borderLeftColor: colourOf(calendars, o.event) }} onClick={() => ui.openEvent(o.event.id, o.date, sourceDate(o))}>
                     {o.event.title}
                   </button>
                 ))}
@@ -258,7 +258,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
               if (event.currentTarget.clientHeight > 0) setViewport({ top: event.currentTarget.scrollTop, bottom: event.currentTarget.scrollTop + event.currentTarget.clientHeight });
             }
           }
-          setFocusedEvent((event.target as HTMLElement).closest<HTMLElement>("[data-row-id]")?.dataset.rowId ?? null);
+          setFocusedEvent((event.target as HTMLElement).closest<HTMLElement>("[data-occurrence-key]")?.dataset.occurrenceKey ?? null);
           setPendingFocus(null);
         }} onBlurCapture={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) { setFocusedEvent(null); setPendingFocus(null); }
@@ -284,7 +284,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                     onKeyDown={(e) => onSlotKey(e, d, h)}
                   />
                 ))}
-                {placed.get(d)!.filter((p) => !viewport || pendingFocus?.key === eventKey(d, p.occ) || p.occ.event.id === focusedEvent || ui.eventKey?.id === p.occ.event.id || px(p.top + p.height) >= viewport.top - HOUR_PX && px(p.top) <= viewport.bottom + HOUR_PX).map((p) => {
+                {placed.get(d)!.filter((p) => !viewport || pendingFocus?.key === eventKey(d, p.occ) || occurrenceKey(p.occ) === focusedEvent || matchesOccurrence(p.occ, ui.eventKey) || px(p.top + p.height) >= viewport.top - HOUR_PX && px(p.top) <= viewport.bottom + HOUR_PX).map((p) => {
                   const o = p.occ;
                   const width = 100 / p.columns;
                   // A 30-minute block (or less) reads its title alone, as the week frame draws Launch stand-up; a longer one carries its start time, or in Day its range and place.
@@ -292,12 +292,13 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                   const label = mode === "day" ? `${range(o)}${o.event.place ? ` · ${o.event.place}` : ""}` : weekTime(o);
                   return (
                     <button
-                      key={`${o.event.id}-${o.date}`}
+                      key={occurrenceKey(o)}
                       type="button"
                       data-row-id={o.event.id}
+                      data-occurrence-key={occurrenceKey(o)}
                       data-event-key={eventKey(d, o)}
                       className={`cv-ev${p.overlaps ? " clash" : ""}${short ? " short" : ""}`}
-                      aria-current={ui.eventKey?.id === o.event.id && ui.eventKey.date === o.date ? "true" : undefined}
+                      aria-current={matchesOccurrence(o, ui.eventKey) ? "true" : undefined}
                       style={{
                         top: px(p.top),
                         height: `calc(${px(p.height)}px - var(--sp-2))`,
@@ -305,9 +306,10 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                         width: `calc(${width}% - var(--sp-8))`,
                         borderLeftColor: colourOf(calendars, o.event),
                       }}
-                      onClick={() => ui.openEvent(o.event.id, o.date)}
+                      onClick={() => ui.openEvent(o.event.id, o.date, sourceDate(o))}
                     >
                       <span className="et">{o.event.title}</span>
+                      {o.event.profile && <small className="event-profile">{o.event.profile}</small>}
                       {!short && (
                         <span className="es">
                           {label}
@@ -351,9 +353,9 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
                 <>
                   <div className="cv-subh">All day</div>
                   {allDay.map((o) => (
-                    <div className="cv-aday" key={`${o.event.id}-${o.date}`}>
+                    <div className="cv-aday" key={occurrenceKey(o)}>
                       <span className="dot" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
-                      <button type="button" className="what link-btn" onClick={() => ui.openEvent(o.event.id, o.date)}>{o.event.title}</button>
+                      <button type="button" className="what link-btn" onClick={() => ui.openEvent(o.event.id, o.date, sourceDate(o))}>{o.event.title}</button>
                       <span className="meta">{calendars.find((c) => c.id === o.event.calendarId)?.name}</span>
                     </div>
                   ))}
