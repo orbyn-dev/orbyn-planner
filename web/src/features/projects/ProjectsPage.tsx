@@ -1,4 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests } from "../../state/shellRequests";
+import { hasMacShortcuts } from "../../state/shortcuts";
+import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useNow } from "../../state/clock";
 import { useContentFlags } from "../../lib/contentWidth";
 import { useRouter } from "../../state/router";
@@ -20,6 +23,19 @@ export function ProjectsPage() {
   const [show, setShow] = useState<"active" | "done">("active");
   const [find, setFind] = useState("");
   const [creating, setCreating] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const shell = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = !phone && hasMacShortcuts() && (shell?.kind === "projects-show" || shell?.kind === "new-project") ? shell : null;
+  const [handled, setHandled] = useState<typeof request>(null);
+  if (request && request !== handled) {
+    setHandled(request);
+    if (request.kind === "projects-show") setShow(request.show);
+    else setCreating(true);
+  }
+  useEffect(() => {
+    if (request) consumeShellRequest(request);
+  }, [request]);
+
   const openNew = useCallback(() => setCreating(true), []);
   usePageAction({ label: "New project", icon: "plus", onClick: openNew });
 
