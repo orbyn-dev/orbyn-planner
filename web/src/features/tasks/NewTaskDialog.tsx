@@ -4,7 +4,7 @@ import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
 import { Portal } from "../../ui/primitives/Portal";
 import { WhenField } from "../../ui/primitives/WhenField";
-import type { When } from "../../core/planner/whenParser";
+import { parseWhen, type When } from "../../core/planner/whenParser";
 import { useDialog } from "../../ui/primitives/useDialog";
 import { dateKey, makeDue, parseDue } from "../../core/planner/dates";
 import { usePlannerSelector, useStore } from "../../state/store";
@@ -28,11 +28,12 @@ export function NewTaskDialog() {
 
   const inbox = lists.find((l) => l.isInbox);
   const [title, setTitle] = useState("");
-  const [due, setDue] = useState<When | null>(null);
+  const [due, setDue] = useState<When | null>(() => ui.newTaskDefaults.due ? parseWhen(ui.newTaskDefaults.due, now, "task") : null);
   const { prefs } = usePrefs();
   const day = due?.startDay ?? "";
   const time = due?.startTime ?? "";
-  const [listId, setListId] = useState(inbox?.id ?? "");
+  const [chosenList, setListId] = useState(ui.newTaskDefaults.listId ?? inbox?.id);
+  const listId = lists.find((list) => list.id === chosenList)?.id ?? inbox?.id ?? "";
   const [priority, setPriority] = useState<Priority>("none");
   const [repeat, setRepeat] = useState<Repeat | null>(null);
   const [reminder, setReminder] = useState<number | null>(null);

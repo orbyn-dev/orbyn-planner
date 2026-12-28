@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests, type ShellRequest } from "../../state/shellRequests";
+import { hasMacShortcuts } from "../../state/shortcuts";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { useNow } from "../../state/clock";
 import { Link } from "../../state/router";
@@ -24,7 +26,7 @@ const COLOUR_NAMES: Record<ListColour, string> = { c1: "Blue", c2: "Green", c3: 
  * primary Add a task and a … menu with Rename, Colour and Completed and deleted. The sync state is global, not part of this header, and
  * there is no Share yet (sharing is Planned). The Inbox keeps its name and colour, so its menu has only Completed and deleted.
  */
-function ListHeader({ list, sub }: { list: TaskList; sub: string }) {
+function ListHeader({ list, sub, request }: { list: TaskList; sub: string; request: ShellRequest | null }) {
   const store = useStore();
   const ui = useUi();
   const [editing, setEditing] = useState(false);
@@ -37,6 +39,11 @@ function ListHeader({ list, sub }: { list: TaskList; sub: string }) {
     setName(list.name);
     setEditing(true);
   };
+  const [handled, setHandled] = useState<ShellRequest | null>(null);
+  if (request?.kind === "rename-list" && request.id === list.id && !list.isInbox && request !== handled) {
+    setHandled(request);
+    rename();
+  }
   const save = () => {
     const next = name.trim();
     if (next && next !== list.name) store.updateList(list.id, { name: next });
@@ -143,6 +150,22 @@ export function ListsPage() {
 
   const ordered = useMemo(() => [...lists].sort((a, b) => Number(b.isInbox) - Number(a.isInbox)), [lists]);
   const selected = ordered.find((l) => l.id === ui.listId) ?? ordered[0];
+  const asked = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = ready && hasMacShortcuts() ? asked : null;
+  const [handled, setHandled] = useState<ShellRequest | null>(null);
+  if (request?.kind === "new-list" && request !== handled) {
+    setHandled(request);
+    setAdding(true);
+  }
+  const { selectList } = ui;
+  useEffect(() => {
+    if (request?.kind === "rename-list" && request.id !== selected?.id && lists.some((l) => l.id === request.id && !l.isInbox)) {
+      selectList(request.id);
+      return;
+    }
+    if (request?.kind === "new-list" || request?.kind === "rename-list") consumeShellRequest(request);
+  }, [request, lists, selected, selectList]);
+
   const shown = useMemo(
     () => (selected ? sortByDue(activeTasks(tasks, now).filter((t) => t.listId === selected.id)) : []),
     [tasks, now, selected],
@@ -233,7 +256,7 @@ export function ListsPage() {
       </nav>
 
       <div className="r list-detail" aria-label={selected?.name ?? "List"} role="region">
-        {selected && <ListHeader list={selected} sub={[`${openCount(tasks, selected.id)} open`, offline && "offline"].filter(Boolean).join(" · ")} />}
+        {selected && <ListHeader list={selected} request={request} sub={[`${openCount(tasks, selected.id)} open`, offline && "offline"].filter(Boolean).join(" · ")} />}
         {offline && (
           <div className="offline-banner">
             <div className="banner" role="status">

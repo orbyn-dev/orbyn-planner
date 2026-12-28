@@ -21,7 +21,16 @@ const dayName = (day: string) => {
  * cross it), Page Up and Page Down by a month, and Enter or Space picks. `value` is `YYYY-MM-DD` or empty.
  * `marks` gives the days between two dates that have something on them; each is dotted and says so.
  */
-export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, marks, onPick }: { value: string; today: string; weekStart: WeekStart; label?: string; autoFocus?: boolean; marks?: (from: string, to: string) => ReadonlySet<string>; onPick: (day: string) => void }) {
+export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, marks, onPick, onDayKeyDown }: {
+  value: string;
+  today: string;
+  weekStart: WeekStart;
+  label?: string;
+  autoFocus?: boolean;
+  marks?: (from: string, to: string) => ReadonlySet<string>;
+  onPick: (day: string) => void;
+  onDayKeyDown?: (event: React.KeyboardEvent<HTMLButtonElement>, day: string) => void;
+}) {
   const [focus, setFocus] = useState(value || today);
   const [month, setMonth] = useState(() => monthOf(value || today));
   const grid = useRef<HTMLDivElement>(null);
@@ -85,6 +94,7 @@ export function MonthGrid({ value, today, weekStart, label = "Days", autoFocus, 
             className={[d === value && "on", d === today && "today", dateOf(d).getMonth() !== first.getMonth() && "quiet", marked?.has(d) && "marked"].filter(Boolean).join(" ") || undefined}
             aria-pressed={d === value}
             aria-label={marked?.has(d) ? `${dayName(d)}, has events` : dayName(d)}
+            onKeyDown={onDayKeyDown && ((event) => onDayKeyDown(event, d))}
             onClick={() => { setFocus(d); onPick(d); }}
           >
             {dateOf(d).getDate()}
