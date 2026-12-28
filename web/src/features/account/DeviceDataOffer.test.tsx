@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetDeviceDataAnswers, deviceDataAnswer } from "../../data/local/deviceData";
+import { IdbPersistence } from "../../data/local/persistence";
 import { closeAllPlanners, plannerFor } from "../../data/local/planners";
 import { readFollowed, writeFollowed } from "../../state/followedChoice";
 import { DeviceDataOffer } from "./DeviceDataOffer";
@@ -63,6 +64,63 @@ describe("adding this device's planner to the account", () => {
   });
 
   it.each([
+    { failure: "quota", reopen: false },
+    { failure: "quota", reopen: true },
+    { failure: "incomplete receipt", reopen: false },
+  ])("keeps the device planner on $failure and retries without duplicates (reopen=$reopen)", async ({ failure, reopen }) => {
+    const device = plannerFor(null);
+    await device.ready;
+    const list = device.addList("Trip", "c3");
+    const task = device.addTask({ title: "Passport", listId: list.id });
+    await device.flush();
+    closeAllPlanners();
+    writeFollowed(null, ["p1"]);
+
+    const account = plannerFor(A);
+    await account.ready;
+    const view = render(<DeviceDataOffer accountId={A} />);
+    const add = await screen.findByRole("button", { name: "Add to account" });
+    const apply = IdbPersistence.prototype.apply;
+    const write = vi.spyOn(IdbPersistence.prototype, "apply");
+    if (failure === "quota") write.mockRejectedValueOnce(new DOMException("full", "QuotaExceededError"));
+    else write.mockImplementationOnce(function (this: IdbPersistence, batch, ...args) {
+      return apply.call(this, { ...batch, patches: batch.patches.filter(p => p.id !== task.id) }, ...args);
+    });
+    await userEvent.click(add);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t add it. Nothing was lost; try again.");
+    expect(write.mock.calls[0]![0].patches.map(p => p.id)).toContain(task.id);
+    write.mockRestore();
+    expect(account.getState().persistence.status).toBe("failed");
+
+    if (reopen) closeAllPlanners();
+    const source = plannerFor(null);
+    const destination = plannerFor(A);
+    await Promise.all([source.ready, destination.ready]);
+    expect(source.getState().tasks).toEqual([task]);
+    expect(source.getState().lists).toContainEqual(list);
+    expect(destination.getState().tasks).toEqual([]);
+    if (failure === "quota") expect(destination.getState().lists).not.toContainEqual(list);
+    expect(deviceDataAnswer(A)).toBeNull();
+    expect(readFollowed(null)).toEqual(["p1"]);
+    expect(readFollowed(A)).toBeNull();
+
+    if (reopen) {
+      view.unmount();
+      render(<DeviceDataOffer accountId={A} />);
+    }
+    await userEvent.click(await screen.findByRole("button", { name: "Add to account" }));
+    await waitFor(() => expect(deviceDataAnswer(A)).toBe("added"));
+    expect(destination.getState().persistence.status).toBe("ok");
+    closeAllPlanners();
+    const saved = plannerFor(A);
+    await saved.ready;
+    expect(saved.getState().tasks).toEqual([task]);
+    expect(saved.getState().lists.filter(l => l.id === list.id)).toEqual([list]);
+    expect(saved.getState().outbox.filter(o => o.id === task.id || o.id === list.id).map(o => o.op)).toEqual(["create", "create"]);
+    expect(await titlesOf(null)).toEqual([]);
+  });
+
+  it.each([
     ["none", null, ["p1"]],
     ["its own", ["mine"], ["mine"]],
   ])("Add to account brings the followed projects along when the account has %s", async (_, own, expected) => {
@@ -84,6 +142,22 @@ describe("adding this device's planner to the account", () => {
     await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
     expect(readFollowed(null)).toEqual(["p1"]);
     expect(readFollowed(A)).toBeNull();
+  });
+
+  it("Keep separate after a failed copy leaves the account able to sync", async () => {
+    await deviceHas("Stays on the device");
+    const account = plannerFor(A);
+    await account.ready;
+    render(<DeviceDataOffer accountId={A} />);
+    const add = await screen.findByRole("button", { name: "Add to account" });
+    const write = vi.spyOn(IdbPersistence.prototype, "apply").mockRejectedValueOnce(new DOMException("full", "QuotaExceededError"));
+    await userEvent.click(add);
+    await screen.findByRole("alert");
+    write.mockRestore();
+    await userEvent.click(screen.getByRole("button", { name: "Keep separate" }));
+    expect(deviceDataAnswer(A)).toBe("separate");
+    expect((await account.prepareSync()).tasks).toEqual([]);
+    expect(await titlesOf(null)).toEqual(["Stays on the device"]);
   });
 
   it("Keep separate leaves both planners as they are, and the question doesn't come back", async () => {

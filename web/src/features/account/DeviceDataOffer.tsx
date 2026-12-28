@@ -41,11 +41,12 @@ export function DeviceDataOffer({ accountId }: { accountId: string }) {
       if (add) {
         const account = plannerFor(accountId);
         await account.ready;
-        account.adopt(plannerFor(null).getState());
-        await account.flush();
+        const device = await plannerFor(null).prepareSync();
+        await account.adopt(device);
         await removeDevicePlanner();
         moveFollowedToAccount(accountId);
       } else {
+        if (error) plannerFor(accountId).clearAdoptionFailure();
         closeDevicePlanner();
       }
       rememberDeviceDataAnswer(accountId, add ? "added" : "separate");
