@@ -3,8 +3,8 @@ import { formatWhen, parseWhen, readTime, type When } from "./whenParser";
 
 // Saturday 7 November 2026, 10:00, local time.
 const NOW = new Date(2026, 10, 7, 10, 0);
-const ev = (t: string, now = NOW) => parseWhen(t, now, "event");
-const task = (t: string, now = NOW) => parseWhen(t, now, "task");
+const ev = (t: string, now = NOW) => parseWhen(t, now, "event", "mon");
+const task = (t: string, now = NOW) => parseWhen(t, now, "task", "mon");
 const w = (startDay: string, startTime: string, endDay: string, endTime: string, allDay = false): When => ({ allDay, startDay, startTime, endDay, endTime });
 
 describe("readTime", () => {
@@ -16,6 +16,17 @@ describe("readTime", () => {
 });
 
 describe("parseWhen days", () => {
+  it.each([
+    ["sun", "next week", "2026-11-15"],
+    ["sun", "next monday", "2026-11-16"],
+    ["sat", "next week", "2026-11-14"],
+    ["sat", "next friday", "2026-11-20"],
+    ["sat", "friday", "2026-11-13"],
+  ] as const)("with a %s start, reads %s from Sunday", (first, phrase, day) => {
+    const sunday = new Date(2026, 10, 8, 10);
+    expect(parseWhen(phrase, sunday, "event", first)?.startDay).toBe(day);
+  });
+
   it("reads today, tomorrow and relative words", () => {
     expect(ev("today 3pm")).toEqual(w("2026-11-07", "15:00", "2026-11-07", "16:00"));
     expect(ev("tomorrow 3pm")).toEqual(w("2026-11-08", "15:00", "2026-11-08", "16:00"));

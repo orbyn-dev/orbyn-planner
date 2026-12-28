@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { usePrefs } from "../../state/prefs";
 import { useNow } from "../../state/clock";
 import { useRouter } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
@@ -45,6 +46,7 @@ export function SearchDialog() {
   const ui = useUi();
   const router = useRouter();
   const now = useNow();
+  const { prefs } = usePrefs();
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, ui.closeSearch);
 
@@ -55,10 +57,10 @@ export function SearchDialog() {
   // What was written in plain words: the date, list and priority come out, and the title is what is left. When something came out, the title
   // starts with a capital ("dentist friday 3pm" adds "Dentist"); typed words with nothing in them stay as typed (Planner Designs `search`, `p-search-none`).
   const parsed = useMemo(() => {
-    const p = parseQuickAdd(q, now, lists);
+    const p = parseQuickAdd(q, now, lists, prefs.weekStart);
     const read = p.due !== null || p.listId !== null || p.repeat !== null || p.priority !== "none";
     return read ? { ...p, title: p.title.charAt(0).toUpperCase() + p.title.slice(1) } : p;
-  }, [q, now, lists]);
+  }, [q, now, lists, prefs.weekStart]);
 
   const { sections, found } = useMemo(() => {
     if (!ready || !q) return { sections: [] as Section[], found: false };

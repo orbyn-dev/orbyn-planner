@@ -1,4 +1,4 @@
-import { MONTHS, WEEKDAYS, addDays, dateKey, dateOf, startOfDay, startOfWeek } from "./dates";
+import { MONTHS, WEEKDAYS, addDays, dateKey, dateOf, startOfDay, nextWeek, type WeekStart } from "./dates";
 
 /**
  * The value of a When (event) or Due (task) line: a day and a time range, in local time. `endDay` is the day the event ends on, which is
@@ -98,7 +98,7 @@ function durationMinutes(text: string): { minutes: number; rest: string } | null
 }
 
 /** A date phrase on its own: today, tomorrow, a weekday, next week, in 3 days, 13 Nov, Fri 13 Nov 2026, 2026-11-13. */
-function readDay(phrase: string, now: Date): Date | null {
+function readDay(phrase: string, now: Date, weekStart: WeekStart): Date | null {
   const today = startOfDay(now);
   const words = phrase.split(" ").filter(Boolean);
   if (words.length === 0) return null;
@@ -106,7 +106,7 @@ function readDay(phrase: string, now: Date): Date | null {
   if (only === "today" || only === "tonight") return today;
   if (only === "tomorrow" || only === "tmrw" || only === "tmr") return addDays(today, 1);
   if (only === "yesterday") return addDays(today, -1);
-  if (only === "next week") return addDays(startOfWeek(today), 7);
+  if (only === "next week") return nextWeek(today, weekStart);
   const rel = /^in (a|an|\d{1,3}) (day|days|week|weeks)$/.exec(only);
   if (rel) {
     const n = rel[1] === "a" || rel[1] === "an" ? 1 : Number(rel[1]);
@@ -115,7 +115,7 @@ function readDay(phrase: string, now: Date): Date | null {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(only);
   if (iso) return exact(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
 
-  // A weekday alone is its next occurrence after today; "next fri" is that day in the following Monday to Sunday week.
+  // A weekday alone is its next occurrence after today; "next fri" is that day in the following week.
   let rest = words;
   let weekday: number | undefined;
   let next = false;
@@ -129,7 +129,7 @@ function readDay(phrase: string, now: Date): Date | null {
   }
   if (rest.length === 0) {
     if (weekday === undefined) return null;
-    return next ? addDays(startOfWeek(today), 7 + ((weekday + 6) % 7)) : addDays(today, ((weekday - today.getDay() + 6) % 7) + 1);
+    return next ? nextWeek(today, weekStart, weekday) : addDays(today, ((weekday - today.getDay() + 6) % 7) + 1);
   }
   if (next) return null;
 
@@ -175,7 +175,7 @@ function exact(y: number, month: number, d: number): Date | null {
  * or am/pm); in a range one end may lend its am/pm to the other ("2-3pm", "11-1pm" is 11am to 1pm); an end earlier than the start ends the
  * next day. A day alone is all day for an event, and no time for a task. A task takes one time only. Pure: `now` is the only clock used.
  */
-export function parseWhen(input: string, now: Date, kind: WhenKind): When | null {
+export function parseWhen(input: string, now: Date, kind: WhenKind, weekStart: WeekStart): When | null {
   let text = input
     .toLowerCase()
     .replace(/[‒-―−]/g, "-")
@@ -245,7 +245,7 @@ export function parseWhen(input: string, now: Date, kind: WhenKind): When | null
     day = today;
     if (start && new Date(day.getFullYear(), day.getMonth(), day.getDate(), start.h, start.m).getTime() < now.getTime()) day = addDays(today, 1);
   } else {
-    day = readDay(text, now);
+    day = readDay(text, now, weekStart);
   }
   if (!day) return null;
   const startDay = dateKey(day);

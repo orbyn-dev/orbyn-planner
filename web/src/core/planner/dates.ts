@@ -104,6 +104,11 @@ export function weekStartOf(d: Date, first: WeekStart): Date {
   return addDays(startOfDay(d), -weekLead(d, first));
 }
 
+/** Without a named weekday, "next week" means its first day. */
+export function nextWeek(d: Date, first: WeekStart, weekday = FIRST_DAY[first]): Date {
+  return addDays(weekStartOf(d, first), 7 + ((weekday - FIRST_DAY[first] + 7) % 7));
+}
+
 /** The week start the browser's locale uses (Monday where it says nothing): the default of the first-run step. */
 export function localeWeekStart(): WeekStart {
   try {
