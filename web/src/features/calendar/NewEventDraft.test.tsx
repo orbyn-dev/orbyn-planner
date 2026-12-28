@@ -101,11 +101,14 @@ describe("calendar event drafts", () => {
   it("keeps the unfinished block's editor state after a rejected booking", async () => {
     const persistence = new MemoryPersistence();
     const { store } = await setup(twoBlocks, persistence);
-    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("unavailable"));
-    await userEvent.clear(screen.getByLabelText("When 2"));
-    await userEvent.type(screen.getByLabelText("When 2"), "unfinished time edit");
+    const apply = vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("unavailable"));
     await userEvent.type(screen.getByLabelText("Title"), "Batch");
     await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here");
+    await userEvent.clear(screen.getByLabelText("When 2"));
+    await userEvent.type(screen.getByLabelText("When 2"), "unfinished time edit");
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
+    expect(apply).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("alert")).toHaveTextContent("Your draft is still here");
     expect(screen.getByLabelText("When 2")).toHaveValue("unfinished time edit");
     expect(store.getState().events).toHaveLength(0);
@@ -120,4 +123,32 @@ describe("calendar event drafts", () => {
     expect(store.getState().events).toHaveLength(0);
     expect(other.getState().events).toHaveLength(0);
   });
+});
+
+it.each([1, 2])("blocks unreadable When text in block %i", async index => {
+  await setup();
+  await userEvent.type(screen.getByLabelText("Title"), "Plan");
+  const field = screen.getByLabelText("When " + index);
+  await userEvent.clear(field);
+  await userEvent.type(field, "impossible date");
+  expect(screen.getByText(/Couldn’t read that/)).toBeInTheDocument();
+  const add = screen.getByRole("button", { name: "Add 2 events" });
+  expect(add).toBeDisabled();
+  await userEvent.clear(field);
+  await userEvent.type(field, "tomorrow 3pm");
+  expect(add).toBeEnabled();
+});
+
+it("does not duplicate a committed draft after a lost reply", async () => {
+  const { store } = await setup();
+  const save = store.saveEvents.bind(store);
+  vi.spyOn(store, "saveEvents").mockImplementationOnce(async stage => {
+    await save(stage);
+    throw new Error("Reply lost");
+  });
+  await userEvent.type(screen.getByLabelText("Title"), "Draft");
+  await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add 2 events" }));
+  expect(store.getState().events).toHaveLength(2);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

@@ -149,26 +149,26 @@ describe("editing a repeating event with a scope", () => {
 describe("deleting and duplicating", () => {
   it("This event and its Undo", async () => {
     const { store, occ, dates } = await weekly();
-    const undo = deleteOccurrence(store, occ("2026-11-09"), "this");
+    const undo = await deleteOccurrence(store, occ("2026-11-09"), "this");
     expect(dates("2026-11-01", "2026-11-17")).toEqual(["2026-11-02T09:00 Stand-up", "2026-11-16T09:00 Stand-up"]);
-    undo();
+    await undo();
     expect(dates("2026-11-01", "2026-11-17")).toHaveLength(3);
   });
 
   it("This and following ends the series before the date; Undo restores it", async () => {
     const { store, occ, dates } = await weekly();
-    const undo = deleteOccurrence(store, occ("2026-11-16"), "following");
+    const undo = await deleteOccurrence(store, occ("2026-11-16"), "following");
     expect(dates("2026-11-01", "2026-12-31")).toEqual(["2026-11-02T09:00 Stand-up", "2026-11-09T09:00 Stand-up"]);
-    undo();
+    await undo();
     expect(dates("2026-11-01", "2026-11-24")).toHaveLength(4);
   });
 
   it("All events deletes softly and Undo puts it back", async () => {
     const { store, occ, base } = await weekly();
-    const undo = deleteOccurrence(store, occ("2026-11-09"), "all");
+    const undo = await deleteOccurrence(store, occ("2026-11-09"), "all");
     expect(store.getState().events.find((e) => e.id === base.id)!.deletedAt).not.toBeNull();
     expect(expandEvents(store.getState().events, "2026-11-01", "2026-12-31")).toHaveLength(0);
-    undo();
+    await undo();
     expect(expandEvents(store.getState().events, "2026-11-01", "2026-11-03")).toHaveLength(1);
   });
 
@@ -196,7 +196,7 @@ describe("keeping what was changed on single dates", () => {
 
   it("saving with All events keeps a deleted date gone and a moved date where it was moved", async () => {
     const { store, occ } = await weekly();
-    deleteOccurrence(store, occ("2026-11-16"), "this");
+    await deleteOccurrence(store, occ("2026-11-16"), "this");
     editOccurrence(store, occ("2026-11-23"), "this", { start: "2026-11-23T10:00", end: "2026-11-23T11:00" });
     // The panel sends the repeat only when it changed; even sent as the same rule it must change nothing.
     editOccurrence(store, occ("2026-11-09"), "all", { title: "Daily scrum", repeat: repeatEvery("weekly") });
@@ -216,7 +216,7 @@ describe("keeping what was changed on single dates", () => {
 
   it("This and following keeps the dates skipped after the split", async () => {
     const { store, occ } = await weekly();
-    deleteOccurrence(store, occ("2026-11-30"), "this");
+    await deleteOccurrence(store, occ("2026-11-30"), "this");
     editOccurrence(store, occ("2026-11-16"), "following", { title: "Planning" });
     expect(titles(store, "2026-11-01", "2026-12-08")).toEqual([
       "2026-11-02T09:00 Stand-up",
@@ -230,9 +230,9 @@ describe("keeping what was changed on single dates", () => {
   it("deleting the whole series takes its moved copies with it, and Undo brings them back", async () => {
     const { store, occ } = await weekly();
     editOccurrence(store, occ("2026-11-23"), "this", { start: "2026-11-23T10:00", end: "2026-11-23T11:00" });
-    const undo = deleteOccurrence(store, occ("2026-11-09"), "all");
+    const undo = await deleteOccurrence(store, occ("2026-11-09"), "all");
     expect(titles(store, "2026-11-01", "2026-12-31")).toEqual([]);
-    undo();
+    await undo();
     expect(titles(store, "2026-11-20", "2026-11-26")).toEqual(["2026-11-23T10:00 Stand-up"]);
   });
 

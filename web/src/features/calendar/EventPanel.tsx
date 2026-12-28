@@ -11,7 +11,8 @@ import { formatWhen, type When } from "../../core/planner/whenParser";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { useDialog } from "../../ui/primitives/useDialog";
 import { usePlannerSelector, useStore } from "../../state/store";
-import { CannotMoveSeries, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
+import { StaleOperation } from "../../data/local/persistence";
+import { CannotMoveSeries, EventChanged, undoableEvents, deleteOccurrence, editOccurrence, type Scope } from "../../core/planner/eventScope";
 import { expandEvents, sourceEdit, sourceOccurrence, type Occurrence } from "../../core/planner/occurrences";
 import type { Repeat } from "../../core/planner/repeat";
 import type { ListColour, Person, Response } from "../../core/planner/types";
@@ -65,10 +66,10 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const invalid = title.trim() === "" || end < start;
   const editable = useMemo(() => calendars.filter((c) => c.kind.type === "local" || c.id === event.calendarId), [calendars, event.calendarId]);
 
-  const saving = useRef(false);
+  const [saving, setSaving] = useState(false);
   const save = async (scope: Scope) => {
-    if (!ready || saving.current) return;
-    saving.current = true;
+    if (!ready || saving) return;
+    setSaving(true);
     let created: ReturnType<typeof editOccurrence>;
     let undo: (() => void) | undefined;
     try {
@@ -95,26 +96,31 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
         catch { ui.setEventError("Couldn’t undo that change."); }
       };
     } catch (e) {
-      // A move the repeat cannot say: nothing was changed, and the person is told why.
       setAsk(null);
-      setSaveError(e instanceof CannotMoveSeries ? e.message : "Couldn’t save that change.");
+      if (e instanceof EventChanged || e instanceof StaleOperation) setSaveError(new EventChanged().message);
+      else setSaveError(e instanceof CannotMoveSeries ? e.message : "Couldn’t save that change.");
       return;
-    } finally { saving.current = false; }
+    } finally { setSaving(false); }
     setAsk(null);
     setSaveError(null);
-    ui.openEvent(created?.id ?? event.id, startDay);
+    ui.finishEvent(ui.eventKey, { id: created?.id ?? event.id, date: startDay });
     ui.showToast("Event saved", undo);
   };
 
-  const remove = (scope: Scope) => {
-    if (!ready) return;
-    let source: Occurrence;
-    try { source = scope === "all" ? occ : sourceOccurrence(occ); }
-    catch { setAsk(null); setSaveError("Couldn’t delete that event."); return; }
-    const undo = deleteOccurrence(store, source, scope);
-    setAsk(null);
-    ui.closeEvent();
-    ui.showToast(`“${event.title}” deleted. Kept for 30 days.`, undo, { focusUndo: true, focusRowOnUndo: event.id });
+  const remove = async (scope: Scope) => {
+    if (!ready || saving) return;
+    setSaving(true);
+    try {
+      const undo = await deleteOccurrence(store, sourceOccurrence(occ), scope);
+      ui.finishEvent(ui.eventKey, null);
+      ui.showToast(`“${event.title}” deleted. Kept for 30 days.`, async () => {
+        try { if (!await undo()) ui.setEventError(new EventChanged().message); }
+        catch { ui.setEventError("Couldn’t undo that change."); }
+      }, { focusUndo: true, focusRowOnUndo: event.id });
+    } catch (error) {
+      setAsk(null);
+      setSaveError(error instanceof EventChanged || error instanceof StaleOperation ? new EventChanged().message : "Couldn’t delete that event.");
+    } finally { setSaving(false); }
   };
 
   const duplicate = () => {
@@ -123,7 +129,7 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   };
 
   const panel = (
-    <aside ref={ref} className="task-panel event-panel" role={phone ? "dialog" : "complementary"} aria-modal={phone ? "true" : undefined} aria-label="Event" tabIndex={-1}>
+    <aside ref={ref} inert={saving} aria-busy={saving} className="task-panel event-panel" role={phone ? "dialog" : "complementary"} aria-modal={phone ? "true" : undefined} aria-label="Event" tabIndex={-1}>
       <div className="tp-head">
         <span className="sw ev-sw" style={{ background: `var(--${colour ?? calendar?.colour ?? "c1"})` }} aria-hidden="true" />
         <input className="tp-title" aria-label="Title" value={title} data-autofocus disabled={locked} onChange={(e) => setTitle(e.target.value)} />
@@ -230,6 +236,10 @@ export function EventPanel() {
     const event = events.find((e) => e.id === eventKey.id && e.deletedAt === null);
     return event ? (expandEvents([event], eventKey.date, eventKey.date).find((o) => o.date === eventKey.date) ?? null) : null;
   }, [events, eventKey]);
-  // A fresh form for each occurrence and each saved version of the event.
-  return occ ? <Panel key={`${occ.event.id}-${occ.date}-${occ.event.updatedAt}`} occ={occ} ready={ready} /> : null;
+  // A refresh must not replace either the draft or the version it was based on.
+  const [opened, setOpened] = useState({ eventKey, occ, version: 0 });
+  if (eventKey !== opened.eventKey || (!opened.occ && occ)) {
+    setOpened({ eventKey, occ, version: opened.version + 1 });
+  }
+  return opened.occ ? <Panel key={opened.version} occ={opened.occ} ready={ready} /> : null;
 }

@@ -4,6 +4,7 @@ import { IdbPersistence } from "../../data/local/persistence";
 import { StoreProvider } from "../../state/store";
 import { PrefsProvider } from "../../state/prefs";
 import { UiProvider, useUi } from "../../ui/product/UiProvider";
+import { Toast } from "../../ui/primitives/Toast";
 import { EventPanel } from "./EventPanel";
 import { NewEventDialog } from "./NewEventDialog";
 import { NewTaskDialog } from "../tasks";
@@ -961,4 +962,61 @@ it("guards event actions while historical records are still loading", async () =
   expect(within(reopened).getByRole("button", { name: "Add event" })).toBeEnabled();  expect(within(panel).getByRole("button", { name: "Duplicate" })).toBeEnabled();
   expect(store.getState().events).toHaveLength(1);
   store.close(); globalThis.indexedDB = original;
+});
+
+describe("pending event writes", () => {
+  async function panel(persistence: MemoryPersistence | IdbPersistence) {
+    const store = new LocalStore({ persistence, broadcast: false });
+    await store.ready;
+    const first = store.addEvent({ title: "First", start: "2026-11-06T09:00", end: "2026-11-06T10:00" });
+    const second = store.addEvent({ title: "Second", start: "2026-11-06T11:00", end: "2026-11-06T12:00" });
+    await store.flush();
+    function Fixture() {
+      const ui = useUi();
+      return <>{[first, second].map(e => <button key={e.id} onClick={() => ui.openEvent(e.id, "2026-11-06")}>{e.title}</button>)}<EventPanel /><Toast /></>;
+    }
+    render(<StoreProvider store={store}><PrefsProvider><UiProvider><Fixture /></UiProvider></PrefsProvider></StoreProvider>);
+    fireEvent.click(screen.getByText("First"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Typed" } });
+    return { store, first };
+  }
+
+  it("keeps typed details on a stale panel save", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const { store, first } = await panel(new IdbPersistence());
+    const other = new LocalStore({ persistence: new IdbPersistence(), broadcast: false });
+    await other.ready;
+    other.updateEvent(first.id, { notes: "Remote notes" });
+    await other.flush();
+    fireEvent.click(screen.getByText("Save"));
+    await act(() => store.flush());
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+    expect(screen.getByRole("alert")).toHaveTextContent("This event changed");
+    expect(store.getState().events[0]?.notes).toBe("Remote notes");
+    other.close();
+    store.close();
+  });
+
+  it("leaves a newer panel open after a delayed receipt", async () => {
+    const { store } = await panel(new MemoryPersistence());
+    fireEvent.click(screen.getByText("Save"));
+    expect(screen.getByLabelText("Title").closest("[inert]")).not.toBeNull();
+    fireEvent.click(screen.getByText("Second"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Second draft" } });
+    await act(() => store.flush());
+    expect(store.getState().events[0]?.title).toBe("Typed");
+    expect(screen.getByLabelText("Title")).toHaveValue("Second draft");
+  });
+
+  it("does not announce or close a failed deletion", async () => {
+    const persistence = new MemoryPersistence();
+    const { store } = await panel(persistence);
+    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("Full"));
+    fireEvent.click(screen.getByText("Delete"));
+    await act(() => store.flush());
+    expect(screen.getByLabelText("Title")).toHaveValue("Typed");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t delete");
+    expect(store.getState().events[0]?.deletedAt).toBeNull();
+    expect(screen.queryByText(/Kept for 30 days/)).toBeNull();
+  });
 });

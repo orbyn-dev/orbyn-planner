@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { addWall, wallMinutes } from "../../core/planner/wall";
-import { CannotMoveSeries, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
+import { StaleOperation } from "../../data/local/persistence";
+import { useAuth } from "../../state/account";
+import { CannotMoveSeries, EventChanged, editOccurrence, undoableEvents, type Scope } from "../../core/planner/eventScope";
 import { sourceEdit, UnrepresentableTime, type Occurrence } from "../../core/planner/occurrences";
 import type { NewEvent, PlannerStore } from "../../core/planner/types";
 import { useStore } from "../../state/store";
@@ -22,6 +24,7 @@ interface Move { occ: Occurrence; block: EventBlock; store: PlannerStore; keyboa
 /** Calendar-only transient state. Clipboard content never reaches the system clipboard or survives a store change/unmount. */
 export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   const ui = useUi();
+  const overlay = useAuth()?.overlay;
   const store = useStore();
   const root = useRef<HTMLDivElement>(null);
   const attachRoot = useCallback((element: HTMLDivElement | null) => { root.current = element; }, []);
@@ -79,7 +82,9 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     return () => { cancelAnimationFrame(revealFrame); cancelAnimationFrame(focusFrame); };
   }, [keyboardFocus, store, daysKey]);
 
-  const blocked = () => dialogBackgroundLocked() || ui.newEventDate !== null || !!move;
+  const covered = !!overlay || ui.newTaskOpen || ui.newEventDate !== null || ui.searchOpen || ui.menuOpen;
+  if (covered && menu) setMenu(null);
+  const blocked = () => covered || dialogBackgroundLocked() || !!move;
   const shortcutsBlocked = () => blocked() || (!menu && popoverOpen());
   const cancel = () => {
     gesture.current = null;
@@ -120,25 +125,21 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   const saving = useRef(false);
   const saveMove = async (pending: Move, scope: Scope) => {
     if (saving.current) return;
-    const current = store.getState().events.find((event) => event.id === pending.occ.event.id);
-    if (pending.store !== store || !current || current.deletedAt !== null || current.readOnly || current.start !== pending.occ.event.start || current.end !== pending.occ.event.end || current.zone !== pending.occ.event.zone || current.allDay !== pending.occ.event.allDay || JSON.stringify(current.repeat) !== JSON.stringify(pending.occ.event.repeat)) {
-      setMove(null);
-      ui.setEventError("This event changed. Open it again before moving it.");
-      return;
-    }
+    if (pending.store !== store) return;
     try {
-      const { occurrence, start, end } = sourceEdit({ ...pending.occ, event: current }, pending.block.start, pending.block.end);
+      const { occurrence, start, end } = sourceEdit(pending.occ, pending.block.start, pending.block.end);
       saving.current = true;
       const { result, undo } = await undoableEvents(store, (events) => editOccurrence(events, occurrence, scope, { start, end }));
       setMove(null);
-      if (pending.keyboard) setKeyboardFocus({ store, daysKey, id: result?.id ?? current.id, date: pending.block.start.slice(0, 10) });
+      if (pending.keyboard) setKeyboardFocus({ store, daysKey, id: result?.id ?? pending.occ.event.id, date: pending.block.start.slice(0, 10) });
       ui.showToast("Event moved", async () => {
         try { if (!await undo()) ui.setEventError("This event changed. Open it again before moving it."); }
         catch { ui.setEventError("Couldn’t undo that move."); }
       });
     } catch (error) {
       setMove(null);
-      if (error instanceof CannotMoveSeries) ui.setEventError(error.message);
+      if (error instanceof EventChanged || error instanceof StaleOperation) ui.setEventError("This event changed. Open it again before moving it.");
+      else if (error instanceof CannotMoveSeries) ui.setEventError(error.message);
       else if (error instanceof UnrepresentableTime) ui.setEventError(`Couldn’t move that event. ${error.message}`);
       else ui.setEventError("Couldn’t move that event.");
     } finally { saving.current = false; }
@@ -262,34 +263,40 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !shortcutAllowed(event) || shortcutsBlocked()) return;
-      if (event.key === "Escape") { cancel(); closeMenu(true); return; }
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.repeat) return;
       const key = event.key.toLowerCase();
       if (!["c", "v", "d"].includes(key) || (key === "c" && document.getSelection()?.isCollapsed === false)) return;
       const focused = event.target instanceof Element ? eventFrom(event.target) : undefined;
-      const source = (menu?.store === store ? menu.source : null) ?? (focused ? snapshotOccurrence(focused) : lastSource.current?.store === store ? lastSource.current.template : null);
+      const source = focused ? snapshotOccurrence(focused) : lastSource.current?.store === store ? lastSource.current.template : null;
       if (key === "v" ? clipboard?.store !== store || !pasteTarget.current : !source) return;
       event.preventDefault();
       event.stopPropagation();
-      closeMenu(true);
       if (key === "c" && source) copy(source);
       if (key === "d" && source) duplicate(source);
-      if (key === "v") paste(menu?.store === store ? menu.target : pasteTarget.current);
+      if (key === "v") paste(pasteTarget.current);
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if ((event.key !== "Control" && event.key !== "Meta") || event.ctrlKey || event.metaKey) return;
       if (collecting.current) {
         collecting.current = false;
-        if (!gesture.current && shortcutAllowed(event) && !blocked()) openSelection();
+        if (!gesture.current && shortcutAllowed(event) && !shortcutsBlocked()) openSelection();
       }
     };
     const onBlur = () => { cancel(); setMenu(null); };
+    const cancelSelection = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || !shortcutAllowed(event) || shortcutsBlocked()) return;
+      if (!gesture.current && !collecting.current && !cells.current.size) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    };
+    window.addEventListener("keydown", cancelSelection, true);
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
     document.addEventListener("copy", nativeClipboard);
     document.addEventListener("paste", nativeClipboard);
     window.addEventListener("blur", onBlur);
-    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); document.removeEventListener("copy", nativeClipboard); document.removeEventListener("paste", nativeClipboard); window.removeEventListener("blur", onBlur); };
+    return () => { window.removeEventListener("keydown", cancelSelection, true); document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); document.removeEventListener("copy", nativeClipboard); document.removeEventListener("paste", nativeClipboard); window.removeEventListener("blur", onBlur); };
   });
 
   const onEventKey = (event: ReactKeyboardEvent<HTMLElement>, occ: Occurrence) => {
@@ -303,7 +310,7 @@ export function useBookingGestures(days: string[], occurrences: Occurrence[]) {
   };
 
   return {
-    attachRoot, selection, preview, cancel,
+    attachRoot, selection, preview, cancel, shortcutsBlocked,
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => { if (gesture.current?.pointer === event.pointerId) { suppressClick.current = true; cancel(); } }, onLostPointerCapture: (event: ReactPointerEvent<HTMLDivElement>) => { if (gesture.current?.pointer === event.pointerId) cancel(); }, onClickCapture: onClick },
     focusSlot: (slot: BookingSlot) => { pasteTarget.current = slot; },
     focusEvent: remember,

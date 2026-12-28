@@ -269,3 +269,22 @@ it("rejects stale edits, expired sessions and methods outside the editor surface
     await f.close(e);
   } finally { await f.stop(); }
 });
+
+it("returns the committed booking even if the next delta read fails", async () => {
+  const { IdbPersistence } = await import("../data/local/persistence");
+  const f = await fixture();
+  const changes = IdbPersistence.prototype.changes;
+  try {
+    const e = await f.open();
+    const spy = vi.spyOn(IdbPersistence.prototype, "changes").mockImplementation(async function (this: InstanceType<typeof IdbPersistence>, stamp) {
+      const result = await changes.call(this, stamp);
+      if (result.records.some(r => r.type === "event")) throw new Error("Read failed");
+      return result;
+    });
+    try {
+      await expect(e.store.saveEvents(events => events.addEvent({ title: "Saved", start: "2026-11-01T09:00", end: "2026-11-01T09:30" }))).resolves.toMatchObject({ title: "Saved" });
+    } finally { spy.mockRestore(); }
+    expect(e.store.getState().events).toHaveLength(1);
+    await f.close(e);
+  } finally { await f.stop(); }
+});

@@ -6,6 +6,7 @@ import { StoreProvider, usePlanner } from "../../state/store";
 import { UiProvider, useUi, useToasts } from "../../ui/product/UiProvider";
 import { expandEvents } from "../../core/planner/occurrences";
 import { HOUR_PX } from "../../styles/tokens";
+import { Toast } from "../../ui/primitives/Toast";
 import { TimeGrid } from "./TimeGrid";
 import { EventErrorBanner } from "./EventPanel";
 import { repeatEvery } from "../../core/planner/repeat";
@@ -22,7 +23,7 @@ function Probe() {
   return <><EventErrorBanner /><output data-testid="draft">{JSON.stringify(ui.newEventDraft)}</output><output data-testid="new-event-date">{ui.newEventDate}</output><output data-testid="opened">{JSON.stringify(ui.eventKey)}</output>{toasts.map((toast) => <button key={toast.id} onClick={toast.undo}>{toast.message}</button>)}</>;
 }
 
-async function setup(seed?: (store: LocalStore) => void, persistence = new MemoryPersistence()) {
+async function setup(seed?: (store: LocalStore) => void, persistence = new MemoryPersistence(), toast = false) {
   const store = new LocalStore({ persistence, broadcast: false });
   await store.ready;
   seed?.(store);
@@ -30,7 +31,7 @@ async function setup(seed?: (store: LocalStore) => void, persistence = new Memor
     const index = DAYS.indexOf(this.dataset.day ?? "");
     return { left: Math.max(index, 0) * 100, right: (Math.max(index, 0) + 1) * 100, top: 0, bottom: 24 * HOUR_PX, width: 100, height: 24 * HOUR_PX, x: 0, y: 0, toJSON() {} };
   });
-  const view = render(<StoreProvider store={store}><UiProvider><Grid /><Probe /></UiProvider></StoreProvider>);
+  const view = render(<StoreProvider store={store}><UiProvider><Grid />{toast ? <Toast /> : <Probe />}</UiProvider></StoreProvider>);
   const slot = (day = DAYS[0]!, hour = 9) => view.container.querySelector<HTMLElement>(`[data-slot="${day}T${hour}"]`)!;
   return { store, ...view, slot };
 }
@@ -420,4 +421,27 @@ describe("calendar direct booking", () => {
     fireEvent.pointerUp(slot(), { pointerId: 1 });
     expect(draft().blocks[0]).toEqual({ start: "2026-11-06T09:00", end: "2026-11-06T09:30" });
   });
+});
+
+it("does not duplicate a remembered event from a slot menu", async () => {
+  const { slot } = await setup(seedEvent);
+  screen.getByRole("button", { name: /Planning/ }).focus();
+  fireEvent.keyDown(slot(), { key: "F10", shiftKey: true });
+  expect(screen.getByRole("menuitem", { name: /Duplicate/ })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "d", metaKey: true });
+  expect(draft()).toBeNull();
+});
+
+it("consumes Escape when cancelling selection before Undo", async () => {
+  const { slot, store } = await setup(seedEvent, undefined, true);
+  fireEvent.keyDown(screen.getByRole("button", { name: /Planning/ }), { key: "ArrowDown" });
+  await act(() => store.flush());
+  fireEvent.pointerDown(slot(), { button: 0, pointerId: 1, clientX: 20, clientY: 9 * HOUR_PX, ctrlKey: true });
+  fireEvent.pointerUp(slot(), { pointerId: 1, ctrlKey: true });
+  expect(screen.getByText("Clear selection")).toBeInTheDocument();
+  expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(false);
+  expect(screen.queryByText("Clear selection")).toBeNull();
+  expect(screen.getByRole("button", { name: /Undo/ })).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();
 });

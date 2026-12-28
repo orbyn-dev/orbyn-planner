@@ -78,7 +78,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
   const [pendingFocus, setPendingFocus] = useState<GridFocus | null>(null);
   const tabEntry = useRef<"first" | "last" | null>(null);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const { attachRoot, selection, preview, cancel, handlers, focusSlot, focusEvent, onEventKey, contextEvent, contextSlot, overlays } = useBookingGestures(days, occurrences);
+  const { attachRoot, selection, preview, cancel, shortcutsBlocked, handlers, focusSlot, focusEvent, onEventKey, contextEvent, contextSlot, overlays } = useBookingGestures(days, occurrences);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Occurrence[]>();
@@ -168,6 +168,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
   };
   const onGridTab = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (shortcutsBlocked()) return;
     const current = (event.target as HTMLElement).closest<HTMLElement>("[data-event-key], [data-slot]");
     if (!current) return;
     const key = current.dataset.eventKey ?? `slot:${current.dataset.slot}`;
@@ -192,6 +193,7 @@ export function TimeGrid({ days, occurrences, today, now, mode, side = true }: {
     return `${WEEKDAYS[date.getDay()]} ${date.getDate()}`;
   };
   const onSlotKey = (event: KeyboardEvent<HTMLElement>, day: string, hour: number) => {
+    if (event.defaultPrevented || shortcutsBlocked()) return;
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
       contextSlot(event, { day, minute: hour * 60 });
       return;

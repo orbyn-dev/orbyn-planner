@@ -101,7 +101,7 @@ export function WhenBody({ kind, value, today, weekStart, onChange, onDone }: { 
  * words that cannot be read leave the value as it was, keep what was typed, and say so quietly. The calendar icon opens the popover; Escape
  * closes it and focus returns to the line. A task's line may be empty (no date).
  */
-export function WhenField({ label, kind, value, now, weekStart, onChange }: { label: string; kind: WhenKind; value: When | null; now: Date; weekStart: WeekStart; onChange: (w: When | null) => void }) {
+export function WhenField({ label, kind, value, now, weekStart, onChange, onInvalid }: { onInvalid?: (invalid: boolean) => void; label: string; kind: WhenKind; value: When | null; now: Date; weekStart: WeekStart; onChange: (w: When | null) => void }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -132,8 +132,9 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
             onChange={(e) => {
               setDraft(e.target.value);
               const text = e.target.value;
-              if (text.trim() === "") return kind === "task" ? onChange(null) : undefined;
-              const parsed = parseWhen(text, now, kind);
+              const parsed = text.trim() ? parseWhen(text, now, kind) : null;
+              onInvalid?.(!parsed);
+              if (!text.trim() && kind === "task") return onChange(null);
               if (parsed) onChange(parsed);
             }}
             onBlur={() => {
@@ -158,6 +159,7 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
               weekStart={weekStart}
               onChange={(w) => {
                 setDraft(null);
+                onInvalid?.(false);
                 onChange(w);
               }}
               onDone={() => {

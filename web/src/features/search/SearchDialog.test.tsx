@@ -9,10 +9,10 @@ import { MemoryPersistence } from "../../data/local/persistence";
 
 const NOW = new Date(2026, 10, 7, 10, 0);
 
-async function open() {
+async function open(persistence = new MemoryPersistence()) {
   window.history.replaceState(null, "", "/today");
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW });
+  const store = new LocalStore({ persistence, now: () => NOW });
   await store.ready;
   const errands = store.addList("Errands", "c4");
   act(() => {
@@ -232,4 +232,36 @@ it("waits for full history before searching or offering to add", async () => {
   await act(async () => { release(); await store.ready; });
   expect(await screen.findByRole("option", { name: /Historical task/ })).toBeInTheDocument();
   store.close(); globalThis.indexedDB = original;
+});
+
+it("keeps a dated quick-add open after a rejected write", async () => {
+  const persistence = new MemoryPersistence();
+  const { store } = await open(persistence);
+  await store.flush();
+  vi.spyOn(persistence, "apply").mockRejectedValueOnce(new Error("Full"));
+  await userEvent.keyboard("{Control>}k{/Control}");
+  const input = screen.getByRole("combobox");
+  await userEvent.type(input, "dentist friday 3pm{Enter}");
+  expect(screen.getByRole("combobox")).toHaveValue("dentist friday 3pm");
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  expect(screen.queryByText(/Added “Dentist”/)).toBeNull();
+  expect(store.getState().events).toHaveLength(0);
+  await userEvent.keyboard("{Enter}");
+  expect(store.getState().events).toHaveLength(1);
+  expect(screen.getByText("Added “Dentist”")).toBeInTheDocument();
+});
+
+it("retries the same quick-add after a lost reply without a second copy", async () => {
+  const { store } = await open();
+  const save = store.saveEvents.bind(store);
+  vi.spyOn(store, "saveEvents").mockImplementationOnce(async stage => {
+    await save(stage);
+    throw new Error("Reply lost");
+  });
+  await userEvent.keyboard("{Control>}k{/Control}");
+  await userEvent.type(screen.getByRole("combobox"), "dentist friday 3pm{Enter}");
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  expect(store.getState().events).toHaveLength(1);
+  expect(screen.queryByRole("combobox")).toBeNull();
 });

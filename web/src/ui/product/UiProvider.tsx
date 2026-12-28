@@ -74,6 +74,7 @@ interface Ui {
   setEventError: (message: string | null) => void;
   openEvent: (id: string, date: string) => void;
   closeEvent: () => void;
+  finishEvent: (opened: EventKey | null, next: EventKey | null) => void;
   /** The day a new event starts on, while the New event dialog is open. */
   newEventDate: string | null;
   /** The hour a new event starts at (`HH:00`), when it was started from a time slot. */
@@ -172,6 +173,7 @@ export function UiProvider({ children, initialTaskId = null }: { children: React
         setEventKey({ id, date });
       },
       closeEvent: () => setEventKey(null),
+      finishEvent: (opened, next) => setEventKey(current => current === opened ? next : current),
       newEventDate,
       newEventTime,
       newEventTitle,

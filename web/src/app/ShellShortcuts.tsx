@@ -73,7 +73,7 @@ export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; 
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || overlay || ui.newEventDate !== null) return;
       if (!hasMacShortcuts()) {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
@@ -90,8 +90,7 @@ export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; 
         return;
       }
 
-      // Signing in from the planner leaves the shell mounted behind the account screens.
-      if (overlay || popoverOpen()) return;
+      if (popoverOpen()) return;
       const id = matchShortcut(event, shellKeys);
       if (!id) return;
       event.preventDefault();

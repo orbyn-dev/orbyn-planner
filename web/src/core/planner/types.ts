@@ -282,7 +282,9 @@ export type ListPatch = Partial<Pick<TaskList, "name" | "colour">>;
 export const RESTORE_DAYS = 30;
 
 /** A synchronous view of one calendar operation. Its writes are staged until the operation returns. */
-export type EventWriter = Pick<PlannerStore, "getState" | "addEvent" | "updateEvent" | "deleteEvent">;
+export type EventWriter = Pick<PlannerStore, "getState" | "updateEvent" | "deleteEvent" | "restoreEvent"> & {
+  addEvent(input: NewEvent, retryId?: string): CalendarEvent;
+};
 
 /** Accepted mutation envelopes for the retryable v1 command surface. */
 export type PlannerMutation = {

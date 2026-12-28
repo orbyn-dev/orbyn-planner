@@ -1,6 +1,6 @@
 import { addWall, daysBetween, wallMinutes } from "./wall";
 import type { Occurrence } from "./occurrences";
-import { DAYS, firstOccurrence, newSeries, skip, splitAt, type Day, type Repeat, type Series } from "./repeat";
+import { DAYS, firstOccurrence, isOccurrence, newSeries, skip, splitAt, type Day, type Repeat, type Series } from "./repeat";
 import type { CalendarEvent, EventPatch, EventWriter, PlannerStore } from "./types";
 
 /** Which events an edit or delete reaches: "This event", "This and following", "All events". */
@@ -61,6 +61,26 @@ type OccurrenceWriter = Pick<EventWriter, "updateEvent" | "addEvent"> & { getSta
 const overridesOf = (store: OccurrenceWriter, event: CalendarEvent) =>
   store.getState().events.filter((e) => e.overrideOf?.id === event.id && e.deletedAt === null);
 
+export class EventChanged extends Error {
+  constructor() { super("This event changed. Open it again before editing it."); }
+}
+
+function checkOccurrence(store: OccurrenceWriter, { event, date }: Occurrence) {
+  const current = store.getState().events.find(e => e.id === event.id);
+  if (!current || current.deletedAt || current.readOnly || current.updatedAt !== event.updatedAt || current.zone !== event.zone ||
+    EVENT_FIELDS.some(key => !same(current[key], event[key])) ||
+    (current.repeat ? !isOccurrence(current.repeat, date) || overridesOf(store, current).some(o => o.overrideOf!.date === date)
+      : current.start.slice(0, 10) !== date)) throw new EventChanged();
+}
+
+function shiftedRule(rule: Repeat, by: number): Repeat {
+  return {
+    ...rule,
+    weekdays: shiftWeekdays(rule.weekdays, by),
+    end: rule.end.type === "until" ? { ...rule.end, value: shiftDate(rule.end.value, by) } : rule.end,
+  };
+}
+
 /**
  * Saves a change to one occurrence of an event. "This event" takes the date out of the series and
  * adds a one-off copy with the change, linked to the date it replaces; "This and following" splits
@@ -69,6 +89,7 @@ const overridesOf = (store: OccurrenceWriter, event: CalendarEvent) =>
  * weekdays with it. Returns the new event when one was made.
  */
 export function editOccurrence(store: OccurrenceWriter, occ: Occurrence, scope: Scope, edit: OccurrenceEdit): CalendarEvent | null {
+  checkOccurrence(store, occ);
   const event = occ.event;
   const { repeat: asked, ...fields } = edit;
   const start = fields.start ?? occ.start;
@@ -94,7 +115,7 @@ export function editOccurrence(store: OccurrenceWriter, occ: Occurrence, scope: 
       next = {
         ...series,
         start: day,
-        repeat: { ...series.repeat, weekdays: shiftWeekdays(series.repeat.weekdays, by) },
+        repeat: shiftedRule(series.repeat, by),
         skipped: series.skipped.map((d) => shiftDate(d, by)),
       };
     }
@@ -125,7 +146,7 @@ export function editOccurrence(store: OccurrenceWriter, occ: Occurrence, scope: 
       ? null
       : rule
         ? { ...following, ...newSeries(day, rule), skipped }
-        : { ...following, start: day, repeat: { ...following.repeat, weekdays: shiftWeekdays(following.repeat.weekdays, by) }, skipped };
+        : { ...following, start: day, repeat: shiftedRule(following.repeat, by), skipped };
   const created = store.addEvent({ ...copyOf(event), zone: event.zone, ...fields, start, end, repeat: null, series: next });
   // One-off copies of later dates now belong to the new series.
   for (const o of overridesOf(store, event)) {
@@ -151,30 +172,41 @@ function copyOf(event: CalendarEvent) {
   };
 }
 
-/**
- * Deletes one occurrence, this and the following ones, or the whole event (with the one-off copies
- * made from it). Returns a function that puts things back, for the Undo toast.
- */
-export function deleteOccurrence(store: PlannerStore, occ: Occurrence, scope: Scope): () => void {
-  const event = occ.event;
+/** Stage the master and its linked exceptions together, including on Undo. */
+export async function deleteOccurrence(store: PlannerStore, occ: Occurrence, scope: Scope) {
+  const { event, date } = occ;
   const original = event.repeat;
-  if (!original || scope === "all" || (scope === "following" && startsSeries(event, occ.date))) {
-    const gone = [event, ...(original ? overridesOf(store, event) : [])];
-    for (const e of gone) store.deleteEvent(e.id);
-    return () => gone.forEach((e) => store.restoreEvent(e.id));
-  }
-  if (scope === "this") {
-    store.updateEvent(event.id, { repeat: skip(original, occ.date) });
-    return () => store.updateEvent(event.id, { repeat: original });
-  }
-  const [first] = splitAt(original, occ.date);
-  store.updateEvent(event.id, { repeat: first });
-  const later = overridesOf(store, event).filter((o) => o.overrideOf!.date >= occ.date);
-  for (const o of later) store.deleteEvent(o.id);
-  return () => {
-    store.updateEvent(event.id, { repeat: original });
-    later.forEach((o) => store.restoreEvent(o.id));
-  };
+  const { gone, shortened } = await store.saveEvents(events => {
+    checkOccurrence(events, occ);
+    const all = !original || scope === "all" || (scope === "following" && startsSeries(event, date));
+    const shortened = all ? null : scope === "this" ? skip(original, date) : splitAt(original, date)[0];
+    if (shortened) events.updateEvent(event.id, { repeat: shortened });
+    const overrides = overridesOf(events, event);
+    const gone = all ? [event, ...overrides] : scope === "this" ? [] : overrides.filter(o => o.overrideOf!.date >= date);
+    for (const row of gone) events.deleteEvent(row.id);
+    return { gone, shortened };
+  });
+  const ids = new Set(gone.map(row => row.id));
+  const deleted = store.getState().events.filter(row => ids.has(row.id));
+  return () => store.saveEvents(events => {
+    const current = new Map(events.getState().events.map(row => [row.id, row]));
+    if (deleted.length !== gone.length || deleted.some(row => !row.deletedAt || !same(row, current.get(row.id)))) return false;
+    if (shortened) {
+      const master = current.get(event.id);
+      if (!master?.repeat || master.deletedAt || master.readOnly || master.zone !== event.zone) return false;
+      if (scope === "this") {
+        const repeat = { ...master.repeat, skipped: master.repeat.skipped.filter(d => d !== date) };
+        if (!master.repeat.skipped.includes(date) || !isOccurrence(repeat, date) ||
+          overridesOf(events, master).some(o => o.overrideOf!.date === date)) return false;
+        events.updateEvent(event.id, { repeat });
+      } else {
+        if (!same(master.repeat, shortened)) return false;
+        events.updateEvent(event.id, { repeat: original });
+      }
+    }
+    for (const row of deleted) events.restoreEvent(row.id);
+    return true;
+  });
 }
 
 /**
@@ -196,10 +228,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Save a whole edit together. A stale Undo must never delete an edited replacement or
  * rewind someone else's changes. Check every linked record before staging any inverse. */
 export async function undoableEvents<T>(store: PlannerStore, run: (events: EventWriter) => T) {
-  const before = new Map(store.getState().events.map((event) => [event.id, event]));
-  const { result, after } = await store.saveEvents((events) => {
+  const { result, before, after } = await store.saveEvents((events) => {
+    const before = new Map(events.getState().events.map((event) => [event.id, event]));
     const result = run(events);
-    return { result, after: events.getState().events.filter((event) => before.get(event.id) !== event) };
+    return { result, before, after: events.getState().events.filter((event) => before.get(event.id) !== event) };
   });
   const changes = after.map((event) => {
     const was = before.get(event.id);

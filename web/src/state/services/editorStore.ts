@@ -51,12 +51,20 @@ function checkUpdate(name: Method, args: unknown[]) {
 
 // A callback cannot cross the editor bridge. Record its synchronous writes in order,
 // then let the owner validate and stage them in a single saveEvents transaction.
-function recordEvents(stage: (events: EventWriter) => unknown, edits: unknown[]) {
+function recordEvents(stage: (events: EventWriter) => unknown, { args: edits, ids }: Intent) {
   return (events: EventWriter) => stage({
     getState: events.getState,
-    addEvent(input) { edits.push(["addEvent", structuredClone(input)]); return events.addEvent(input); },
+    addEvent(input, retryId) {
+      const before = events.getState().events;
+      const event = events.addEvent(input, retryId);
+      if (retryId && before.includes(event)) return event;
+      edits.push(["addEvent", structuredClone(input)]);
+      ids.push(event.id);
+      return event;
+    },
     updateEvent(id, patch) { edits.push(["updateEvent", id, structuredClone(patch)]); events.updateEvent(id, patch); },
     deleteEvent(id) { edits.push(["deleteEvent", id]); events.deleteEvent(id); },
+    restoreEvent(id) { edits.push(["restoreEvent", id]); events.restoreEvent(id); },
   });
 }
 
@@ -64,7 +72,8 @@ function replayEvents(events: EventWriter, edits: unknown[]) {
   for (const edit of edits) {
     if (!Array.isArray(edit)) throw new CommandError("invalid_input");
     const [name, ...args]: unknown[] = edit;
-    if (name !== "addEvent" && name !== "updateEvent" && name !== "deleteEvent") throw new CommandError("invalid_input");
+    if (name !== "addEvent" && name !== "updateEvent" && name !== "deleteEvent" && name !== "restoreEvent") throw new CommandError("invalid_input");
+    if (name === "addEvent" && args.length !== 1) throw new CommandError("invalid_input");
     checkUpdate(name, args);
     Reflect.apply(events[name], events, args);
   }
@@ -82,9 +91,15 @@ export function replayEditor(store: LocalStore, intent: Intent, allocate: (ids: 
       ...state.calendars, ...state.projects.flatMap(p => p.sections)].map(row => row.id));
     if (ids.some(id => existing.has(id))) throw new CommandError("operation_conflict");
   }
+  if (name === "saveEvents") {
+    return store.saveEventBatch(events => {
+      allocate([...ids]);
+      try { replayEvents(events, args); }
+      finally { allocate([]); }
+    }).then(batch => batch.receipt);
+  }
   allocate([...ids]);
   try {
-    if (name === "saveEvents") return store.saveEvents(events => replayEvents(events, args));
     if (name === "create" || name === "complete" || name === "setReminder") {
       return Reflect.apply(store.commands.ui[name], store.commands.ui, args);
     }
@@ -103,8 +118,9 @@ export function editorStore(binding: Binding, call: EditorCall) {
     read: refs => call<ApplyResult>({ method: "read", refs }),
     captureEditorWrite: () => {
       if (!active) throw new CommandError("unavailable");
-      const intent = structuredClone(active);
-      intent.ids = intent.ids.slice(0, count(intent.name, intent.args));
+      // Each queued booking owns its intent. Its stage fills the operations and IDs later.
+      const intent = active.name === "saveEvents" ? active : structuredClone(active);
+      if (intent.name !== "saveEvents") intent.ids = intent.ids.slice(0, count(intent.name, intent.args));
       return async expected => {
         try { return await call<ApplyResult>({ method: "edit", intent, expected }); }
         catch (error) {
@@ -128,7 +144,7 @@ export function editorStore(binding: Binding, call: EditorCall) {
           const before = active;
           active = { name: key as Method, args: key === "saveEvents" ? [] : structuredClone(args), ids: [] };
           try {
-            if (key === "saveEvents") return projection.saveEvents(recordEvents(args[0] as (events: EventWriter) => unknown, active.args));
+            if (key === "saveEvents") return projection.saveEvents(recordEvents(args[0] as (events: EventWriter) => unknown, active));
             return Reflect.apply(value, object, args);
           } finally { active = before; }
         };

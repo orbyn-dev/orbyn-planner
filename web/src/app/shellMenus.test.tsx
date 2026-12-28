@@ -292,3 +292,46 @@ it("announces reassigned shortcuts separately from menu item names", async () =>
   fireEvent.contextMenu(tab("Today"));
   expect(screen.getByRole("menuitem", { name: "New event" })).toHaveAttribute("aria-keyshortcuts", "Alt+Meta+J");
 });
+
+it("blocks calendar keys behind sign-in", async () => {
+  localStorage.setItem("orbyn-planner.local-only", "1");
+  window.history.replaceState(null, "", "/calendar");
+  const auth = createAuthServices({ keys: createMemoryKeyStore(), ensureCrypto: async () => {} });
+  const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+  await store.ready;
+  store.addEvent({ title: "Booking", start: "2026-12-22T09:00", end: "2026-12-22T10:00" });
+  render(<ClockProvider value={() => now}><App store={store} auth={auth} /></ClockProvider>);
+  (await screen.findByRole("button", { name: /Booking/ })).focus();
+  fireEvent.click(screen.getByRole("button", { name: /Profile,/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const create = await screen.findByRole("button", { name: "Create an account" });
+  create.focus();
+  fireEvent.keyDown(create, { key: "d", metaKey: true });
+  expect(screen.queryByRole("dialog", { name: "New event" })).toBeNull();
+});
+
+it.each(["k", "n", ","])("keeps Ctrl+%s inside Event actions on Windows", async key => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+  window.history.replaceState(null, "", "/calendar");
+  await open();
+  await screen.findByRole("radio", { name: "Week" });
+  fireEvent.contextMenu(document.querySelector("[data-slot]")!);
+  fireEvent.keyDown(screen.getByRole("menu"), { key, ctrlKey: true });
+  expect(location.pathname).toBe("/calendar");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each(["browser", "Windows"])("allows Search over Calendars but keeps it out of New event in %s", async platform => {
+  if (platform === "browser") vi.unstubAllGlobals();
+  else vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  window.history.replaceState(null, "", "/calendar");
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Calendars" }));
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  expect(screen.getByRole("dialog", { name: "Search or add" })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.click(screen.getByRole("button", { name: "New event" }));
+  fireEvent.keyDown(screen.getByLabelText("Title"), { key: "k", ctrlKey: true });
+  expect(screen.queryByRole("dialog", { name: "Search or add" })).toBeNull();
+});

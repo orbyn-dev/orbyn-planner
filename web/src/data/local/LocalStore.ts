@@ -76,6 +76,11 @@ function describe(error: unknown, doing: "write" | "open"): string {
   return doing === "open" ? "Couldn’t open this device’s storage." : "Couldn’t write to this device’s storage.";
 }
 
+interface ConfirmedEvents {
+  send?: (expected: DatabaseStamp) => Promise<ApplyResult>;
+  receipt?: ApplyResult;
+}
+
 export class LocalStore implements PlannerStore {
   get ownerClient() { return Boolean(this.persistence.captureEditorWrite); }
   readonly commands: PlannerCommands;
@@ -650,7 +655,7 @@ export class LocalStore implements PlannerStore {
   }
 
   /** Makes a change: on screen now, in storage and the outbox next, and tells other tabs. */
-  private commit(inputs: PatchInput[], complete = false, propagate = false, captured?: DatabaseStamp, command?: TaskWrite, confirmedEvents = false): Promise<void> {
+  private commit(inputs: PatchInput[], complete = false, propagate = false, captured?: DatabaseStamp, command?: TaskWrite, confirmedEvents?: ConfirmedEvents): Promise<void> {
     if (complete) this.assertCompleteView();
     const remote = this.persistence.captureEditorWrite;
     const fenced = remote || (this.persistence instanceof IdbPersistence && this.persistence.owner);
@@ -661,7 +666,7 @@ export class LocalStore implements PlannerStore {
     const patches = inputs.map((p) => ({ ...p, key: this.newId() }) as Patch);
     // What is stored and sent is the engine's shape; the app holds events with their skips gathered.
     const wire = patches.map((p) => (p.op === "create" ? { ...p, record: storedOf(p.type, p.record) } : p));
-    const send = remote?.();
+    const send = confirmedEvents ? confirmedEvents.send : remote?.();
     // A booking or series edit is one user action. Publish it from the adapter receipt only.
     if (!confirmedEvents) {
       this.applyLocal(patches, wire, at);
@@ -669,15 +674,23 @@ export class LocalStore implements PlannerStore {
     }
     if (!this.writable) return propagate ? Promise.reject(new Error("The planner is not writable")) : Promise.resolve();
     for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 0) + 1);
-    this.writes = this.writes.then(async () => {
+    const settle = () => {
+      for (const p of patches) {
+        const key = refKey(p);
+        const count = this.pending.get(key)!;
+        if (count === 1) this.pending.delete(key);
+        else this.pending.set(key, count - 1);
+      }
+    };
+    const write = async () => {
       if (this.closed) {
         failure = new Error("The planner was closed");
-        for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 1) - 1);
+        settle();
         return;
       }
       if (complete && this.state.persistence.status === "failed" && this.state.persistence.reason !== new StaleOperation().message) {
         failure = new Error(this.state.persistence.reason);
-        for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 1) - 1);
+        settle();
         return;
       }
       let settled = false;
@@ -686,14 +699,15 @@ export class LocalStore implements PlannerStore {
         // while an earlier edit was pending. Such candidates must be rebuilt after recovery.
         if (complete && this.hasDeferredReads()) throw new StaleOperation();
         let fence = expected;
-        if (fence && (!propagate || send || confirmedEvents)) { while (this.ownRevisions.has(fence.revision + 1)) fence = { ...fence, revision: fence.revision + 1 }; }
+        if (fence && !confirmedEvents && (!propagate || send)) { while (this.ownRevisions.has(fence.revision + 1)) fence = { ...fence, revision: fence.revision + 1 }; }
         if (send && !fence) throw new StaleOperation();
         const result = send ? await send(fence!) : await this.persistence.apply({ at, patches: wire }, fence, covered, command);
+        if (confirmedEvents) confirmedEvents.receipt = result;
         if (result.stamp && result.before && result.stamp.revision === result.before.revision + 1) {
           this.ownRevisions.add(result.stamp.revision);
           if (this.ownRevisions.size > 4096) this.ownRevisions.delete(this.ownRevisions.values().next().value!);
         }
-        for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 1) - 1);
+        settle();
         settled = true;
         if (this.closed) return;
         if (this.state.persistence.status === "failed" && this.state.persistence.reason === new StaleOperation().message) this.state = { ...this.state, persistence: this.persistence.durable ? { status: "ok" } : { status: "memory" } };
@@ -707,7 +721,7 @@ export class LocalStore implements PlannerStore {
         this.broadcast(patches);
       } catch (error) {
         failure = error;
-        if (!settled) for (const p of patches) this.pending.set(refKey(p), (this.pending.get(refKey(p)) ?? 1) - 1);
+        if (!settled) settle();
         if (this.closed) return;
         // Storage failures retain unsaved edits. A stale candidate is recoverable from a fresh snapshot.
         if (error instanceof StaleOperation || error instanceof CommandError && error.code === "not_found") {
@@ -731,8 +745,10 @@ export class LocalStore implements PlannerStore {
           this.deferredReadError = error;
         }
       }
-    });
-    return this.writes.then(() => { if (propagate && failure) throw failure; });
+    };
+    // Confirmed batches already hold their place in the queue. Never wait on our own tail.
+    const saved = confirmedEvents ? write() : (this.writes = this.writes.then(write));
+    return saved.then(() => { if (propagate && failure) throw failure; });
   }
 
   private broadcast(patches: Ref[]) {
@@ -1101,13 +1117,13 @@ export class LocalStore implements PlannerStore {
     this.commit([{ type: "event", id, op, fields: { ...fields, updatedAt: this.now().toISOString() } }], "repeat" in fields);
   }
 
-  private makeEvent(input: NewEvent): CalendarEvent {
+  private makeEvent(input: NewEvent, id?: string): CalendarEvent {
     this.assertReady();
     const calendar = this.state.calendars.find((c) => c.id === input.calendarId) ?? this.state.calendars.find((c) => c.kind.type === "local");
     const metadata = validateEventMetadata({ profile: input.profile ?? "", colour: input.colour ?? null });
     const stamp = this.now().toISOString();
     const event: CalendarEvent = {
-      id: this.newId(),
+      id: id ?? this.newId(),
       title: input.title.trim(),
       calendarId: calendar!.id,
       allDay: input.allDay ?? false,
@@ -1154,32 +1170,60 @@ export class LocalStore implements PlannerStore {
     this.changeEvent(id, "update", this.eventFields(this.event(id), patch));
   }
 
-  async saveEvents<T>(stage: (events: EventWriter) => T): Promise<T> {
-    this.assertReady();
+  saveEvents<T>(stage: (events: EventWriter) => T): Promise<T> {
+    return this.saveEventBatch(stage).then(batch => batch.value);
+  }
+
+  saveEventBatch<T>(stage: (events: EventWriter) => T) {
+    const batch: ConfirmedEvents = { send: this.persistence.captureEditorWrite?.() };
+    const run = this.writes.then(async () => {
+      this.assertReady();
+      const status = this.state.persistence;
+      if (status.status === "failed" && status.reason !== new StaleOperation().message) throw new Error(status.reason);
+      // A later optimistic edit can already be on screen, ahead of its queued write.
+      if (this.pending.size) throw new StaleOperation();
+      this.assertCompleteView();
+      const { inputs, value } = this.stageEvents(stage);
+      if (inputs.length) await this.commit(inputs, true, true, this.stamp, undefined, batch);
+      return { value, receipt: batch.receipt };
+    });
+    this.writes = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private stageEvents<T>(stage: (events: EventWriter) => T) {
     const before = this.state;
     let events = before.events;
     const inputs: PatchInput[] = [];
-    const change = (id: string, op: "update" | "delete", patch: EventPatch) => {
+    const change = (id: string, op: "update" | "delete" | "restore", patch: EventPatch) => {
       const current = events.find((event) => event.id === id);
-      if (!current || current.readOnly || current.deletedAt !== null) throw new Error("Event is no longer editable");
+      if (!current || current.readOnly || (current.deletedAt !== null) !== (op === "restore")) throw new Error("Event is no longer editable");
       const updatedAt = this.nowIso();
-      const fields = op === "delete" ? { deletedAt: updatedAt, updatedAt } : { ...this.eventFields(current, patch), updatedAt };
-      inputs.push({ type: "event", id, op, fields });
+      const fields = op === "update" ? { ...this.eventFields(current, patch), updatedAt } : { deletedAt: op === "delete" ? updatedAt : null, updatedAt };
+      inputs.push({ type: "event", id, op: op === "restore" ? "update" : op, fields });
       events = events.map((event) => event === current ? applyFields("event", current, fields) as CalendarEvent : event);
     };
-    const result = stage({
+    const value = stage({
       getState: () => ({ ...before, events }),
-      addEvent: (input) => {
-        const event = this.makeEvent(input);
+      addEvent: (input, id) => {
+        const event = this.makeEvent(input, id);
+        // A lost owner reply can leave the draft open after its records have arrived.
+        const saved = id && events.find(row => row.id === id);
+        if (saved) {
+          for (const key of Object.keys(event) as (keyof CalendarEvent)[]) {
+            if (key !== "createdAt" && key !== "updatedAt" && JSON.stringify(event[key]) !== JSON.stringify(saved[key])) throw new StaleOperation();
+          }
+          return saved;
+        }
         inputs.push({ type: "event", id: event.id, op: "create", record: event });
         events = [...events, event];
         return event;
       },
       updateEvent: (id, patch) => change(id, "update", patch),
       deleteEvent: (id) => change(id, "delete", {}),
+      restoreEvent: (id) => change(id, "restore", {}),
     });
-    if (inputs.length) await this.commit(inputs, true, true, this.stamp, undefined, true);
-    return result;
+    return { inputs, value };
   }
 
   deleteEvent(id: string): void {

@@ -35,10 +35,11 @@ export function NewEventDialog() {
   const nextHour = ui.newEventTime ? Number(ui.newEventTime.slice(0, 2)) : Math.min(now.getHours() + 1, 22);
   const template = ui.newEventDraft?.template;
   const draftId = useId();
+  const savedIds = useRef(new Map<string, string>());
   const [title, setTitle] = useState(template?.title ?? ui.newEventTitle);
   const firstDay = ui.newEventDate || dateKey(now);
   const initialStart = `${firstDay}T${ui.newEventTime || `${pad(nextHour)}:00`}`;
-  const [blocks, setBlocks] = useState(() => (ui.newEventDraft?.blocks ?? [{ start: initialStart, end: addWall(initialStart, 0, 60) }]).map((block, index, all) => ({ id: `${draftId}-${index}`, when: whenOf(block), colour: template?.colour ?? (all.length > 1 ? LIST_COLOURS[index % LIST_COLOURS.length]! : null) as ListColour | null })));
+  const [blocks, setBlocks] = useState(() => (ui.newEventDraft?.blocks ?? [{ start: initialStart, end: addWall(initialStart, 0, 60) }]).map((block, index, all) => ({ id: `${draftId}-${index}`, when: whenOf(block), invalid: false, colour: template?.colour ?? (all.length > 1 ? LIST_COLOURS[index % LIST_COLOURS.length]! : null) as ListColour | null })));
   const [notes, setNotes] = useState(template?.notes ?? "");
   const [profile, setProfile] = useState(template?.profile ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export function NewEventDialog() {
   const [people, setPeople] = useState(template?.people?.map((person) => person.email).join(", ") ?? "");
 
   const ownerChanged = owner !== store;
-  const bad = ownerChanged || title.trim() === "" || !writable.some((c) => c.id === calendarId) || profile.trim().length > 80 || blocks.length === 0 || blocks.some(({ when }) => { const { start, end } = timesOf(when); return when.allDay ? end < start : end <= start; });
+  const bad = ownerChanged || title.trim() === "" || !writable.some((c) => c.id === calendarId) || profile.trim().length > 80 || blocks.length === 0 || blocks.some(({ when, invalid }) => { if (invalid) return true; const { start, end } = timesOf(when); return when.allDay ? end < start : end <= start; });
 
   const submit = async () => {
     if (bad || !ready || saving) return;
@@ -59,7 +60,9 @@ export function NewEventDialog() {
     try {
       await store.saveEvents((events) => {
         for (const block of blocks) {
-          events.addEvent({ title, calendarId, ...timesOf(block.when), notes, profile: profile.trim(), colour: block.colour, place: template?.place ?? "", reminder, people: parsePeople(people), repeat: ruleOf(repeat) ?? null });
+          const id = savedIds.current.get(block.id);
+          const added = events.addEvent({ title, calendarId, ...timesOf(block.when), notes, profile: profile.trim(), colour: block.colour, place: template?.place ?? "", reminder, people: parsePeople(people), repeat: ruleOf(repeat) ?? null }, id);
+          savedIds.current.set(block.id, added.id);
         }
       });
     } catch {
@@ -90,7 +93,9 @@ export function NewEventDialog() {
             <textarea id="ne-notes" className="field" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
             <EventProfileField value={profile} onChange={setProfile} profiles={events.map((event) => event.profile ?? "")} />
             {blocks.map((block, index) => <div className="new-event-block" key={block.id}>
-              <WhenField label={blocks.length > 1 ? `When ${index + 1}` : "When"} kind="event" value={block.when} now={now} weekStart={prefs.weekStart} onChange={(when) => when && setBlocks((all) => all.map((item, i) => i === index ? { ...item, when } : item))} />
+              <WhenField label={blocks.length > 1 ? `When ${index + 1}` : "When"} kind="event" value={block.when} now={now} weekStart={prefs.weekStart}
+                onInvalid={(invalid) => setBlocks(all => all.map(item => item.id === block.id ? { ...item, invalid } : item))}
+                onChange={(when) => when && setBlocks((all) => all.map((item, i) => i === index ? { ...item, when } : item))} />
               <EventColourPicker label={blocks.length > 1 ? `Event ${index + 1} color` : "Event color"} value={block.colour} onChange={(colour) => setBlocks((all) => all.map((item, i) => i === index ? { ...item, colour } : item))} />
               {blocks.length > 1 && <button type="button" className="ghost sm" aria-label={`Remove block ${index + 1}`} onClick={() => setBlocks((all) => all.filter((_, i) => i !== index))}>Remove block</button>}
             </div>)}
