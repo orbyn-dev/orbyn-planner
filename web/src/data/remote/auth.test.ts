@@ -128,6 +128,28 @@ describe("errors", () => {
     expect(plainMessage("surprise")).toBe("Something went wrong. Try again.");
   });
 
+  it.each([401, 200])("a delayed %s for an earlier session leaves the newer one signed in", async (status) => {
+    let token = "session-a";
+    let answer!: (response: Response) => void;
+    const sent: unknown[] = [];
+    const onUnauthorized = vi.fn();
+    const client = createAuthApi({
+      baseUrl: "https://engine.test",
+      token: () => token,
+      onUnauthorized,
+      fetch: (_url, init) => {
+        sent.push(new Headers(init?.headers).get("authorization"));
+        return new Promise<Response>((resolve) => { answer = resolve; });
+      },
+    });
+    const pending = client.currentDevice().catch(() => undefined);
+    token = "session-b";
+    answer(new Response(JSON.stringify(status === 401 ? { code: "unauthorized" } : {}), { status }));
+    await pending;
+    expect(sent).toEqual(["Bearer session-a"]);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it("a 401 on a signed-in call tells the app the session is over; on sign-in it does not", async () => {
     const { client, onUnauthorized } = api(() => error(401, "unauthorized"));
     await expect(client.devices()).rejects.toMatchObject({ code: "unauthorized", status: 401 });
