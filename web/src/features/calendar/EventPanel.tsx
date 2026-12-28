@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
@@ -24,7 +24,7 @@ import { EventColourPicker, EventProfileField } from "./EventAppearance";
 
 const timePart = (value: string) => (value.length > 10 ? value.slice(11, 16) : "");
 
-function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
+function Panel({ occ, changed, onRefresh, ready }: { occ: Occurrence; changed: boolean; onRefresh: () => void; ready: boolean }) {
   const store = useStore();
   const calendars = usePlannerSelector((state) => state.calendars);
   const events = usePlannerSelector((state) => state.events);
@@ -60,6 +60,12 @@ function Panel({ occ, ready }: { occ: Occurrence; ready: boolean }) {
   const [colour, setColour] = useState<ListColour | null>(event.colour ?? null);
   const [ask, setAsk] = useState<null | "save" | "delete">(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Nothing typed yet, so there is no draft to keep: show the event as it is now.
+  const draft = JSON.stringify([title, when, calendarId, place, repeatRule, reminder, people, email, notes, profile, colour]);
+  const [untouched] = useState(draft);
+  const stale = changed && draft === untouched;
+  useLayoutEffect(() => { if (stale) onRefresh(); }, [stale, onRefresh]);
 
   const start = allDay ? startDay : `${startDay}T${startTime}`;
   const end = allDay ? endDay : `${endDay}T${endTime}`;
@@ -236,10 +242,11 @@ export function EventPanel() {
     const event = events.find((e) => e.id === eventKey.id && e.deletedAt === null);
     return event ? (expandEvents([event], eventKey.date, eventKey.date).find((o) => o.date === eventKey.date) ?? null) : null;
   }, [events, eventKey]);
-  // A refresh must not replace either the draft or the version it was based on.
+  // A refresh must not replace a draft or the version it was based on. An untouched panel asks for it.
   const [opened, setOpened] = useState({ eventKey, occ, version: 0 });
   if (eventKey !== opened.eventKey || (!opened.occ && occ)) {
     setOpened({ eventKey, occ, version: opened.version + 1 });
   }
-  return opened.occ ? <Panel key={opened.version} occ={opened.occ} ready={ready} /> : null;
+  const refresh = useCallback(() => setOpened(({ version }) => ({ eventKey, occ, version: version + 1 })), [eventKey, occ]);
+  return opened.occ ? <Panel key={opened.version} occ={opened.occ} changed={occ?.event.updatedAt !== opened.occ.event.updatedAt} onRefresh={refresh} ready={ready} /> : null;
 }

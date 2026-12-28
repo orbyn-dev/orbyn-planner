@@ -1064,6 +1064,17 @@ describe("pending event writes", () => {
     store.close();
   });
 
+  it("shows an outside change while nothing has been typed, and closes when the event goes", async () => {
+    const { store, first } = await panel(new MemoryPersistence());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "First" } });
+    act(() => store.updateEvent(first.id, { title: "Moved", start: "2026-11-06T13:00", end: "2026-11-06T14:00" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Moved");
+    expect(screen.getByRole("button", { name: /When/ })).toHaveTextContent("13:00");
+    act(() => store.deleteEvent(first.id));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    await act(() => store.flush());
+  });
+
   it("leaves a newer panel open after a delayed receipt", async () => {
     const { store } = await panel(new MemoryPersistence());
     fireEvent.click(screen.getByText("Save"));
