@@ -111,7 +111,7 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
 
   const shown = value ? formatWhen(value, now, kind) : "";
   const typed = draft?.trim() ?? "";
-  const parsed = draft !== null && typed !== "" ? parseWhen(draft, now, kind) : null;
+  const parsed = draft !== null && typed !== "" ? parseWhen(draft, now, kind, weekStart) : null;
   const unreadable = draft !== null && typed !== "" && parsed === null;
   const hint = parsed ? formatWhen(parsed, now, kind) : unreadable ? "Couldn’t read that" : "";
 
@@ -133,12 +133,12 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
               setDraft(e.target.value);
               const text = e.target.value;
               if (text.trim() === "") return kind === "task" ? onChange(null) : undefined;
-              const parsed = parseWhen(text, now, kind);
+              const parsed = parseWhen(text, now, kind, weekStart);
               if (parsed) onChange(parsed);
             }}
             onBlur={() => {
               // What was read is now the value, shown as text; words that were not read stay as typed.
-              if (draft !== null && (draft.trim() === "" ? kind === "task" : parseWhen(draft, now, kind) !== null)) setDraft(null);
+              if (draft !== null && (draft.trim() === "" ? kind === "task" : parseWhen(draft, now, kind, weekStart) !== null)) setDraft(null);
             }}
           />
           <button type="button" className="icon-btn" aria-label={kind === "task" ? "Open the due calendar" : "Open the calendar"} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
