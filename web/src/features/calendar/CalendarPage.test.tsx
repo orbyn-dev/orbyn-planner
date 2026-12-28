@@ -368,6 +368,22 @@ describe("Event panel", () => {
     expect(within(panel).getByRole("textbox", { name: "Where" })).toHaveValue("Room 9");
   });
 
+  it("switching All day off for a whole series saves the times the form shows", async () => {
+    const store = await open({
+      seed: (s) => s.addEvent({ title: "Bins out", allDay: true, start: "2026-11-02", end: "2026-11-02", repeat: repeatEvery("weekly") }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: /Bins out/ }));
+    const panel = screen.getByRole("complementary", { name: "Event" });
+    await userEvent.click(within(panel).getByRole("button", { name: /^When,/ }));
+    await userEvent.click(screen.getByRole("switch", { name: "All day" }));
+    expect(screen.getByRole("textbox", { name: "Start time" })).toHaveValue("09:00");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(panel).getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^All events in the series/ }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Change a repeating event" })).getByRole("button", { name: "Save" }));
+    expect(store.getState().events[0]).toMatchObject({ allDay: false, start: "2026-11-02T09:00", end: "2026-11-02T10:00" });
+  });
+
   it("deletes with an Undo, and asks the scope for a repeating event", async () => {
     const store = await open({
       seed: (s) => {

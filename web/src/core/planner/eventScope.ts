@@ -45,10 +45,17 @@ export function breaksCycle(series: Series, by: number): boolean {
 /**
  * The event's own first start and end after the occurrence on `occ` moved to `start` and `end`. It
  * moves by whole calendar days and by the change in the time of day, so a daylight-saving change
- * cannot shift it by an hour.
+ * cannot shift it by an hour. A switch between all day and timed takes the form's dates or times as they
+ * are: the old ones are written the other way.
  */
-function moveBase(event: CalendarEvent, occ: Occurrence, start: string, end: string): { start: string; end: string } {
+function moveBase(event: CalendarEvent, occ: Occurrence, start: string, end: string, allDay: boolean): { start: string; end: string } {
   const days = daysBetween(occ.start, start);
+  if (allDay !== event.allDay) {
+    const day = addWall(event.start.slice(0, 10), days);
+    if (allDay) return { start: day, end: addWall(day, daysBetween(start, end)) };
+    const first = `${day}${start.slice(10)}`;
+    return { start: first, end: addWall(first, 0, wallMinutes(end) - wallMinutes(start)) };
+  }
   const minutes = event.allDay ? 0 : wallMinutes(start) - wallMinutes(start.slice(0, 10)) - (wallMinutes(occ.start) - wallMinutes(occ.start.slice(0, 10)));
   const first = addWall(event.start, days, minutes);
   const last = event.allDay ? addWall(first, daysBetween(start, end)) : addWall(first, 0, wallMinutes(end) - wallMinutes(start));
@@ -82,7 +89,7 @@ export function editOccurrence(store: EventWriter, occ: Occurrence, scope: Scope
   }
 
   if (scope === "all" || (scope === "following" && startsSeries(event, occ.date))) {
-    const moved = moveBase(event, occ, start, end);
+    const moved = moveBase(event, occ, start, end, fields.allDay ?? event.allDay);
     const day = moved.start.slice(0, 10);
     const by = daysBetween(series.start, day);
     if (rule === undefined && breaksCycle(series, by)) throw new CannotMoveSeries();
