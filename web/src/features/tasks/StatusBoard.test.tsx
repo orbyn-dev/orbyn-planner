@@ -10,7 +10,7 @@ import { repeatEvery } from "../../core/planner/repeat";
 // Saturday 7 November 2026, 10:00.
 const NOW = new Date(2026, 10, 7, 10, 0);
 
-async function openBoard(seed: (s: LocalStore) => void, path = "/tasks") {
+async function openBoard(seed: (s: LocalStore) => void, path = "/tasks", clock = () => NOW) {
   window.history.replaceState(null, "", path);
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
   const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
@@ -20,7 +20,7 @@ async function openBoard(seed: (s: LocalStore) => void, path = "/tasks") {
   root.id = "root";
   document.body.appendChild(root);
   render(
-    <ClockProvider value={() => NOW}>
+    <ClockProvider value={clock}>
       <App store={store} />
     </ClockProvider>,
     { container: root },
@@ -58,6 +58,44 @@ const seed = (s: LocalStore) => {
 };
 
 describe("the Tasks board lanes (task status)", () => {
+  it("highlights only urgent open dates and keeps the list colour", async () => {
+    await openBoard((s) => {
+      const list = s.addList("Work", "c3");
+      s.addTask({ title: "Late", listId: list.id, due: "2026-11-06" });
+      s.addTask({ title: "Soon", due: "2026-11-07T10:45" });
+      s.addTask({ title: "Any time", due: "2026-11-07" });
+      s.addTask({ title: "Unscheduled", listId: list.id });
+      const done = s.addTask({ title: "Finished", due: "2026-11-06" });
+      s.setDone(done.id, true);
+    });
+    const meta = (title: string) => screen.getByRole("button", { name: title }).closest("li")!.querySelector<HTMLElement>(".tc-meta")!;
+    const late = meta("Late");
+    expect(late).toHaveTextContent("Work · Yesterday");
+    expect(late.querySelector(".sw")).toHaveStyle({ background: "var(--c3)" });
+    const amber = (el: HTMLElement) => el.querySelector('[style*="--amber-text"]');
+    expect(amber(late)?.textContent).toBe("Yesterday");
+    expect(amber(meta("Soon"))?.textContent).toBe("Today 10:45");
+    expect(meta("Unscheduled").textContent).toBe("Work");
+    for (const title of ["Any time", "Unscheduled", "Finished"]) expect(amber(meta(title))).toBeNull();
+  });
+
+  it("highlights a date as the board clock reaches the last hour", async () => {
+    let now = NOW;
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await openBoard((s) => {
+        s.addTask({ title: "Call", due: "2026-11-07T11:01" });
+      }, "/tasks", () => now);
+      const urgent = () => lane("To do").querySelector('[style*="--amber-text"]');
+      expect(urgent()).toBeNull();
+      now = new Date(2026, 10, 7, 10, 1);
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(urgent()?.textContent).toBe("Today 11:01");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("has the four lanes To do, In progress, Blocked and Done, and each card is in the lane its status names", async () => {
     await openBoard(seed);
     const titles = (name: string) => within(lane(name)).getAllByRole("listitem").map((c) => within(c).getByRole("button", { name: /^(?!Move|More)/ }).textContent);
