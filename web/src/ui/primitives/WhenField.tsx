@@ -24,9 +24,9 @@ function settle(w: When): When {
 export const withStart = (w: When, time: string): When => settle({ ...w, startTime: time });
 export const withEnd = (w: When, time: string): When => settle({ ...w, endTime: time });
 
-/** All day on drops the times; off gives an hour from 09:00 to start from. */
+/** All day on drops the times, and an end at midnight was the day before; off gives an hour from 09:00 to start from. */
 export function withAllDay(w: When, allDay: boolean): When {
-  if (allDay) return { ...w, allDay, startTime: "", endTime: "" };
+  if (allDay) return { ...w, allDay, startTime: "", endTime: "", endDay: w.endTime === "00:00" && w.endDay > w.startDay ? shiftDay(w.endDay, -1) : w.endDay };
   return { ...w, allDay, startTime: "09:00", endTime: "10:00", endDay: w.endDay < w.startDay ? w.startDay : w.endDay };
 }
 

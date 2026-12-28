@@ -27,6 +27,7 @@ describe("When helpers", () => {
 
   it("All day drops the times and turning it off starts from 09:00 to 10:00", () => {
     expect(withAllDay(w("2026-11-12", "09:00", "2026-11-12", "10:00"), true)).toEqual(w("2026-11-12", "", "2026-11-12", "", true));
+    expect(withAllDay(w("2026-11-12", "23:00", "2026-11-13", "00:00"), true)).toEqual(w("2026-11-12", "", "2026-11-12", "", true));
     expect(withAllDay(w("2026-11-12", "", "2026-11-12", "", true), false)).toEqual(w("2026-11-12", "09:00", "2026-11-12", "10:00"));
   });
 });
