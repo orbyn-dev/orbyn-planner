@@ -354,7 +354,6 @@ code, kbd, samp, pre, .mono, .mono-input, .mono-code, .mono-field, .fingerprint,
   .ph:not(.today-head):not(.list-head) .acts .btn { display: none; }
   .pillx.offline { height: auto; padding: var(--sp-8) var(--sp-12); border-radius: var(--r-12); font-size: var(--fs-12-5); }
   .today-stats, .cols .aside { display: none; }
-  .row.done { opacity: .55; }
   .week-fold > .kv { width: 100%; height: var(--sp-48); border: 0; border-bottom: var(--bw) solid var(--line); background: none; padding: 0; color: var(--t1); font: inherit; cursor: pointer; }
   .week-fold > .kv b { display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--t3); }
   .cols { grid-template-columns: 1fr; padding: 0 var(--sp-16); }
@@ -1161,9 +1160,6 @@ button.pillx { border: 0; }
 .board:focus-within + .board-hint { display: block; }
 .board-hint kbd { font-family: var(--mono); font-size: var(--fs-10-5); background: var(--raise); border-radius: var(--r-5); padding: var(--sp-1) var(--sp-5); color: var(--t2); }
 @media (hover: none) { .more-btn { opacity: 1; } }
-/* A task finished today stays in place, struck through and faded; the Completed section's day labels are quiet (Planner Designs v51 work-list). */
-/* The tick box stays full, as the frames draw it (lists, work-list: a white box in dark); the rest of the row fades. */
-.tbl .tr.done > :not(:first-child) { opacity: .55; }
 .bh.sub { color: var(--t3); }
 /* The Tags row (Planner Designs v51 task-panel-tags, p-row-tags): chips and a "+" in the row, and a popover of checkboxes. */
 .tags-btn { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-6); }
@@ -1415,7 +1411,8 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .tr .due { font-size: var(--fs-12); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tr .due.amber { color: var(--amber-text); font-weight: var(--fw-medium); }
 .tr .pri { font-size: var(--fs-12); color: var(--t2); white-space: nowrap; }
-.tbl .tr.done > :not(:first-child) { opacity: .55; }
+/* Finished rows go quiet through colour, not opacity: a faded t3 falls below 4.5:1, and the title is still a button. */
+.tbl .tr.done :is(.lst, .listline, .tagchip, .tag, .due, .pri) { color: var(--t3); }
 .tr.compact { min-height: var(--sp-46); align-items: center; }
 .tr.compact .tcell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; overflow: hidden; }
 /* The compact row leaves the tag chips to the open panel; the full row keeps them beside the title. */
@@ -1465,7 +1462,6 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .tcard .tc-title { display: block; padding-right: var(--sp-20); font-size: var(--fs-13); font-weight: var(--fw-regular); line-height: 18px; color: var(--t1); text-align: left; }
 .tcard .tc-meta { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; font-size: var(--fs-11-5); line-height: 16px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tcard.done .tc-title { text-decoration-color: var(--t3); }
-.tcard.done .tc-meta { opacity: .55; }
 .tcard .tc-meter { height: var(--sp-4); border-radius: var(--r-pill); background: var(--line); }
 .tcard .tc-meter i { border-radius: var(--r-pill); background: var(--t1); }
 .board-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-6); margin: var(--sp-14) 0 0; font-size: var(--fs-12); line-height: 18px; color: var(--t3); }
