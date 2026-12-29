@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 async-trait = "0.1"
-keyring = { version = "=3.6.3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+keyring = { version = "=3.6.3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 # The chat turn loop, pinned to one commit of orbyn-engineering. It has no network code: `assistant/transport.rs` holds that.
 orbyn-harness = { git = "https://github.com/orbyn-dev/orbyn-engineering", rev = "67bd349f3a07c5383bff4cd5abe024350323bbbf" }
 # Opens a web link in the system browser. tauri-plugin-opener wraps this too, but brings zbus on Linux for a feature the shell never uses.
