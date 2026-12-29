@@ -7,7 +7,7 @@ import type { Binding, EditorRequest } from "./ownerClient";
 // The public synchronous store generates optimistic identifiers. Replay the original
 // method in the owner with the same entity IDs. Only the owner generates outbox keys.
 export const methods = [
-  "addTask", "updateTask", "setDone", "deleteTask", "restoreTask", "purgeDeleted",
+  "addTask", "updateTask", "setDone", "applyMerge", "deleteTask", "restoreTask", "purgeDeleted",
   "addTag", "updateTag", "deleteTag", "restoreTag", "setTaskTag", "addList", "updateList",
   "addProject", "updateProject", "addSection", "renameSection", "moveSection", "deleteSection",
   "saveEvents", "addEvent", "updateEvent", "deleteEvent", "restoreEvent", "addCalendar", "addSubscription",
@@ -43,6 +43,8 @@ const updateFields: Partial<Record<Method, readonly string[]>> = {
   updateEvent: ["title", "calendarId", "allDay", "start", "end", "place", "notes", "profile", "colour", "people", "reminder", "repeat", "overrideOf"],
 };
 function checkUpdate(name: Method, args: unknown[]) {
+  if (name === "applyMerge" && (args.length !== 3 || !args.every(a => typeof a === "string" && a.length <= 1100)
+    || !Number.isFinite(Date.parse(String(args[2]))))) throw new CommandError("invalid_input");
   if (name.startsWith("update") && (!args[1] || typeof args[1] !== "object" || Array.isArray(args[1])
     || Object.keys(args[1]).some(k => !updateFields[name]?.includes(k)))) {
     throw new CommandError("invalid_input");

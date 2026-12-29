@@ -4,13 +4,15 @@ import { buildLedger, closeDay, recordDay, weekOf, type DayLedger, type WeekDay 
 import { usePlannerAccountId } from "./account";
 import { useMinute } from "./clock";
 import { dayPlanKey, load, parse, recent, save, subscribe } from "./dayPlanStorage";
+import { decode, engineeringKey, load as loadEngineering } from "./engineeringStorage";
 import { usePlannerSelector } from "./store";
 
 export { dayPlanKey, KEEP_DAYS, forgetDayPlan, moveDayPlanToAccount } from "./dayPlanStorage";
 
 /** Only PlannerEffects records the day. Read again in the effect so another tab's additions survive. */
 export function useRecordDay(): void {
-  const key = dayPlanKey(usePlannerAccountId());
+  const account = usePlannerAccountId();
+  const key = dayPlanKey(account);
   const tasks = usePlannerSelector((state) => state.ready ? state.tasks : null);
   const now = useMinute();
   useEffect(() => {
@@ -20,8 +22,14 @@ export function useRecordDay(): void {
     const day = dateKey(now);
     const today = recordDay(records.find((record) => record.day === day) ?? null, tasks, now);
     const kept = recent([today, ...records.filter((record) => record.day !== day)], now);
-    save(key, kept.map((record) => record.day < day ? closeDay(record, tasks) : record), raw);
-  }, [key, tasks, now]);
+    const connection = decode(loadEngineering(engineeringKey(account)));
+    const merges = new Map<string, string>();
+    for (const item of connection?.snapshot.items ?? []) {
+      const id = connection?.links.items[item.key];
+      if (id && item.state === "merged" && item.mergedAt) merges.set(id, item.mergedAt);
+    }
+    save(key, kept.map(record => record.day < day ? closeDay(record, tasks, merges) : record), raw);
+  }, [account, key, tasks, now]);
 }
 
 export function useDayPlan(): { ledger: DayLedger | null; week: WeekDay[] } {

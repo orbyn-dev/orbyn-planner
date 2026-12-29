@@ -9,6 +9,7 @@ test("startup and titlebar capabilities stay confined to the local main window",
   assert.equal("remote" in capability, false);
   assert.deepEqual(new Set(capability.permissions), new Set([
     "allow-open-link", "allow-save-export", "allow-desktop-shell", "allow-show-window",
+    "allow-engineering-connect", "allow-engineering-snapshot", "allow-engineering-disconnect",
     "allow-assistant-status",
     "allow-assistant-connect",
     "allow-assistant-models",

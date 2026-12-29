@@ -708,7 +708,7 @@ export class LocalStore implements PlannerStore {
     const wire = patches.map((p) => (p.op === "create" ? { ...p, record: storedOf(p.type, p.record) } : p));
     const send = confirmedEvents ? confirmedEvents.send : remote?.();
     // A booking or series edit is one user action. Publish it from the adapter receipt only.
-    if (!confirmedEvents) {
+    if (!confirmedEvents && !command?.merge) {
       this.applyLocal(patches, wire, at);
       this.emit();
     }
@@ -954,6 +954,12 @@ export class LocalStore implements PlannerStore {
       Object.assign(fields, repeatFields(this.task(id).repeat, repeat));
     }
     this.change(id, "update", fields);
+  }
+
+  async applyMerge(id: string, receipt: string, completedAt: string): Promise<void> {
+    this.assertReady();
+    const fields = { done: true, completedAt, updatedAt: this.nowIso() };
+    await this.commit([{ type: "task", id, op: "update", fields }], false, true, undefined, { merge: receipt });
   }
 
   setDone(id: string, done: boolean): void {

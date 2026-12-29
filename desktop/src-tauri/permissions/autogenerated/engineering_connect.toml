@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-engineering-connect"
+description = "Enables the engineering_connect command without any pre-configured scope."
+commands.allow = ["engineering_connect"]
+
+[[permission]]
+identifier = "deny-engineering-connect"
+description = "Denies the engineering_connect command without any pre-configured scope."
+commands.deny = ["engineering_connect"]

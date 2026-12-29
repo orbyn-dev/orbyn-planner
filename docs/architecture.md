@@ -83,6 +83,16 @@ A completion counts only on its local day. A repeating task also needs a complet
 
 Progress opens from the title tabs or the phone menu. Today filters the counts, marks and lists together by projects present in today's rows, including finished work outside the plan. Live rows open the task. A finished repeat has a disabled tick and Undo in the completion toast. Dropped rows have no checkbox. Week shows totals and daily counts across all projects, newest first. See [Planner Designs #1169](https://github.com/orbyn-dev/orbyn-designs/pull/1169) (`p-progress-today`, `p-progress-week`, `p-progress-phone`).
 
+### Engineering on this computer
+
+The desktop shell reads only Engineering’s planner-link.json and accepts an HTTP loopback IP and port. A connection code goes straight to the shell, which checks the read-only progress route before saving the code in the system credential store. Requests bypass proxies, refuse redirects and stop at five seconds or 1 MiB. Browser and phone planners keep their own counts.
+
+Progress, the Assistant day panel and Connected apps read on opening and every minute while visible. Only a successful read is live. A failed read keeps the last snapshot and labels its time. The snapshot and confirmed links follow the same device, account, adoption and memory rules as the day record. Disconnect removes the connection and its cache and keeps the tasks.
+
+A linked merged pull ticks an open, non-repeating task once, including when linked after merging. The tick uses the forge merge time when available, otherwise the time Planner observes the merge. The task transaction stores a local receipt alongside the tick and outbox change. Reopening never replays the same merge. Closed pulls and threads do not tick tasks. Unlinked merges with a known merge date appear separately on that local date. Truncation never implies completion.
+
+See [Planner Designs #1169](https://github.com/orbyn-dev/orbyn-designs/pull/1169) (`p-progress-links`, `p-progress-unlinked`, `p-progress-offline`, `p-progress-today`, `p-set-connected-apps*`).
+
 ### Assistant and local chats
 
 Assistant opens from the title tabs or the phone menu. It answers from Planner using fixed rules and visible calendars only. No model or external service is involved. The day panel reads the same day record as Progress and folds below 1024 px of content width. Review can move or drop open tasks with Undo. Repeating tasks open their panel. A proposal changes the planner only on Apply. Only the latest proposal from this visit can be edited or undone.
