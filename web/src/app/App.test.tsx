@@ -35,7 +35,7 @@ describe("navigation", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Tasks", "Calendar", "Projects", "Progress",
+      "Today", "Assistant", "Tasks", "Calendar", "Projects", "Progress",
     ]);
     expect(nav.closest(".topbar")).not.toBeNull();
     const side = within(screen.getByRole("complementary"));
@@ -54,7 +54,7 @@ describe("navigation", () => {
     expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     const sidebar = screen.getByRole("navigation", { name: "Settings" });
     expect(within(sidebar).getAllByRole("button").filter((button) => button.getAttribute("aria-label") !== "Back to the main navigation").map((button) => button.textContent)).toEqual([
-      "Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy",
+      "Account", "Planning", "Assistant", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy",
     ]);
     expect(within(sidebar).getByRole("button", { name: "Planning" })).toHaveAttribute("aria-current", "true");
     await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
@@ -119,7 +119,7 @@ describe("phone tab bar and menu", () => {
     expect(within(tabs).queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  it("reaches Notifications, Projects, Progress and Settings from the round button in the Today header", async () => {
+  it("reaches Notifications, Assistant, Projects, Progress and Settings from the round button in the Today header", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     try {
       render(<App />);
@@ -127,7 +127,7 @@ describe("phone tab bar and menu", () => {
       expect(button).toHaveTextContent("SA");
       await userEvent.click(button);
       const sheet = screen.getByRole("dialog", { name: "Menu" });
-      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Projects", "Progress", "Settings"]);
+      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Assistant", "Projects", "Progress", "Settings"]);
       await userEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
       expect(window.location.pathname).toBe("/settings");
       expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { deviceDataAnswer, hasPlannerData, rememberDeviceDataAnswer } from "../../data/local/deviceData";
+import { moveChatsToAccount } from "../../state/assistantChats";
 import { moveFollowedToAccount } from "../../state/followedChoice";
 import { moveDayPlanToAccount } from "../../state/dayPlan";
 import { closeDevicePlanner, plannerFor, removeDevicePlanner } from "../../data/local/planners";
@@ -44,6 +45,7 @@ export function DeviceDataOffer({ accountId }: { accountId: string }) {
         await account.ready;
         const device = await plannerFor(null).prepareSync();
         await account.adopt(device);
+        await moveChatsToAccount(accountId);
         await removeDevicePlanner();
         moveFollowedToAccount(accountId);
         moveDayPlanToAccount(accountId);

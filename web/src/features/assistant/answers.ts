@@ -1,25 +1,15 @@
+import type { FocusAnswer, ProgressAnswer } from "../../core/planner/assistant";
 import { dateKey, makeDue } from "../../core/planner/dates";
 import type { DayLedger, LedgerRow } from "../../core/planner/dayLedger";
 import type { Occurrence } from "../../core/planner/occurrences";
 import { addWall, wallMinutes } from "../../core/planner/wall";
 
+export type { FocusAnswer, ProgressAnswer } from "../../core/planner/assistant";
+
 export const UNKNOWN_ANSWER = {
   text: "I can’t answer that yet. Try one of these.",
   prompts: ["What should I finish before 6?", "Plan tomorrow and remind me", "How am I doing?", "Review my day"],
 } as const;
-
-export interface FocusAnswer {
-  minutesFree: number | null;
-  first: LedgerRow[];
-  canWait: LedgerRow[];
-}
-
-export interface ProgressAnswer {
-  planned: number;
-  done: number;
-  left: number;
-  byProject: { projectId: string | null; planned: number; done: number }[];
-}
 
 function freeMinutes(events: readonly Occurrence[], start: string, limit: string): number {
   const timed = events.filter((event) => !event.allDay && event.end > start && event.start < limit);

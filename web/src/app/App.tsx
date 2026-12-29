@@ -54,6 +54,7 @@ const loadTasks = () => import("../features/tasks/TasksPage").then((m) => ({ def
 const loadCalendar = () => import("../features/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage }));
 const loadLists = () => import("../features/lists/ListsPage").then((m) => ({ default: m.ListsPage }));
 const loadProjects = () => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage }));
+const loadAssistant = () => import("../features/assistant/AssistantPage").then((m) => ({ default: m.AssistantPage }));
 const loadProgress = () => import("../features/progress/ProgressPage").then((m) => ({ default: m.ProgressPage }));
 const loadProject = () => import("../features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage }));
 const loadNotifications = () => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }));
@@ -66,13 +67,14 @@ const PAGES: Record<string, () => ReactNode> = {
   "/calendar": () => <LazyRoute key="loadCalendar" load={loadCalendar} pageProps={{}} />,
   "/lists": () => <LazyRoute key="loadLists" load={loadLists} pageProps={{}} />,
   "/projects": () => <LazyRoute key="loadProjects" load={loadProjects} pageProps={{}} />,
+  "/assistant": () => <LazyRoute key="loadAssistant" load={loadAssistant} pageProps={{}} />,
   "/progress": () => <LazyRoute key="loadProgress" load={loadProgress} pageProps={{}} />,
   "/notifications": () => <LazyRoute key="loadNotifications" load={loadNotifications} pageProps={{}} />,
   "/settings": () => <LazyRoute key="loadSettings" load={loadSettings} pageProps={{}} />,
   "/completed": () => <LazyRoute key="loadCompleted" load={loadCompleted} pageProps={{}} />,
 };
 
-/** The phone menu (p-phone-menu): Notifications with its unread count, Projects, Progress and Settings, then who is signed in and the sync state. */
+/** The phone menu (p-phone-menu): Notifications with its unread count, Assistant, Projects, Progress and Settings, then who is signed in and the sync state. */
 function PhoneMenu({ onClose }: { onClose: () => void }) {
   const unread = useUnreadNotifications();
   const ref = useRef<HTMLDivElement>(null);

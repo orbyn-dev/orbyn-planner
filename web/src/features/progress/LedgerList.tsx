@@ -19,23 +19,32 @@ function status(row: LedgerRow, current: Status) {
 interface LedgerListProps {
   title: string;
   rows: readonly LedgerRow[];
+  compact?: boolean;
+  before?: ReactNode;
   actions?: (row: LedgerRow) => ReactNode;
 }
 
-export function LedgerList({ title, rows, actions }: LedgerListProps): ReactNode {
+export function LedgerList({ title, rows, actions, compact, before }: LedgerListProps): ReactNode {
   const ui = useUi();
   const tasks = usePlannerSelector((state) => state.tasks);
   const projects = usePlannerSelector((state) => state.projects);
   const byId = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
-  if (!rows.length) return null;
+  if (!rows.length && !before) return null;
   return (
     <section>
-      <h2 className="ledger-heading">{title} <small>{rows.length}</small></h2>
+      <h2 className="ledger-heading">{title} {!before && <small>{rows.length}</small>}</h2>
+      {before}
       <ul aria-label={title}>
         {rows.map((row) => {
           const task = row.state === "dropped" ? null : byId.get(row.taskId);
           const project = projects.find((p) => p.id === row.projectId);
-          const label = (
+          const time = row.doneAt ? formatTime(new Date(row.doneAt)) : row.due?.slice(11) || "Any";
+          const label = compact && (row.state === "open" || row.state === "done") ? (
+            <>
+              <small>{time}</small>
+              <span>{row.title}</span>
+            </>
+          ) : (
             <>
               <span>{row.title}</span>
               <small className="ledger-meta">
