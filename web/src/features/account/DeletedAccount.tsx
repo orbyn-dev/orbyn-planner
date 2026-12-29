@@ -4,6 +4,7 @@ import { deletedAccount, type DeletedAccount } from "../../data/account/deletedA
 import { deletionDay } from "../../state/deletionNotice";
 import type { AuthServices } from "../../state/services/auth";
 import { forgetFollowed } from "../../state/followedChoice";
+import { forgetDayPlan } from "../../state/dayPlan";
 import { forgetProtectionNotice } from "../../state/protectionNotice";
 import { BusyButton } from "../../ui/primitives/BusyButton";
 import { Icon } from "../../ui/primitives/Icon";
@@ -74,6 +75,7 @@ export function DeletedAccountScreen({ account, services, onLeave }: { account: 
       forgetProtectionNotice(account.accountId);
       forgetDeviceDataAnswer(account.accountId);
       forgetFollowed(account.accountId);
+      forgetDayPlan(account.accountId);
       deletedAccount.update({ phase: "final" });
     } catch {
       deletedAccount.update({ phase: "remove-failed" });
