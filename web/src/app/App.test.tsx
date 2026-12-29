@@ -35,7 +35,7 @@ describe("navigation", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Tasks", "Calendar", "Projects",
+      "Today", "Tasks", "Calendar", "Projects", "Progress",
     ]);
     expect(nav.closest(".topbar")).not.toBeNull();
     const side = within(screen.getByRole("complementary"));
@@ -119,7 +119,7 @@ describe("phone tab bar and menu", () => {
     expect(within(tabs).queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  it("reaches Notifications, Projects and Settings from the round button in the Today header", async () => {
+  it("reaches Notifications, Projects, Progress and Settings from the round button in the Today header", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     try {
       render(<App />);
@@ -127,7 +127,7 @@ describe("phone tab bar and menu", () => {
       expect(button).toHaveTextContent("SA");
       await userEvent.click(button);
       const sheet = screen.getByRole("dialog", { name: "Menu" });
-      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Projects", "Settings"]);
+      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Projects", "Progress", "Settings"]);
       await userEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
       expect(window.location.pathname).toBe("/settings");
       expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument();

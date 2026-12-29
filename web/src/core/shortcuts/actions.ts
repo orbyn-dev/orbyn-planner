@@ -22,6 +22,7 @@ export const SHORTCUT_ACTIONS = [
   { id: "inbox", group: "go", label: "Inbox", binding: "meta+5" },
   { id: "lists", group: "go", label: "All lists", binding: "meta+6" },
   { id: "notifications", group: "go", label: "Notifications", binding: "meta+7" },
+  { id: "progress", group: "go", label: "Progress", binding: "meta+9" },
   { id: "completed", group: "go", label: "Completed and deleted", binding: "shift+meta+d" },
   { id: "settings", group: "go", label: "Settings", binding: "meta+," },
   { id: "back", group: "go", label: "Back", binding: "meta+[" },

@@ -21,6 +21,7 @@ import { AuthProvider, useAuth, usePlannerAccountId } from "../state/account";
 import type { AuthServices } from "../state/services/auth";
 import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
+import { useRecordDay } from "../state/dayPlan";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
 import { initialsOf } from "../lib/initials";
@@ -53,6 +54,7 @@ const loadTasks = () => import("../features/tasks/TasksPage").then((m) => ({ def
 const loadCalendar = () => import("../features/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage }));
 const loadLists = () => import("../features/lists/ListsPage").then((m) => ({ default: m.ListsPage }));
 const loadProjects = () => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage }));
+const loadProgress = () => import("../features/progress/ProgressPage").then((m) => ({ default: m.ProgressPage }));
 const loadProject = () => import("../features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage }));
 const loadNotifications = () => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }));
 const loadSettings = () => loadSettingsPage().then((m) => ({ default: m.SettingsPage }));
@@ -64,12 +66,13 @@ const PAGES: Record<string, () => ReactNode> = {
   "/calendar": () => <LazyRoute key="loadCalendar" load={loadCalendar} pageProps={{}} />,
   "/lists": () => <LazyRoute key="loadLists" load={loadLists} pageProps={{}} />,
   "/projects": () => <LazyRoute key="loadProjects" load={loadProjects} pageProps={{}} />,
+  "/progress": () => <LazyRoute key="loadProgress" load={loadProgress} pageProps={{}} />,
   "/notifications": () => <LazyRoute key="loadNotifications" load={loadNotifications} pageProps={{}} />,
   "/settings": () => <LazyRoute key="loadSettings" load={loadSettings} pageProps={{}} />,
   "/completed": () => <LazyRoute key="loadCompleted" load={loadCompleted} pageProps={{}} />,
 };
 
-/** The phone menu (p-phone-menu): Notifications with its unread count, Projects and Settings, then who is signed in and the sync state. */
+/** The phone menu (p-phone-menu): Notifications with its unread count, Projects, Progress and Settings, then who is signed in and the sync state. */
 function PhoneMenu({ onClose }: { onClose: () => void }) {
   const unread = useUnreadNotifications();
   const ref = useRef<HTMLDivElement>(null);
@@ -119,6 +122,7 @@ function PhoneMenu({ onClose }: { onClose: () => void }) {
 function PlannerEffects() {
   const ui = useUi();
   useSubscriptionRefresh();
+  useRecordDay();
   useReminders((message) => ui.showToast(message));
   return null;
 }

@@ -2848,3 +2848,65 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
   }
   .card.popover.row-pop > * { flex-shrink: 0; } /* a long menu scrolls; its search box keeps its height */
 }
+
+/* Planner Designs p-progress-today, p-progress-week and p-progress-phone. */
+.progress-page { background: var(--main); }
+.progress-page, .ledger-week { font-variant-numeric: tabular-nums; }
+.progress-page header, .progress-page header > div, .progress-filters, .progress-counts, .ledger-heading, .ledger-row, .ledger-label {
+  display: flex; align-items: center; gap: var(--sp-8);
+}
+.progress-page header { flex: none; min-height: var(--sp-52); padding: 0 var(--sp-20); border-bottom: var(--bw) solid var(--line); }
+.progress-page header > div:first-child { flex: 1; flex-wrap: wrap; row-gap: 0; }
+.progress-page h1 { font-size: var(--fs-18); font-weight: var(--fw-medium); }
+.progress-page small, .ledger-row small, .ledger-heading small { font-size: var(--fs-12); color: var(--t2); }
+.progress-page .progress-switch { gap: var(--sp-6); }
+.progress-switch button, .progress-filters button {
+  min-height: var(--sp-28); padding: 0 var(--sp-8); border: 0; border-radius: var(--r-6); background: transparent; overflow-wrap: anywhere;
+}
+.progress-switch button { border: var(--bw) solid var(--line2); }
+:is(.progress-switch, .progress-filters) button:is(:hover, [aria-pressed="true"]) { background: var(--sel); }
+.progress-content { flex: 1; overflow: auto; padding: var(--sp-16) var(--sp-24); }
+.progress-content .pg-empty { min-height: min(100%, var(--sp-440)); align-items: center; padding: var(--sp-12); }
+.progress-filters, .progress-counts, .progress-marks { flex-wrap: wrap; }
+.progress-counts { gap: var(--sp-36); margin: var(--sp-16) 0 var(--sp-8); }
+.progress-counts h2 { display: flex; align-items: baseline; gap: var(--sp-8); font: inherit; }
+.progress-counts strong { font-size: var(--fs-24); font-weight: var(--fw-medium); }
+.progress-marks { display: flex; gap: var(--sp-4); margin-bottom: var(--sp-12); }
+.progress-marks i { flex: 1; min-width: var(--sp-4); height: var(--sp-6); border-radius: var(--r-3); background: var(--sel); }
+.progress-marks .filled { background: var(--t1); }
+.ledger-heading { justify-content: space-between; min-height: var(--sp-32); margin-top: var(--sp-10); font-size: var(--fs-12); font-weight: var(--fw-semibold); }
+.ledger-row { min-height: var(--sp-32); border-top: var(--bw) solid var(--line); }
+.ledger-row input.check { width: var(--sp-15); height: var(--sp-15); border-radius: var(--r-3); }
+.ledger-row input.check:not(:checked) { border: var(--bw) solid var(--t2); }
+.ledger-row input.check:disabled:checked { background: var(--t2); border-color: var(--t2); cursor: default; }
+.ledger-label {
+  flex: 1; min-width: 0; align-self: stretch; flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere;
+  background: transparent; border: 0; padding: 0; text-align: left;
+}
+.ledger-meta { display: contents; }
+.ledger-meta span:last-child { margin-left: auto; }
+.ledger-week { width: 100%; border-collapse: collapse; text-align: right; }
+.ledger-week :is(td, th) { border-bottom: var(--bw) solid var(--line); height: var(--sp-44); font-weight: var(--fw-regular); }
+.ledger-week th:first-child { text-align: left; }
+.ledger-week :is(thead, td[colspan]) { color: var(--t2); }
+
+@media (max-width: 900px) {
+  .progress-content { padding-block: var(--sp-8); }
+}
+@media (max-width: 767px) {
+  .progress-page header { flex-wrap: wrap; padding: 0 var(--sp-12); gap: 0; border-bottom: 0; }
+  .progress-page header > div:first-child { flex-basis: 100%; min-height: var(--sp-52); border-bottom: var(--bw) solid var(--line); }
+  .progress-page header small { width: 100%; }
+  .progress-page .progress-switch { margin-top: var(--sp-8); background: var(--raise); border-radius: var(--r-9); padding: var(--sp-2); gap: var(--sp-2); }
+  .progress-switch button { border: 0; border-radius: var(--r-7); padding: 0 var(--sp-10); font-size: var(--fs-12); color: var(--t3); min-height: var(--sp-24); }
+  .progress-switch button[aria-pressed="true"] { background: var(--main); color: var(--t1); box-shadow: var(--ring-1); }
+  .progress-content { padding-inline: var(--sp-12); }
+  .progress-filters { gap: var(--sp-6); padding-bottom: var(--sp-8); }
+  .progress-filters button { background: var(--raise); color: var(--t2); font-size: var(--fs-12); padding: 0 var(--sp-11); border-radius: var(--r-pill); }
+  .progress-filters button[aria-pressed="true"] { background: var(--btn); color: var(--btnt); }
+  .progress-counts { gap: var(--sp-24); margin-top: var(--sp-6); }
+  .ledger-heading { margin-top: 0; min-height: var(--sp-24); }
+  .ledger-row { min-height: var(--sp-44); }
+  .ledger-meta { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: auto; }
+  .ledger-meta span + span::before { content: "\00b7"; margin-right: var(--sp-4); }
+}

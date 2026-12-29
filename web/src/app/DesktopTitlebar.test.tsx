@@ -117,7 +117,7 @@ describe("Windows title row with tabs", () => {
     const app = publish({ path: "/projects/garden", due: 5, unread: 2 });
     render(<DesktopTitlebar />);
     const tabs = within(screen.getByRole("navigation", { name: "Primary" }));
-    expect(tabs.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Tasks, 5 due", "Calendar", "Projects"]);
+    expect(tabs.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Tasks, 5 due", "Calendar", "Projects", "Progress"]);
     expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
     await userEvent.click(tabs.getByRole("link", { name: "Calendar" }));
     expect(app.navigate).toHaveBeenLastCalledWith("/calendar");
