@@ -21,6 +21,7 @@ import { AuthProvider, useAuth, usePlannerAccountId } from "../state/account";
 import type { AuthServices } from "../state/services/auth";
 import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
+import { useRecordDay } from "../state/dayPlan";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
 import { initialsOf } from "../lib/initials";
@@ -119,6 +120,7 @@ function PhoneMenu({ onClose }: { onClose: () => void }) {
 function PlannerEffects() {
   const ui = useUi();
   useSubscriptionRefresh();
+  useRecordDay();
   useReminders((message) => ui.showToast(message));
   return null;
 }
