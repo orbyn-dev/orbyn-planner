@@ -4,10 +4,10 @@ import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } fr
 import { Icon } from "../../ui/primitives/Icon";
 import type { IconName } from "../../ui/primitives/icons";
 
-export const SETTINGS_CATEGORIES = ["Account", "Planning", "Shortcuts", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
+export const SETTINGS_CATEGORIES = ["Account", "Planning", "Assistant", "Shortcuts", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
 export const SETTINGS_ICONS: Record<SettingsCategory, IconName> = {
-  Account: "user", Planning: "clock", Shortcuts: "keyboard", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
+  Account: "user", Planning: "clock", Assistant: "chat", Shortcuts: "keyboard", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
 };
 
 export const filterCategories = (find: string): SettingsCategory[] =>

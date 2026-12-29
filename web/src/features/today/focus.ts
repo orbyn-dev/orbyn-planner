@@ -1,7 +1,10 @@
-import { PRIORITIES, type Project, type Task } from "../../core/planner/types";
-import { compareDue, dateKey, dueDayKey, isOverdue } from "../../core/planner/dates";
+import type { Project, Task } from "../../core/planner/types";
+import { dateKey, dueDayKey, isOverdue } from "../../core/planner/dates";
 import { statusOf } from "../../core/planner/taskStatus";
+import { byTies } from "../../core/planner/taskOrder";
 import { daysBetween } from "../../core/planner/wall";
+
+export { byTies };
 
 export type FocusReason = "late_project" | "in_progress" | "late" | "due_today" | "next_project";
 
@@ -22,10 +25,6 @@ export const daysLate = (due: string, now: Date): number => Math.max(0, daysBetw
 interface Candidate extends FocusItem {
   rank: number;
 }
-
-/** Within a rule, and for the Next task on a project card: the earlier due date (undated last), then higher priority, title and id. */
-export const byTies = (a: Task, b: Task) =>
-  compareDue(a.due, b.due) || PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
 
 /** The first of rules 1 to 5 that the task matches, or null. */
 function match(task: Task, project: Project | undefined, today: string, now: Date): Candidate | null {

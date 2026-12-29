@@ -3,7 +3,9 @@ import { useNow } from "../../state/clock";
 import { deletedAccount, type DeletedAccount } from "../../data/account/deletedAccount";
 import { deletionDay } from "../../state/deletionNotice";
 import type { AuthServices } from "../../state/services/auth";
+import { forgetChats } from "../../state/assistantChats";
 import { forgetFollowed } from "../../state/followedChoice";
+import { forgetDayPlan } from "../../state/dayPlan";
 import { forgetProtectionNotice } from "../../state/protectionNotice";
 import { BusyButton } from "../../ui/primitives/BusyButton";
 import { Icon } from "../../ui/primitives/Icon";
@@ -69,11 +71,13 @@ export function DeletedAccountScreen({ account, services, onLeave }: { account: 
     // The button shows Removing… first (after 400 ms); if the removal is still going after twice that, the screen for it replaces the buttons.
     const slow = setTimeout(() => deletedAccount.update({ phase: "removing" }), motionMs("wait") * 2);
     try {
+      await forgetChats(account.accountId);
       await removeAccountPlanner(account.accountId);
       await forgetDeviceOf(services, account.accountId);
       forgetProtectionNotice(account.accountId);
       forgetDeviceDataAnswer(account.accountId);
       forgetFollowed(account.accountId);
+      forgetDayPlan(account.accountId);
       deletedAccount.update({ phase: "final" });
     } catch {
       deletedAccount.update({ phase: "remove-failed" });

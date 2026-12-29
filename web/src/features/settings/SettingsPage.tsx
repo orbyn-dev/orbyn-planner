@@ -1,3 +1,6 @@
+import { usePlannerAccountId } from "../../state/account";
+import { deleteAllChats, useChats } from "../../state/assistantChats";
+import { Modal } from "../../ui/primitives/Modal";
 import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { ProtectionSettings } from "../account";
@@ -163,6 +166,8 @@ export function SettingsPage() {
               </div>
               <InstallHint />
             </>
+          ) : category === "Assistant" ? (
+            <ChatSettings />
           ) : category === "Shortcuts" ? (
             <ShortcutsSettings />
           ) : category === "Account" ? (
@@ -194,5 +199,37 @@ export function SettingsPage() {
       </div>
       </div>
     </div>
+  );
+}
+
+function ChatSettings() {
+  const account = usePlannerAccountId();
+  const { chats, ready, saved } = useChats(account);
+  const [confirm, setConfirm] = useState(false);
+  const [failure, setFailure] = useState(false);
+  const count = chats.length;
+  return (
+    <>
+      <div className="bh"><b>Chats</b></div>
+      <div className="card">
+        <div className="ap-line"><span>Saved chats <small>Kept on this device</small></span>{ready && count}</div>
+        <div className="ap-line">
+          <span>Delete all chats</span>
+          <button className="ghost red" aria-label="Delete all chats" disabled={!count} onClick={() => setConfirm(true)}>Delete</button>
+        </div>
+        {(!saved || failure) && <p className="red-text" role="alert">{failure ? "Couldn’t delete chats." : "This chat isn’t saved on this device."}</p>}
+      </div>
+      {confirm && <Modal label="Delete all chats" onClose={() => setConfirm(false)}>
+        <p>Delete all {count} {count === 1 ? "chat" : "chats"}? This cannot be undone.</p>
+        <div className="ap-actions">
+          <button className="ghost" onClick={() => setConfirm(false)}>Cancel</button>
+          <button className="danger" onClick={async () => {
+            setConfirm(false);
+            setFailure(false);
+            try { await deleteAllChats(account); } catch { setFailure(true); }
+          }}>Delete</button>
+        </div>
+      </Modal>}
+    </>
   );
 }

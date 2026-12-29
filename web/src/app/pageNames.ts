@@ -6,6 +6,8 @@ const names: Record<string, string> = {
   "/calendar": "Calendar",
   "/lists": "Lists",
   "/projects": "Projects",
+  "/assistant": "Assistant",
+  "/progress": "Progress",
   "/notifications": "Notifications",
   "/completed": "Completed and deleted",
   "/settings": "Settings",
