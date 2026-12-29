@@ -33,7 +33,7 @@ export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; 
       router.navigate(path);
     };
     switch (id) {
-      case "today": case "tasks": case "calendar": case "projects":
+      case "today": case "tasks": case "calendar": case "projects": case "progress":
       case "lists": case "notifications": case "completed": case "settings":
         return () => router.navigate(`/${id}`);
       case "back": return router.canGoBack ? router.back : undefined;
