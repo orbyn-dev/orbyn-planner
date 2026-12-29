@@ -9,6 +9,14 @@ test("startup and titlebar capabilities stay confined to the local main window",
   assert.equal("remote" in capability, false);
   assert.deepEqual(new Set(capability.permissions), new Set([
     "allow-open-link", "allow-save-export", "allow-desktop-shell", "allow-show-window",
+    "allow-assistant-status",
+    "allow-assistant-connect",
+    "allow-assistant-models",
+    "allow-assistant-choose-model",
+    "allow-assistant-disconnect",
+    "allow-assistant-send",
+    "allow-assistant-tool-result",
+    "allow-assistant-stop",
     "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize",
   ]));
 });

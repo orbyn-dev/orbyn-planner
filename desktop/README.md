@@ -1,6 +1,6 @@
 # Orbyn Planner desktop
 
-A thin Tauri 2 shell around the web app in `../web`: one window, the standard menus, and the window's size and position remembered. Its local main page can open a link (`open_link`), save an export through the system dialog (`save_export`), reveal its window after parsing the splash (`show_window`), and operate the narrow Windows title-bar controls (`desktop_shell`). It has no network code; the page talks to the engine itself.
+A thin Tauri 2 shell around the web app in `../web`: one window, the standard menus, and the window's size and position remembered. Its local main page can open a link (`open_link`), save an export through the system dialog (`save_export`), reveal its window after parsing the splash (`show_window`), and operate the narrow Windows title-bar controls (`desktop_shell`). The page talks to the planner engine itself. For optional Assistant chat the shell contacts only the selected provider and keeps the API key in the system credential store on this computer (service `dev.orbyn.planner.assistant.v1`). A loopback server needs no key. On Linux the credential store uses Secret Service over D-Bus, so a Linux build also needs the D-Bus development package (`libdbus-1-dev` on Debian and Ubuntu).
 
 ## Needs
 

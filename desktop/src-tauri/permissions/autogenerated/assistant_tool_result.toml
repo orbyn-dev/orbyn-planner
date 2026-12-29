@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assistant-tool-result"
+description = "Enables the assistant_tool_result command without any pre-configured scope."
+commands.allow = ["assistant_tool_result"]
+
+[[permission]]
+identifier = "deny-assistant-tool-result"
+description = "Denies the assistant_tool_result command without any pre-configured scope."
+commands.deny = ["assistant_tool_result"]
