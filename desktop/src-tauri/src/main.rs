@@ -356,6 +356,8 @@ fn main() {
 }
 
 #[cfg(test)]
+mod assistant;
+#[cfg(test)]
 mod desktop_shell_tests;
 
 #[cfg(test)]
