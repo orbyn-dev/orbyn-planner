@@ -61,7 +61,7 @@ pub async fn fixture(responses: Vec<(u16, &str)>) -> Fixture {
         std::process::id(),
         addr.port()
     ));
-    fs::create_dir(&dir).unwrap();
+    fs::create_dir_all(&dir).unwrap();
     let path = dir.join("assistant.json");
     let store = Arc::new(Fake::default());
     let mut engine = Engine::new(path.clone(), store.clone());
