@@ -15,6 +15,7 @@ const loadIdentity = vi.fn();
 const forgetNotice = vi.fn();
 const forgetAnswer = vi.fn();
 const forgetFollowed = vi.fn();
+const forgetDayPlan = vi.fn();
 const exists = vi.fn();
 vi.mock("../../data/local/planners", () => ({
   accountPlannerExists: () => exists(),
@@ -24,6 +25,7 @@ vi.mock("../../data/local/planners", () => ({
 }));
 vi.mock("../../state/protectionNotice", () => ({ forgetProtectionNotice: (...a: unknown[]) => forgetNotice(...a) }));
 vi.mock("../../state/followedChoice", () => ({ forgetFollowed: (...a: unknown[]) => forgetFollowed(...a) }));
+vi.mock("../../state/dayPlan", () => ({ forgetDayPlan: (...a: unknown[]) => forgetDayPlan(...a) }));
 vi.mock("../../data/local/deviceData", () => ({ forgetDeviceDataAnswer: (...a: unknown[]) => forgetAnswer(...a) }));
 vi.mock("../export/save", () => ({ saveFile: (...a: unknown[]) => save(...a) }));
 vi.mock("../export/exportJson", () => ({ exportJson: () => "x".repeat(2400) }));
@@ -53,6 +55,7 @@ beforeEach(() => {
   forgetNotice.mockReset();
   forgetAnswer.mockReset();
   forgetFollowed.mockReset();
+  forgetDayPlan.mockReset();
   exists.mockReset().mockResolvedValue(true);
   onLeave.mockReset();
 });
@@ -157,6 +160,7 @@ describe("the account was deleted: choose, export, remove", () => {
     expect(forgetNotice).toHaveBeenCalledWith("acct-1"); // everything this browser kept for the account goes with it
     expect(forgetAnswer).toHaveBeenCalledWith("acct-1");
     expect(forgetFollowed).toHaveBeenCalledWith("acct-1");
+    expect(forgetDayPlan).toHaveBeenCalledWith("acct-1");
     expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Create a new account", "Sign in with another account"]);
   });
 
