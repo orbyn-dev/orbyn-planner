@@ -2932,6 +2932,18 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-thread > :not(.ap-center) { flex: none; }
 .ap-center { align-items: center; justify-content: safe center; gap: var(--sp-12); min-height: min-content; }
 .ap-center .ghost { min-height: var(--sp-36); padding: 0 var(--sp-16); }
+.ap-answer { white-space: pre-wrap; }
+.ap-caret { display: inline-block; vertical-align: middle; width: var(--sp-6); height: var(--sp-15); background: var(--t1); }
+.ap-line.ap-failure { flex-wrap: wrap; color: var(--red); background: var(--red-bg); padding: var(--sp-10); margin: var(--sp-8) 0; border-radius: var(--r-8); }
+.ap-failure .ghost { color: var(--t1); background: var(--main); }
+.ap-model .ap-line { flex-wrap: wrap; }
+.ap-model .field { width: auto; max-width: 70%; min-width: 0; }
+.ap-model .ap-line > span { white-space: nowrap; min-width: max-content; }
+.ap-model .ap-line button { padding-inline: var(--sp-8); }
+@media (max-width: 767px) {
+  .ap-model .ap-line :is(button, .field) { min-height: var(--sp-44); }
+  .ap-line.ap-failure > span { flex-basis: 100%; }
+}
 .ap-ask { white-space: pre-wrap; align-self: flex-end; max-width: 100%; background: var(--raise); padding: var(--sp-10) var(--sp-16); border-radius: var(--r-14); margin: var(--sp-12) 0; }
 .ap-line, .ap-actions, .ap-field, .ap-reminder { display: flex; align-items: center; gap: var(--sp-6); }
 .ap-line { min-height: var(--sp-40); }

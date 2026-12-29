@@ -9,7 +9,7 @@ export type ChatAnswer =
   | { kind: "review"; day: string; ledger?: DayLedger; week?: WeekDay[] }
   | { kind: "proposal"; value: Proposal; state: ProposalState }
   | { kind: "unknown" }
-  | { kind: "text"; steps: string[]; text: string; end: "done" | "stopped" | "failed";
+  | { kind: "text"; error?: string; settings?: boolean; steps: string[]; text: string; end: "done" | "stopped" | "failed";
       proposal: { value: Proposal; state: ProposalState } | null };
 export interface ChatMessage { id: string; at: string; ask: string; answer: ChatAnswer | null }
 export interface Chat { id: string; name: string; createdAt: string; updatedAt: string; messages: ChatMessage[] }
@@ -57,7 +57,8 @@ function answer(a: unknown) {
       && (a.week === undefined || list(a.week, d => object(d) && date(d.day)
         && ((count(d.planned) && count(d.done)) || (d.planned === null && d.done === null))));
     case "proposal": return proposal(a);
-    case "text": return list(a.steps, string) && string(a.text) && (a.end === "done" || a.end === "stopped" || a.end === "failed")
+    case "text": return (a.error === undefined || string(a.error)) && (a.settings === undefined || typeof a.settings === "boolean")
+      && list(a.steps, string) && string(a.text) && (a.end === "done" || a.end === "stopped" || a.end === "failed")
       && (a.proposal === null || proposal(a.proposal));
     default: return false;
   }

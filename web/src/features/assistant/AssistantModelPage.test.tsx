@@ -1,0 +1,258 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as account from "../../state/account";
+import { useChats } from "../../state/assistantChats";
+import { assistantShell } from "../../testing/assistantShell";
+import { openToday, showToday } from "../../testing/openToday";
+import { UNKNOWN_ANSWER } from "./answers";
+
+beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const prompt = "Ask anything, or type / for commands";
+const question = "Which one matters most?";
+const log = () => within(screen.getByRole("log"));
+const input = () => screen.getByLabelText("Ask about your day");
+const button = (name: string) => screen.getByRole("button", { name });
+const click = (name: string) => fireEvent.click(button(name));
+const go = (name: string) => fireEvent.click(screen.getByRole("link", { name }));
+function enter(text: string) {
+  fireEvent.change(input(), { target: { value: text } });
+  fireEvent.keyDown(input(), { key: "Enter" });
+}
+async function open() {
+  const shell = assistantShell();
+  const store = await openToday();
+  go("Assistant");
+  await screen.findByRole("log");
+  await screen.findByPlaceholderText(prompt);
+  return { shell, store };
+}
+
+it("shows no model on the Assistant page", async () => {
+  const { shell } = await open();
+  expect(document.body.innerHTML).not.toContain("private-model");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  for (const ask of [...UNKNOWN_ANSWER.prompts, "Add lunch", "Remind me to review"]) {
+    enter(ask);
+    await log().findByText(ask);
+  }
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+});
+
+it("says to use the computer in a browser", async () => {
+  await openToday();
+  go("Assistant");
+  await screen.findByRole("log");
+  expect(log().getByText("To ask anything, use Planner on your computer. These four work here.")).toBeVisible();
+  expect(screen.queryByText("Open settings")).toBeNull();
+});
+
+it("sends nothing before choosing a model and refreshes after settings changes", async () => {
+  const shell = assistantShell(false);
+  let connected = false;
+  let saved = false;
+  shell.invoke.mockImplementation(async (name) => {
+    if (name === "assistant_status") return { connected, provider: saved ? "openai" : null, model: connected ? "m" : null };
+    if (name === "assistant_connect") saved = true;
+    if (name === "assistant_models" || name === "assistant_connect") return ["m"];
+    if (name === "assistant_choose_model") connected = true;
+    if (name === "assistant_disconnect") saved = connected = false;
+    return null;
+  });
+  await openToday();
+  go("Assistant");
+  await screen.findByRole("log");
+  const hint = "Connect a model to ask anything. These four work without one.";
+  expect(log().getByText(hint)).toBeVisible();
+  click("Open settings");
+  fireEvent.change(await screen.findByLabelText("Provider"), { target: { value: "openai" } });
+  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "test" } });
+  click("Save");
+  await screen.findByText("Saved on this computer");
+  go("Assistant");
+  await screen.findByText(hint);
+  enter(question);
+  await log().findByText(UNKNOWN_ANSWER.text);
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+  click("Open settings");
+  await screen.findByText("m");
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "m" } });
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("m"));
+  go("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  go("Settings");
+  click("Assistant");
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+  await screen.findByText("Choose");
+  go("Assistant");
+  await screen.findByPlaceholderText("Ask about your day, or type /");
+  await screen.findByText(hint);
+});
+
+it("shows an answer as plain text", async () => {
+  const { shell } = await open();
+  enter(question);
+  await log().findByText(question);
+  const delta = "<img src=x> [a](https://example.com)";
+  act(() => shell.emit(0, { type: "text", delta }));
+  expect(log().getByText(delta)).toBeVisible();
+  expect(screen.getByRole("log").querySelector("img,a")).toBeNull();
+  expect(screen.getByRole("log")).toHaveAttribute("aria-live", "off");
+  act(() => shell.emit(1, { type: "done" }));
+  expect(await screen.findByText("Answer complete.")).toHaveAttribute("role", "status");
+});
+
+it("stop keeps what was written", async () => {
+  const { shell } = await open();
+  fireEvent.change(input(), { target: { value: question } });
+  button("Send").focus();
+  click("Send");
+  expect(button("Stop")).toHaveFocus();
+  await log().findByText(question);
+  act(() => shell.emit(0, { type: "text", delta: "First" }));
+  click("Stop");
+  act(() => shell.emit(1, { type: "text", delta: "late" }));
+  expect(shell.calls("assistant_stop")).toEqual([{ turn: shell.calls("assistant_send")[0]!.turn }]);
+  await log().findByText("You stopped this answer.");
+  expect(log().getByText("First")).toBeVisible();
+  expect(input()).toHaveFocus();
+});
+
+it("sends the visible answer even on an immediate follow-up", async () => {
+  const { shell } = await open();
+  enter(question);
+  await log().findByText(question);
+  act(() => shell.emit(0, { type: "text", delta: "First" }));
+  act(() => shell.emit(1, { type: "done" }));
+  enter("Why?");
+  expect(shell.calls("assistant_send")[1]!.context).toContain("First");
+});
+
+it("keeps an oversized message in the box", async () => {
+  const { shell } = await open();
+  const text = "界".repeat(10923);
+  enter(text);
+  expect(input()).toHaveValue(text);
+  expect(screen.getByText(/32 KiB/)).toBeVisible();
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+});
+
+it("keeps a refused second question", async () => {
+  const { shell } = await open();
+  shell.invoke.mockRejectedValueOnce("Other");
+  enter(question);
+  await log().findByText("Another answer is in progress. Try again when it finishes.");
+  expect(log().getByText(question)).toBeVisible();
+  expect(button("Try again")).toBeEnabled();
+});
+
+it.each([
+  ["keeps the message when the key is refused, and tries again", "Key", "Anthropic refused the key. Check the key, then try again.", true],
+  ["says a limit was reached", "Limit", "Anthropic says you have reached a limit. Try again later.", false],
+  ["says the provider could not be reached", "Offline", "Couldn’t reach Anthropic.", false],
+  ["says the model is not available", "Model", "This model is not available. Choose another in Settings.", true],
+  ["says the key could not be read on this computer", "Store", "Couldn’t read the key on this computer.", true],
+  ["says the provider couldn't answer", "Other", "Anthropic couldn’t answer.", false],
+] as const)("%s", async (_, reason, text, settings) => {
+  const { shell } = await open();
+  enter(question);
+  await log().findByText(question);
+  act(() => shell.emit(0, { type: "failed", reason }));
+  await log().findByText(text);
+  expect(!!log().queryByText("Open settings")).toBe(settings);
+  click("Try again");
+  const sends = shell.calls("assistant_send");
+  expect(sends.map(s => s.message)).toEqual([question, question]);
+  expect(sends[0]!.turn).not.toEqual(sends[1]!.turn);
+  act(() => shell.emit(0, { type: "text", delta: "late" }, 0));
+  act(() => shell.emit(0, { type: "text", delta: "Answer" }));
+  act(() => shell.emit(1, { type: "done" }));
+  await log().findByText("Answer");
+  expect(log().getAllByText(question)).toHaveLength(1);
+});
+
+it.each(["another chat", "/new", "/clear", "delete", "account switch", "sign-out", "leave"])(
+  "an answer never lands in another chat after %s", async action => {
+    const owner = vi.spyOn(account, "usePlannerAccountId").mockReturnValue("first");
+    const { shell, store } = await open();
+    if (action === "another chat") {
+      enter("Add other-marker");
+      await log().findByText("Add other-marker");
+      enter("/new");
+    }
+    enter(question);
+    await log().findByText(question);
+    expect(JSON.stringify(shell.calls("assistant_send"))).not.toContain("other-marker");
+    act(() => shell.emit(0, { type: "text", delta: "Partial" }));
+    if (action === "another chat" || action === "delete") {
+      click("Chats");
+      if (action === "delete") fireEvent.click(within(screen.getByRole("dialog")).getByLabelText("Delete"));
+      else click("Add other-marker");
+    } else if (action === "leave") cleanup();
+    else if (action.startsWith("/")) enter(action);
+    else {
+      owner.mockReturnValue(action === "sign-out" ? null : "second");
+      act(() => { store.addTask({ title: "Refresh", due: "2026-11-07" }); });
+    }
+    await waitFor(() => expect(shell.calls("assistant_stop")).toHaveLength(1));
+    act(() => shell.emit(1, { type: "text", delta: "late" }));
+    act(() => shell.emit(2, { type: "done" }));
+    if (action === "leave") {
+      showToday(store);
+      go("Assistant");
+      await logAfterReload();
+    } else await waitFor(() => expect(log().queryByText(question)).toBeNull());
+    if (action === "/clear") {
+      enter("After clear");
+      await log().findByText("After clear");
+      expect(shell.calls("assistant_send")[1]!.context).not.toContain(question);
+    }
+    const { result } = renderHook(() => useChats("first"));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(JSON.stringify(result.current.chats)).not.toContain("late");
+    if (action === "delete") expect(result.current.chats).toHaveLength(0);
+  });
+
+async function logAfterReload() {
+  await screen.findByRole("log");
+  await log().findByText("You stopped this answer.");
+  expect(log().getByText("Partial")).toBeVisible();
+  expect(screen.queryByText("Stop")).toBeNull();
+}
+
+it("clears immediately even before the first chat write finishes", async () => {
+  const { shell } = await open();
+  enter(question);
+  enter("/clear");
+  expect(shell.calls("assistant_stop")).toHaveLength(1);
+  enter("After clear");
+  expect(shell.calls("assistant_send")[1]!.context).not.toContain(question);
+  await log().findByText("After clear");
+  expect(log().queryByText(question)).toBeNull();
+});
+
+it("shows read steps and saves a model proposal only on Apply", async () => {
+  const { shell, store } = await open();
+  const day = "2026-11-07";
+  act(() => { store.addTask({ title: "Call", due: day }); });
+  const task = store.getState().tasks[0]!;
+  enter(question);
+  await log().findByText(question);
+  act(() => shell.emit(0, { type: "tool", name: "read_day", callId: "a", arguments: { day } }));
+  expect(log().getByText("Read today’s tasks and calendar")).toBeVisible();
+  const due = day + "T16:00";
+  act(() => shell.emit(1, { type: "tool", name: "propose_plan", callId: "b",
+    arguments: { day, rows: [{ taskId: task.id, due, reminder: 15 }] } }));
+  act(() => shell.emit(2, { type: "done" }));
+  await log().findByText("Apply");
+  expect(store.getState().tasks[0]!.due).toBe(day);
+  click("Apply");
+  expect(store.getState().tasks[0]!.due).toBe(due);
+});

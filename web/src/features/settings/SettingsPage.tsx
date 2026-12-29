@@ -1,3 +1,4 @@
+import { ModelSettings } from "../assistant";
 import { usePlannerAccountId } from "../../state/account";
 import { deleteAllChats, useChats } from "../../state/assistantChats";
 import { Modal } from "../../ui/primitives/Modal";
@@ -167,7 +168,7 @@ export function SettingsPage() {
               <InstallHint />
             </>
           ) : category === "Assistant" ? (
-            <ChatSettings />
+            <><ModelSettings /><ChatSettings /></>
           ) : category === "Shortcuts" ? (
             <ShortcutsSettings />
           ) : category === "Account" ? (
