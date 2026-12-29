@@ -49,7 +49,8 @@ describe("a project card", () => {
     expect(garden.getByText("33%")).toBeVisible();
     expect(garden.getByText("1 of 3 tasks · goal Friday")).toBeVisible();
     expect(garden.getByRole("slider", { name: "Garden progress by day" })).toBeVisible();
-    expect(screen.queryByText("Progress")).toBeNull(); // the old list in the week column
+    // Only the title tab, never the old list in the week column.
+    expect(screen.getByText("Progress").closest("a")).toBe(screen.getByRole("link", { name: "Progress" }));
     click(garden.getByRole("button", { name: "Garden" }));
     expect(window.location.pathname).toMatch(/^\/projects\/.+/);
   });

@@ -6,7 +6,9 @@ import { setSessionToken } from "../data/account/session";
 import { closePlanner, removeAccountPlanner } from "../data/local/planners";
 import { signOut as signOutFlow } from "./services/flows";
 import { holdMemoryOnly } from "../lib/browserStorage";
+import { forgetChats } from "./assistantChats";
 import { forgetFollowed } from "./followedChoice";
+import { forgetDayPlan } from "./dayPlanStorage";
 import { forgetProtectionNotice } from "./protectionNotice";
 import type { AuthServices } from "./services/auth";
 import { cryptoLoad } from "./crypto";
@@ -235,7 +237,8 @@ export function AuthProvider({ services, children }: { services: AuthServices | 
         if (accountId) {
           if (options?.removePlanner) {
             forgetFollowed(accountId); // First: deleting the planner can wait for another tab to let go of it.
-            await removeAccountPlanner(accountId).catch(() => setProblem("Signed out, but this account’s planner couldn’t be removed from this browser."));
+            forgetDayPlan(accountId);
+            await Promise.all([forgetChats(accountId), removeAccountPlanner(accountId)]).catch(() => setProblem("Signed out, but this account’s planner couldn’t be removed from this browser."));
           } else closePlanner(accountId);
         }
         setOverlay(null);

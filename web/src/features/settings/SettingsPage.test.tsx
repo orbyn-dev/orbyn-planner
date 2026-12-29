@@ -25,14 +25,14 @@ it("does not consume a newer request for the same category", () => {
   expect(takeSettingsTarget()).toBe("Account");
 });
 
-it("shows the seven settings categories with their icons and opens each category", async () => {
+it("shows the eight settings categories with their icons and opens each category", async () => {
   window.history.replaceState(null, "", "/settings");
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
   const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
   await store.ready;
   render(<App store={store} />);
   expect(await screen.findByRole("heading", { name: "Planning", level: 2 })).toBeInTheDocument();
-  for (const name of ["Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"]) {
+  for (const name of ["Account", "Planning", "Assistant", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"]) {
     const item = screen.getByRole("button", { name });
     expect(item.querySelector("svg")).not.toBeNull(); // the native category icons
   }
