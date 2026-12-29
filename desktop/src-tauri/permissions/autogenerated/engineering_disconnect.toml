@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-engineering-disconnect"
+description = "Enables the engineering_disconnect command without any pre-configured scope."
+commands.allow = ["engineering_disconnect"]
+
+[[permission]]
+identifier = "deny-engineering-disconnect"
+description = "Denies the engineering_disconnect command without any pre-configured scope."
+commands.deny = ["engineering_disconnect"]

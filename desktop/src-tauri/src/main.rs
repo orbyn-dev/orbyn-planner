@@ -4,7 +4,7 @@
 //! it was, give it a native menu and refuse to navigate anywhere but the app. Its commands open
 //! web links, save files the person chooses, operate the main Windows title bar and run optional Assistant turns. There are no
 //! plugins the page can reach. The page talks to the planner engine itself, as far as the content security policy in
-//! `tauri.conf.json` allows; only `assistant` has network code here, and only for the provider the person connected.
+//! `tauri.conf.json` allows; the shell contacts only the selected Assistant provider and local Engineering.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -307,6 +307,9 @@ fn main() {
             save_export,
             desktop_shell,
             show_window,
+            engineering::engineering_connect,
+            engineering::engineering_snapshot,
+            engineering::engineering_disconnect,
             assistant::assistant_status,
             assistant::assistant_connect,
             assistant::assistant_models,
@@ -380,6 +383,7 @@ fn main() {
 }
 
 mod assistant;
+mod engineering;
 #[cfg(test)]
 mod desktop_shell_tests;
 

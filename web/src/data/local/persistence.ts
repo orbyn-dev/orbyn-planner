@@ -15,6 +15,7 @@ export const revisionOf = (stamp: DatabaseStamp) => `${stamp.generation}:${stamp
 /** A journaled command can touch multiple records. The journal key is local to this profile's database. */
 export interface TaskWrite {
   adoption?: boolean;
+  merge?: string;
   access?: Access;
   domain?: { call: BridgeCall; newId: () => string; planDigest?: string };
   step?: ChecklistChange;
@@ -143,6 +144,7 @@ export class MemoryPersistence implements Persistence {
   private outbox = new Map<string, OutboxEntry>();
   private purgedTags = new Set<string>();
   private nextSeq = 1;
+  private merges = new Set<string>();
 
   /** `volatile` marks a store that stands in for missing IndexedDB, so the app can say nothing is saved. */
   constructor(private readonly options: { volatile?: boolean } = {}) {}
@@ -173,6 +175,12 @@ export class MemoryPersistence implements Persistence {
     for (const p of batch.patches) {
       const key = refKey(p);
       let record: AnyRecord | null = this.records.get(key) ?? null;
+      if (command?.merge) {
+        if (this.merges.has(command.merge)) return result;
+        this.merges.add(command.merge);
+        const task = record as Task | null;
+        if (!task || task.done || task.repeat || task.deletedAt) return result;
+      }
       if (p.op === "create") {
         if (record) {
           result.records.push({ type: p.type, id: p.id, record });
@@ -580,7 +588,7 @@ export class IdbPersistence implements Persistence {
       let plan: ReturnType<typeof planMutation | typeof compilePlan | typeof eventMutation> | undefined;
       let previewExpiry: number | undefined;
       const tx = journal ? this.transaction(db, [...ALL_STORES, "commands"], "readwrite", { durability: "strict" })
-        : this.transaction(db, ALL_STORES, "readwrite", command?.adoption ? { durability: "strict" } : undefined);
+        : this.transaction(db, ALL_STORES, "readwrite", command?.adoption || command?.merge ? { durability: "strict" } : undefined);
       const result: ApplyResult = { records: [], outbox: [] };
       let failure: Error | null = null;
       const abort = (error: Error) => { failure = error; tx.abort(); };
@@ -715,6 +723,20 @@ export class IdbPersistence implements Persistence {
             check(i + 1);
           };
         };
+        // A stale window or a crash before the links cache is updated must never replay a tick.
+        if (command?.merge) {
+          const meta = tx.objectStore("meta");
+          const key = "engineering:" + command.merge;
+          const receipt = meta.get(key);
+          const task = tx.objectStore("tasks").get(batch.patches[0]!.id);
+          task.onsuccess = () => {
+            if (receipt.result) return;
+            meta.put(true, key);
+            const current = task.result as Task | undefined;
+            if (current && !current.done && !current.repeat && !current.deletedAt) run(0);
+          };
+          return;
+        }
         if (!journal) return check(0);
         const patch = batch.patches[0]!;
         if (!domain && allowed && patch.op === "create" && !allowed.includes((patch.record as Task).listId)) return abort(new CommandError("scope_denied"));

@@ -2884,7 +2884,22 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
   background: transparent; border: 0; padding: 0; text-align: left;
 }
 .ledger-meta { display: contents; }
+.engineering-row, .engineering-code { flex-wrap: wrap; padding-block: var(--sp-4); }
+.engineering-open { background: transparent; border: 0; color: var(--t2); font-size: var(--fs-12); min-height: var(--sp-24); }
+.engineering-open:hover { text-decoration: underline; }
+.engineering-row > span { flex: 1; overflow-wrap: anywhere; }
+.engineering-code { display: flex; gap: var(--sp-8); padding-block: var(--sp-4) var(--sp-12); }
+.engineering-code p { flex-basis: 100%; }
+.engineering-code input { flex: 1; min-width: 0; }
+.engineering-row select, .engineering-code input {
+  color: var(--t1); background: var(--main); border: var(--bw) solid var(--line2); border-radius: var(--r-6);
+  padding: var(--sp-6); max-width: 100%; font: inherit;
+}
+@media (max-width: 900px) {
+  .engineering-row > .ledger-label { flex-basis: 100%; }
+}
 .ledger-meta span:last-child { margin-left: auto; }
+.ledger-label:has(+ .engineering-open) .ledger-meta span { margin-left: 0; }
 .ledger-week { width: 100%; border-collapse: collapse; text-align: right; }
 .ledger-week :is(td, th) { border-bottom: var(--bw) solid var(--line); height: var(--sp-44); font-weight: var(--fw-regular); }
 .ledger-week th:first-child { text-align: left; }
