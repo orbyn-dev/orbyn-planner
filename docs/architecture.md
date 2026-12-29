@@ -41,7 +41,7 @@ This opt-in test is not production release qualification. The integration does n
 change Engine APIs, generated wire types, account-free libraries or desktop shells.
 
 - One UI for web, desktop and phone. Platform code stays in thin shells.
-- The planner is for everyone: no student, engineer or business defaults, and no AI in v1.
+- The planner is for everyone: no student, engineer or business defaults. The Assistant uses a model only after the person connects one in Settings. Everything else works without one.
 - Orbyn house style: Geist and JetBrains Mono; Light, Dark and Dim; at most three interface colours: ink, amber when the person must act, and red for failures and removals. A person's list, calendar and project colours are content and keep their colour.
 - Wire types come from orbyn-engine's contracts and are generated, never written by hand, from the engine commit pinned in `web/src/generated/wasm/manifest.json` (the same one the wasm package and the end-to-end job use; `generate` and `generate:check` refuse any other checkout). They change with a deliberate pin bump, not when engine main moves.
 - The app works offline. A sync line always says whether this device is synced, syncing, offline with changes waiting, or unable to sync.
@@ -238,6 +238,43 @@ The shell shares the selected category through SettingsNavProvider and starts ea
 - **Content security policy.** `scripts/tauri.mjs` generates the window's policy from the engine URL at build time: a release build allows its own origin and that one https engine origin, and the script refuses to build if the policy would allow localhost, 127.0.0.1 or ::1. A development build adds localhost and the dev server. The checked-in `tauri.conf.json` carries the closed policy (no engine), so a build that skips the script reaches no engine.
 - **Engine address.** Production builds refuse a plain `http://` engine URL; development accepts it for localhost and 127.0.0.1 only. Feed subscriptions go through the engine (`POST /v1/feeds/fetch`), since the page's policy forbids fetching other sites.
 - **Not yet.** Code signing and notarisation, auto-update and background reminders.
+
+### Desktop Assistant
+
+Only the local main window can call the eight Assistant commands. The shell uses the pinned `orbyn-harness` turn loop. The page's content security policy stays unchanged. The shell sends requests directly to the selected provider, without a proxy or redirects.
+
+- **Destinations.** Anthropic uses Messages at `https://api.anthropic.com/v1`. OpenAI and DeepSeek use Chat Completions at `https://api.openai.com/v1` and `https://api.deepseek.com/v1`. Local uses Chat Completions over HTTP or HTTPS on 127.0.0.0/8, ::1 or exactly localhost, pinned to loopback. A bare origin gets the path `/v1`. A supplied base path is preserved. Credentials, queries and fragments in an address are refused, including on disk.
+- **Data.** Chats stay on this device. For a model turn the page sends the message and a context string with today's date and up to 20 earlier messages from this chat. The shell prepends fixed instructions and supplies three fixed tool schemas. Only requested tool results are added. The page limits planner data to IDs, titles, times, lists, projects and state for the requested tasks, day record and visible events. It omits notes, account details, other chats and hidden calendars. Titles are data. Answers render as plain text. No proposal changes the planner before the person presses Apply.
+- **Storage.** The system credential store holds the provider key for this computer under `dev.orbyn.planner.assistant.v1`, independent of Planner sign-in. Local needs no key. The shell atomically replaces `assistant.json` in the app config directory with provider, Local address and model only. An invalid file means disconnected. A failed model lookup saves nothing. If the file write fails, the shell restores the previous credential. The shell never logs keys, messages or provider errors and never returns the saved key.
+
+The page invokes these commands with camelCase arguments. Provider values are `"anthropic"`, `"openai"`, `"deepseek"` and `"local"`. Command rejections contain a failure reason only.
+
+| Command | Arguments and result |
+| --- | --- |
+| `assistant_status` | No arguments. Returns `{"provider":"openai","model":"m","connected":true}`. Provider and model may each be null. A saved provider without a chosen model has `connected: false`. |
+| `assistant_connect` | `{provider, secret}` with a key or Local base address. Checks the model list before replacing the connection, clears the model choice and returns the sorted list of distinct model IDs (up to 512 strings). |
+| `assistant_models` | No arguments. Fetches the same list again. |
+| `assistant_choose_model` | `{model}` saves a string ID only if present in a freshly fetched list. |
+| `assistant_disconnect` | No arguments. Removes the credential and settings. |
+| `assistant_send` | `{turn, context, message, events}` with a unique string turn ID, two strings and a Tauri Channel. Resolves after the final event. A second concurrent turn is rejected. |
+| `assistant_tool_result` | `{turn, callId, content}` with three strings. Only a matching pending call accepts an answer. |
+| `assistant_stop` | `{turn}` cancels the matching request, stream or tool wait. Reloading or closing the window also cancels the active turn. |
+
+Commands without a return value resolve to null. An accepted turn emits zero or more text and tool events followed by exactly one of done, stopped or failed.
+
+```jsonl
+{"type":"text","delta":"Hello"}
+{"type":"tool","callId":"c","name":"read_day","arguments":{"day":"2026-12-29"}}
+{"type":"done"}
+{"type":"stopped"}
+{"type":"failed","reason":"Key"}
+```
+
+The page validates tool arguments as unknown input. `read_day` takes `{"day":"YYYY-MM-DD"}`. `find_tasks` takes `{"query":"text"}` and returns at most 30 tasks. `propose_plan` takes `{"day":"2026-12-29","rows":[{"taskId":"id","due":"2026-12-29T16:00","reminder":15}]}`. Due is a local date, local minute or null. Reminder is null or 0, 5, 15, 30, 60 or 1440 minutes. The page derives row details from existing tasks, excluding missing and repeating tasks. The shell denies other tools.
+
+Failure reasons are `"Key"` (missing or refused key, HTTP 401/403), `"Limit"` (429), `"Offline"` (connection or stream unavailable, including idle timeout), `"Model"` (missing or unavailable model), `"Store"` (credential or settings failure) and `"Other"` (remaining failures including invalid input, tool timeout and output limits).
+
+Each turn allows six steps, 256 KiB of answer, 15 seconds to connect, 60 seconds without new text or a tool result and 10 seconds per tool. Context is limited to 256 KiB, the message to 32 KiB, tool arguments to 64 KiB and each tool result to 128 KiB. The shell accepts up to 32 calls per turn, 4 MiB of stream data per step and 1 MiB per model list or error body.
 
 ## The engine's WebAssembly module
 
