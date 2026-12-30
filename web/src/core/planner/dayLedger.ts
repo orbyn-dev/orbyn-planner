@@ -1,5 +1,6 @@
 import { addDays, dateKey, dueDayKey } from "./dates";
 import { byTies } from "./taskOrder";
+import { statusOf } from "./taskStatus";
 import type { Task } from "./types";
 
 export interface DayRecord {
@@ -15,6 +16,7 @@ export interface LedgerRow {
   title: string;
   projectId: string | null;
   state: LedgerState;
+  blocked?: boolean;
   doneAt: string | null;
   due: string | null;
 }
@@ -79,7 +81,8 @@ export const buildLedger: (record: DayRecord, tasks: readonly Task[], now: Date)
     } else if (planned) left.push(task);
   }
 
-  const rows: LedgerRow[] = left.sort(byTies).map(({ id, title, projectId, due }) => ({
+  const rows: LedgerRow[] = left.sort(byTies).map(({ id, title, projectId, due, status }) => ({
+    blocked: statusOf({ status }) === "blocked",
     taskId: id, title, projectId, due, doneAt: null, state: due && dueDayKey(due) === day ? "open" : "moved",
   }));
   for (const { taskId, title, projectId } of remaining.values()) {
