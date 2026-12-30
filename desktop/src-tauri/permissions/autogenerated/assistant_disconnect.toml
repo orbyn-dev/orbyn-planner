@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assistant-disconnect"
+description = "Enables the assistant_disconnect command without any pre-configured scope."
+commands.allow = ["assistant_disconnect"]
+
+[[permission]]
+identifier = "deny-assistant-disconnect"
+description = "Denies the assistant_disconnect command without any pre-configured scope."
+commands.deny = ["assistant_disconnect"]
