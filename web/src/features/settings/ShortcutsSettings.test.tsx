@@ -33,9 +33,10 @@ it.each([["MacIntel", false], ["Win32", true], ["Linux", true]] as const)(
   },
 );
 
-it("opens Shortcuts after Planning on Mac and stops recording on category change", async () => {
+it("opens Shortcuts after Assistant on Mac and stops recording on category change", async () => {
   await settings("MacIntel", true);
-  expect(button("Planning").nextElementSibling).toBe(button("Shortcuts"));
+  expect(button("Planning").nextElementSibling).toBe(button("Assistant"));
+  expect(button("Assistant").nextElementSibling).toBe(button("Shortcuts"));
   expect(button("Shortcuts").querySelector("svg")).not.toBeNull();
   await userEvent.click(button("Shortcuts"));
   expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeInTheDocument();

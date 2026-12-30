@@ -29,8 +29,13 @@ it("ignores damaged data, unknown actions and reserved or malformed keys", () =>
 });
 
 it("keeps unchanged defaults even when rejecting one override invalidates another", () => {
-  localStorage.setItem(key, JSON.stringify({ today: "meta+2", tasks: "meta+3", projects: "meta+9", search: "meta+9" }));
-  expect(getShortcuts()).toEqual({ ...DEFAULT_SHORTCUTS, search: "meta+9" });
+  localStorage.setItem(key, JSON.stringify({ today: "meta+2", tasks: "meta+3", projects: "meta+0", search: "meta+0" }));
+  expect(getShortcuts()).toEqual({ ...DEFAULT_SHORTCUTS, search: "meta+0" });
+});
+
+it("keeps Progress on Command-9 when a saved override claims it", () => {
+  localStorage.setItem(key, JSON.stringify({ projects: "meta+9", search: "meta+9" }));
+  expect(getShortcuts()).toEqual({ ...DEFAULT_SHORTCUTS, progress: "meta+9" });
 });
 
 it("persists transfers, swaps and removals and drops storage after reset", () => {

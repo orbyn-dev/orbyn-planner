@@ -1,29 +1,14 @@
+import type { Proposal, ProposalRow } from "../../core/planner/assistant";
 import { dateKey, dueDayKey, makeDue, type WeekStart } from "../../core/planner/dates";
 import type { DayLedger } from "../../core/planner/dayLedger";
 import type { Occurrence } from "../../core/planner/occurrences";
-import type { Repeat } from "../../core/planner/repeat";
-import type { Priority, Task, TaskList } from "../../core/planner/types";
+import type { Task, TaskList } from "../../core/planner/types";
 import { addWall } from "../../core/planner/wall";
 import { parseQuickAdd } from "../tasks";
 
+export type { Proposal, ProposalRow } from "../../core/planner/assistant";
+
 export const PLAN_REMINDER = 15;
-
-export interface ProposalRow {
-  id: string;
-  taskId: string | null;
-  title: string;
-  projectId: string | null;
-  due: string | null;
-  reminder: number | null;
-  wasDue: string | null;
-  create: { listId: string | null; priority: Priority; repeat: Repeat | null } | null;
-}
-
-export interface Proposal {
-  day: string;
-  rows: ProposalRow[];
-  skippedRepeating: number;
-}
 
 export function proposePlan(
   day: string, ledger: DayLedger, tasks: readonly Task[], events: readonly Occurrence[], now: Date,

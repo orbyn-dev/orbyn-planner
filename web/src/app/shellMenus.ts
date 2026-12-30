@@ -21,7 +21,7 @@ export function pickTheme(next: ThemeChoice) {
   chooseTheme(next);
 }
 
-export type TabPath = "/today" | "/tasks" | "/calendar" | "/projects";
+export type TabPath = "/today" | "/assistant" | "/tasks" | "/calendar" | "/projects" | "/progress";
 type Target = TabPath | "back" | "forward" | "bell" | "new" | "lists" | "settings"
   | { profile: ShellChromeSnapshot } | { day: string } | { list: TaskList } | { calendar: PlannerCalendar };
 type Handlers = { draggable?: false; onContextMenu?: MouseEventHandler<HTMLElement>; onKeyDown?: KeyboardEventHandler<HTMLElement> };
@@ -63,6 +63,8 @@ export function menuItems(target: Target, action: (id: ShortcutId) => Run | unde
       view("As List", "tasks-list"), view("As Board", "tasks-board"), "-", completed()];
     case "/calendar": return [item("Open Calendar", "calendar"), "-", event(), item("Go to today", "calendar-today"), "-",
       view("Month", "calendar-month"), view("Week", "calendar-week"), view("Day", "calendar-day"), view("Agenda", "calendar-agenda"), "-", manage()];
+    case "/assistant": return [item("Open Assistant", "assistant")];
+    case "/progress": return [item("Open Progress", "progress")];
     case "/projects": return [item("Open Projects", "projects"), "-", project(), "-", view("Active", "projects-active"), view("Done", "projects-done")];
     case "back": case "forward": {
       const entries = target === "back" ? router.backEntries : router.forwardEntries;
