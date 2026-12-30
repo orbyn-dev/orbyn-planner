@@ -95,11 +95,11 @@ See [Planner Designs #1169](https://github.com/orbyn-dev/orbyn-designs/pull/1169
 
 ### Assistant and local chats
 
-Assistant opens from the title tabs or the phone menu. It answers from Planner using fixed rules and visible calendars only. No model or external service is involved. The day panel reads the same day record as Progress and folds below 1024 px of content width. Review can move or drop open tasks with Undo. Repeating tasks open their panel. A proposal changes the planner only on Apply. Only the latest proposal from this visit can be edited or undone.
+Assistant opens from the title tabs or the phone menu. The four starter questions, slash commands and requests beginning with “add” or “remind me” always use local rules. Without a connected model, these rules handle every request. In the desktop app, Settings → Assistant can connect a provider and then choose a model for other questions. Browsers and phones show only Chats in this setting. Only visible calendars contribute events. The day panel reads the same day record as Progress and folds below 1024 px of content width. Review can move or drop open tasks with Undo. Repeating tasks open their panel. A proposal changes the planner only on Apply. Only the latest proposal from this visit can be edited or undone.
 
 The device planner and each account have separate chat histories in IndexedDB (`orbyn-planner-chats`). They never enter sync or exports. A write reads the latest chat in its transaction and tells other tabs to refresh without sending text. Chats start with the first question. Opening Assistant selects today's latest chat. Earlier answers retain their snapshots, with live task controls where the task still exists. Keep hides the account's history until sign-in, Remove deletes it and Add to account moves device chats. Memory-only sessions keep chats in the tab. Settings → Assistant shows the count and confirms before deleting all chats.
 
-See [Planner Designs, Assistant and Progress](https://github.com/orbyn-dev/orbyn-designs/pull/1169) for `p-assistant-empty`, `p-assistant-ask`, `p-assistant-plan`, `p-assistant-saved`, `p-assistant-progress`, `p-assistant-review`, `p-assistant-phone`, `p-assistant-chats`, `p-assistant-chats-phone`, `p-assistant-commands`, `p-assistant-cleared` and `p-assistant-settings`.
+See [Planner Designs, Assistant and Progress](https://github.com/orbyn-dev/orbyn-designs/pull/1169) for `p-assistant-empty`, `p-assistant-ask`, `p-assistant-plan`, `p-assistant-saved`, `p-assistant-progress`, `p-assistant-review`, `p-assistant-phone`, `p-assistant-chats`, `p-assistant-chats-phone`, `p-assistant-commands`, `p-assistant-cleared`, `p-assistant-answering`, `p-assistant-error` and `p-assistant-settings`.
 
 ## Loading and rendering
 
@@ -298,7 +298,13 @@ Commands without a return value resolve to null. An accepted turn emits zero or 
 {"type":"failed","reason":"Key"}
 ```
 
-The page validates tool arguments as unknown input. `read_day` takes `{"day":"YYYY-MM-DD"}`. `find_tasks` takes `{"query":"text"}` and returns at most 30 tasks. `propose_plan` takes `{"day":"2026-12-29","rows":[{"taskId":"id","due":"2026-12-29T16:00","reminder":15}]}`. Due is a local date, local minute or null. Reminder is null or 0, 5, 15, 30, 60 or 1440 minutes. The page derives row details from existing tasks, excluding missing and repeating tasks. The shell denies other tools.
+The page keeps a pasted key in component state until Save, clears the field immediately and passes the trimmed value to the shell. Changing the provider selection alone leaves the saved connection intact. Only a successful connection replaces it. The page reads status on entry and never displays model IDs in chat.
+
+Each send or retry gets a fresh turn ID and a channel ordered by packet index. Switching chats or accounts, clearing or deleting the current chat, leaving Assistant and Stop release the callback and cancel the turn. Only the originating account, chat and message receive the final snapshot. Writing is transient. A reload cannot restore it. A rejected question stays available for retry. Screen readers hear completion once.
+
+Messages over 32 KiB stay in the composer. History contains role-labelled question and plain answer text only. The page trims whole items to keep context below 256 KiB and each tool result below 128 KiB, marking truncated JSON with `trimmed: true`. Day records supply live task references and closed counts without deleted titles.
+
+The page validates tool arguments as unknown input. `read_day` takes `{"day":"YYYY-MM-DD"}`. `find_tasks` takes `{"query":"text"}` and returns at most 30 tasks. `propose_plan` takes `{"day":"2026-12-29","rows":[{"taskId":"id","due":"2026-12-29T16:00","reminder":15}]}`. Due is a local date, local minute or null. Reminder is null or 0, 5, 15, 30, 60 or 1440 minutes. The page derives row details from existing tasks, excluding missing and repeating tasks. The card shows one date, so a dated row must match the proposed day and a reminder requires a timed row. The shell denies other tools.
 
 Failure reasons are `"Key"` (missing or refused key, HTTP 401/403), `"Limit"` (429), `"Offline"` (connection or stream unavailable, including idle timeout), `"Model"` (missing or unavailable model), `"Store"` (credential or settings failure) and `"Other"` (remaining failures including invalid input, tool timeout and output limits).
 

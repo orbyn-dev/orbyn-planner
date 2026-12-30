@@ -1,3 +1,4 @@
+import { ModelSettings } from "../assistant";
 import { ConnectedApps } from "./ConnectedApps";
 import { usePlannerAccountId } from "../../state/account";
 import { deleteAllChats, useChats } from "../../state/assistantChats";
@@ -168,7 +169,7 @@ export function SettingsPage() {
               <InstallHint />
             </>
           ) : category === "Assistant" ? (
-            <ChatSettings />
+            <><ModelSettings /><ChatSettings /></>
           ) : category === "Shortcuts" ? (
             <ShortcutsSettings />
           ) : category === "Account" ? (
