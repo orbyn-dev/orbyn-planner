@@ -9,6 +9,7 @@ import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { readFollowed, writeFollowed } from "../../state/followedChoice";
+import { dayPlanKey } from "../../state/dayPlan";
 import { ClockProvider } from "../../state/clock";
 import { SIGN_IN_UNAVAILABLE, authCryptoAvailable, registerAuthCrypto } from "../../core/account/authCrypto";
 import { loadRealAuthCrypto } from "../../data/account/realCrypto";
@@ -1020,7 +1021,8 @@ describe("signing out", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: "Keep on this browser" }));
     await screen.findByRole("heading", { name: /Your tasks and calendar/ });
-    expect(Object.keys(localStorage).filter((k) => k.includes(accountId))).toEqual([]);
+    // The planner was kept, so its day record stays with it; nothing else about the account does.
+    expect(Object.keys(localStorage).filter((k) => k.includes(accountId))).toEqual([dayPlanKey(accountId)]);
   });
 
   it.each([
@@ -1037,6 +1039,20 @@ describe("signing out", () => {
     await screen.findByRole("heading", { name: /Your tasks and calendar/ });
     await waitFor(() => expect(readFollowed(accountId)).toEqual(expected));
     expect(readFollowed(null)).toEqual(["device"]);
+  });
+
+  it.each([
+    ["Keep on this browser", true],
+    ["Remove", false],
+  ])("%s decides whether the account's day record stays with its planner", async (button, stays) => {
+    const auth = await signedIn();
+    const accountId = auth.tokens.getSession()!.accountId;
+    await waitFor(() => expect(localStorage.getItem(dayPlanKey(accountId))).not.toBeNull());
+    await openAccount();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: button }));
+    await screen.findByRole("heading", { name: /Your tasks and calendar/ });
+    await waitFor(() => expect(localStorage.getItem(dayPlanKey(accountId)) !== null).toBe(stays));
   });
 
   it("Sign out ends the session on the server and here, and shows the landing page", async () => {

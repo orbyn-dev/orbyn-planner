@@ -73,6 +73,14 @@ The UI talks to a `PlannerStore`. `LocalStore` keeps the records in IndexedDB, o
 - **Failures are shown.** An optimistic write that fails (including when storage is full) or a database that will not open sets the store's persistence state to `failed` with a reason; the sync line then reads "Couldn’t save on this device" and nothing claims the changes are saved. Confirmed calendar writes report rejection directly to the caller so a draft can be retried. A failed open does not fall back to memory. Memory alone is used only where IndexedDB does not exist, and then the line reads "Not saved on this device".
 - **Checklist order.** Steps carry a fractional order key (`web/src/core/planner/order.ts`, a port of the engine's `order.rs`), so inserting a step changes no other, and steps sort by key then id.
 
+### Day record
+
+Day records are kept on this device for 35 days, separately for each account and the device-only planner. Removing a planner forgets its records. Adding the device planner to an account takes its history along where the account has no record for that date. Memory-only sessions keep records in memory.
+
+Once all tasks are loaded, Planner records live tasks due on the local day, excluding tasks finished before that day. Moving or dropping a task leaves it in Planned and Left, except when it was created and deleted that day. A dropped row keeps its saved title. Planned always equals Done plus Left. Work finished that day outside the plan counts separately, including overdue work.
+
+A completion counts only on its local day. A repeating task also needs a completion in its history that day and must have finished or advanced past that date. Finishing yesterday's daily task can leave today's occurrence open. At midnight or on the next visit, Planner freezes the counts for earlier open days. The seven-day view distinguishes a day without a record from a recorded empty day.
+
 ## Loading and rendering
 
 - **Selected snapshots.** `usePlannerSelector` subscribes through `useSyncExternalStore` and caches its selection per source snapshot, selector, equality function and store. Equality defaults to `Object.is`. Unchanged collections and record objects keep their references through local writes, cross-tab reads and hydration. `usePlanner` remains the whole-state compatibility API. The shell subscribes to derived badge values, and toast changes have their own context, so an edit does not notify every screen through a shared whole-state or toast value.
