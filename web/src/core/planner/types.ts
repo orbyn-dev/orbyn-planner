@@ -365,6 +365,7 @@ export interface PlannerStore {
   addTask(input: NewTask): Task;
   updateTask(id: string, patch: TaskPatch): void;
   setDone(id: string, done: boolean): void;
+  applyMerge?(id: string, receipt: string, completedAt: string): Promise<void>;
   /** Soft delete: the task moves to Deleted and can be restored. */
   deleteTask(id: string): void;
   restoreTask(id: string): void;

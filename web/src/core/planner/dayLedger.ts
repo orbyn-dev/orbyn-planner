@@ -6,6 +6,8 @@ import type { Task } from "./types";
 export interface DayRecord {
   day: string;
   items: { taskId: string; title: string; projectId: string | null; addedAt: string }[];
+  /** Preserve earlier ticks when Engineering first reports a merge after midnight. */
+  counted?: string[];
   closed: { planned: number; done: number } | null;
 }
 
@@ -93,14 +95,20 @@ export const buildLedger: (record: DayRecord, tasks: readonly Task[], now: Date)
   return { day, planned, done, left: planned - done, rows: rows.concat(finished.sort(byCompletion)), unplannedDone: unplannedDone.sort(byCompletion) };
 };
 
-export function closeDay(record: DayRecord, tasks: readonly Task[]): DayRecord {
-  if (record.closed) return record;
+export function closeDay(record: DayRecord, tasks: readonly Task[], merges?: ReadonlyMap<string, string>): DayRecord {
+  if (record.closed && !merges?.size) return record;
   const planned = new Set(record.items.map((item) => item.taskId));
-  let done = 0;
+  const counted = new Set(Array.isArray(record.counted) ? record.counted : []);
+  let late = false;
   for (const task of tasks) {
-    if (!task.deletedAt && planned.has(task.id) && completion(task, record.day)) done++;
+    if (task.deletedAt || !planned.has(task.id) || !completion(task, record.day)) continue;
+    const merged = !!task.completedAt && merges?.get(task.id) === task.completedAt;
+    if (merged && !counted.has(task.id)) late = true;
+    if (!record.closed || !record.counted || merged) counted.add(task.id);
   }
-  return { ...record, closed: { planned: planned.size, done } };
+  if (record.closed && !late) return record;
+  const done = Math.max(record.closed?.done ?? 0, counted.size);
+  return { ...record, counted: [...counted], closed: { planned: planned.size, done } };
 }
 
 export function weekOf(records: readonly DayRecord[], today: DayLedger, now: Date): WeekDay[] {

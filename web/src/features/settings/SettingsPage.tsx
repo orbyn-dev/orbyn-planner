@@ -1,3 +1,4 @@
+import { ConnectedApps } from "./ConnectedApps";
 import { usePlannerAccountId } from "../../state/account";
 import { deleteAllChats, useChats } from "../../state/assistantChats";
 import { Modal } from "../../ui/primitives/Modal";
@@ -172,6 +173,8 @@ export function SettingsPage() {
             <ShortcutsSettings />
           ) : category === "Account" ? (
             <AccountSettings />
+          ) : category === "Connected apps" ? (
+            <ConnectedApps />
           ) : category === "Notifications" ? (
             <NotificationsSettings />
           ) : category === "Calendars" ? (

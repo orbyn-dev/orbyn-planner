@@ -6,10 +6,12 @@ import { wallMinutes } from "../../core/planner/wall";
 import { useMinute } from "../../state/clock";
 import { usePlannerSelector } from "../../state/store";
 import { reminderTime, type Plan } from "./ProposalCard";
-import { LedgerList } from "../progress";
+import { useEngineering } from "../../state/engineeringLink";
+import { LedgerList, OutsidePlan, EngineeringNotice } from "../progress";
 
 export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: Plan }) {
   const [open, setOpen] = useState(false);
+  const app = useEngineering();
   const now = useMinute();
   const events = usePlannerSelector(s => s.events);
   const calendars = usePlannerSelector(s => s.calendars);
@@ -25,7 +27,8 @@ export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: 
         <button aria-label={summary} aria-expanded={open} onClick={() => setOpen(!open)} />
       </div>
       <div className="ap-details">
-        <LedgerList compact title="Still to come" rows={ledger.rows.filter(r => r.state !== "done")}
+        <EngineeringNotice app={app} />
+        <LedgerList app={app} compact title="Still to come" rows={ledger.rows.filter(r => r.state !== "done")}
           before={upcoming.map(e => <div className="ap-line" key={occurrenceKey(e)}>
             <small>{e.start.slice(11)}</small><span>{e.event.title}</span><small>{wallMinutes(e.end) - wallMinutes(e.start)} min</small>
           </div>)} />
@@ -35,8 +38,8 @@ export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: 
             <small>{r.due?.slice(11) || "Any"}</small><span>{r.title}</span><small>{reminderTime(r)}</small>
           </div>)}
         </>}
-        <LedgerList compact title="Done" rows={ledger.rows.filter(r => r.state === "done")} />
-        <LedgerList compact title="Finished, not planned" rows={ledger.unplannedDone} />
+        <LedgerList app={app} compact title="Done" rows={ledger.rows.filter(r => r.state === "done")} />
+        <OutsidePlan app={app} compact day={ledger.day} rows={ledger.unplannedDone} />
       </div>
     </aside>
   );
