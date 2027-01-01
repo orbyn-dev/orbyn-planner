@@ -79,6 +79,9 @@ export function ProposalCard({ plan, edit }: { plan: Plan; edit?: Edit }) {
         );
       })}
       {skippedRepeating > 0 && <small>{skippedRepeating} repeating {skippedRepeating === 1 ? "task" : "tasks"} left out.</small>}
+      {!!applied?.changed && <small role="status">{applied.changed === 1
+        ? "1 task changed since. It was left alone."
+        : applied.changed + " tasks changed since. They were left alone."}</small>}
       <footer className="ap-line">
         <small>{rows.length} {rows.length === 1 ? "task" : "tasks"}, {reminders} {reminders === 1 ? "reminder" : "reminders"}{saved && " saved"}</small>
         {open && <>

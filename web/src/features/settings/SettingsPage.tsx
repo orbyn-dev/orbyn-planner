@@ -214,16 +214,16 @@ function ChatSettings() {
   const count = chats.length;
   return (
     <>
-      <div className="bh"><b>Chats</b></div>
+      <div className="bh"><b>Chat history</b></div>
       <div className="card">
         <div className="ap-line"><span>Saved chats <small>Kept on this device</small></span>{ready && count}</div>
         <div className="ap-line">
-          <span>Delete all chats</span>
-          <button className="ghost red" aria-label="Delete all chats" disabled={!count} onClick={() => setConfirm(true)}>Delete</button>
+          <span>Delete chat history</span>
+          <button className="ghost red" aria-label="Delete chat history" disabled={!count} onClick={() => setConfirm(true)}>Delete</button>
         </div>
         {(!saved || failure) && <p className="red-text" role="alert">{failure ? "Couldn’t delete chats." : "This chat isn’t saved on this device."}</p>}
       </div>
-      {confirm && <Modal label="Delete all chats" onClose={() => setConfirm(false)}>
+      {confirm && <Modal label="Delete chat history" onClose={() => setConfirm(false)}>
         <p>Delete all {count} {count === 1 ? "chat" : "chats"}? This cannot be undone.</p>
         <div className="ap-actions">
           <button className="ghost" onClick={() => setConfirm(false)}>Cancel</button>

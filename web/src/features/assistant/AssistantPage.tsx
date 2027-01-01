@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateKey } from "../../core/planner/dates";
 import { expandEvents } from "../../core/planner/occurrences";
 import { usePlannerAccountId } from "../../state/account";
@@ -10,9 +10,7 @@ import { shouldAskModel, startTurn, type TextAnswer } from "./modelTurn";
 import { useDayPlan } from "../../state/dayPlan";
 import { usePrefs } from "../../state/prefs";
 import { useStore } from "../../state/store";
-import { Icon } from "../../ui/primitives/Icon";
-import { useUi } from "../../ui/product/UiProvider";
-import { ChatsMenu } from "./ChatsMenu";
+import { threadOf, writeTarget, type ThreadMessage } from "../../state/assistantThread";
 import type { Command } from "./commands";
 import { answerFocus, answerProgress, UNKNOWN_ANSWER } from "./answers";
 import { Composer } from "./Composer";
@@ -27,108 +25,83 @@ export function AssistantPage() {
   const { chats, saved, ready } = useChats(account);
   const { ledger, week } = useDayPlan();
   if (!ready || !ledger) return null;
-  const recent = chats.find(c => dateKey(new Date(c.updatedAt)) === ledger.day);
-  return <Conversation key={account ?? "device"} {...{ account, chats, saved, ledger, week, recent }} />;
+  return <Conversation key={account ?? "device"} {...{ account, chats, saved, ledger, week }} />;
 }
 
 interface Props {
   account: string | null;
   chats: Chat[];
   saved: boolean;
-  recent?: Chat;
   ledger: NonNullable<ReturnType<typeof useDayPlan>["ledger"]>;
   week: ReturnType<typeof useDayPlan>["week"];
 }
 
-function Conversation({ account, chats, saved, ledger, week, recent }: Props) {
+function Conversation({ account, chats, saved, ledger, week }: Props) {
   const store = useStore();
-  const ui = useUi();
-  const [menu, setMenu] = useState(false);
   const { prefs } = usePrefs();
-  const [id, setId] = useState(() => recent?.id ?? crypto.randomUUID());
-  const chat = chats.find(c => c.id === id);
+  const messages = useMemo(() => threadOf(chats), [chats]);
+  const [limit, setLimit] = useState(50);
+  const visible = messages.slice(-limit);
   const [active, setActive] = useState<{ message: string; plan: Plan }>();
   const connection = useConnection();
   const connected = !!connection?.connected;
   const cancel = useRef<(() => void) | null>(null);
-  // Exclude cleared messages immediately, including while the storage notification is pending.
-  const cleared = useRef(new Set<string>());
   const [stream, setStream] = useState<{ id: string; answer: TextAnswer; writing: boolean }>();
   const writing = stream?.writing;
   const announcement = !stream || writing ? "" : stream.answer.error
     ?? (stream.answer.end === "done" ? "Answer complete." : "Answer stopped.");
   useLayoutEffect(() => () => cancel.current?.(), []);
-  const latestPlan = chat?.messages.findLast(m => m.answer?.kind === "proposal"
+  const seen = useRef<string | undefined>(undefined);
+  const streamId = stream?.id;
+  useLayoutEffect(() => {
+    if (!streamId) return;
+    if (messages.some(m => m.id === streamId)) seen.current = streamId;
+    else if (seen.current === streamId) cancel.current?.();
+  }, [messages, streamId]);
+
+  const last = messages.at(-1);
+  const latest = messages.findLast(m => m.answer?.kind === "proposal"
     || (m.answer?.kind === "text" && m.answer.proposal));
-  const current = active && latestPlan?.id === active.message ? active : undefined;
+  const answerPlan = latest?.answer;
+  const stored: Plan | undefined = answerPlan?.kind === "proposal" ? answerPlan
+    : answerPlan?.kind === "text" && answerPlan.proposal ? { kind: "proposal", ...answerPlan.proposal } : undefined;
+  const current = latest?.day !== ledger.day ? undefined
+    : active?.message === latest.id && (active.plan.state !== "open" || stored?.state === "open") ? active
+    : stored?.state === "open" ? { message: latest.id, plan: stored } : undefined;
   const input = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
 
   function edit(plan: Plan) {
-    if (!current) return;
+    if (!current || !latest) return;
     setActive({ ...current, plan });
     const answer = plan.state === "saved" && store.getState().persistence.status !== "ok"
       ? { ...plan, state: "discarded" as const } : plan;
-    void changeChat(account, id, c => c && ({ ...c,
+    void changeChat(account, latest.chatId, c => c && ({ ...c,
       messages: c.messages.map(m => m.id !== current.message ? m : { ...m,
         answer: m.answer?.kind === "text" ? { ...m.answer, proposal: answer } : answer }),
-    }), chat);
+    }));
   }
 
-  const last = chat?.messages.at(-1)?.id;
+  const previousHeight = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = thread.current;
-    const asks = el?.querySelectorAll<HTMLElement>(".ap-ask");
-    const latest = asks?.[asks.length - 1];
-    if (el) el.scrollTop = latest?.offsetTop ?? el.scrollHeight;
-  }, [id, last]);
-
-  function pick(next: string) {
-    cancel.current?.();
-    setStream(undefined);
-    setMenu(false);
-    setId(next);
-    setActive(undefined);
-    requestAnimationFrame(() => input.current?.focus());
-  }
-
-  async function remove(target: Chat | undefined, clear = false) {
-    setMenu(false);
-    const targetId = target?.id ?? id;
-    if (targetId === id) {
-      if (clear) {
-        target?.messages.forEach(m => cleared.current.add(m.id));
-        if (stream) cleared.current.add(stream.id);
-      }
-      pick(clear ? id : crypto.randomUUID());
+    if (!el) return;
+    if (previousHeight.current !== null) {
+      el.scrollTop += el.scrollHeight - previousHeight.current;
+      previousHeight.current = null;
+      return;
     }
-    let previous: Chat | undefined;
-    await changeChat(account, targetId, c => {
-      previous = c;
-      return clear && c ? { ...c, messages: [] } : undefined;
-    }, target);
-    const before = previous;
-    if (!before) return;
-    ui.showToast(clear ? "Chat cleared" : "Chat deleted", () => {
-      if (clear) before.messages.forEach(m => cleared.current.delete(m.id));
-      void changeChat(account, targetId, c => {
-        if (!c) return clear ? undefined : before;
-        return clear ? { ...c, messages: [...before.messages, ...c.messages] } : c;
-      }).then(() => { if (targetId === id) pick(id); });
-    });
+    const asks = el.querySelectorAll<HTMLElement>(".ap-ask");
+    el.scrollTop = asks[asks.length - 1]?.offsetTop ?? el.scrollHeight;
+  }, [last?.id, limit]);
+
+  function showEarlier() {
+    previousHeight.current = thread.current!.scrollHeight;
+    setLimit(n => n + 50);
   }
 
   function command(name: Command) {
-    switch (name) {
-      case "new": return pick(crypto.randomUUID());
-      case "clear": {
-        if (chat?.messages.length || stream) void remove(chat, true);
-        return;
-      }
-      case "chats": return setMenu(true);
-      case "plan": return send(UNKNOWN_ANSWER.prompts[1]);
-      case "review": return send(UNKNOWN_ANSWER.prompts[3]);
-    }
+    send(UNKNOWN_ANSWER.prompts[name === "plan" ? 1 : 3]);
   }
 
   function answer(ask: string, now: Date): ChatAnswer {
@@ -151,26 +124,30 @@ function Conversation({ account, chats, saved, ledger, week, recent }: Props) {
     }
   }
 
-  function send(ask: string, retry?: ChatMessage) {
-    if (cancel.current || (retry && cleared.current.has(retry.id))) return;
+  function send(ask: string, retry?: ThreadMessage) {
+    if (cancel.current) return;
     if (document.activeElement !== input.current?.nextElementSibling) input.current?.focus();
     setStream(undefined);
-    const at = store.nowIso();
-    const now = new Date(at);
+    const now = new Date(store.nowIso());
+    const day = dateKey(now);
+    const id = retry?.chatId ?? writeTarget(chats, day) ?? crypto.randomUUID();
+    const chat = chats.find(c => c.id === id);
+    // Keep consecutive questions in order even when the clock has not ticked.
+    const next = new Date(last?.day === day ? Math.max(+now, Date.parse(last.at) + 1) : +now);
+    const at = retry?.at ?? (dateKey(next) === day ? next : now).toISOString();
     const provider = shouldAskModel(ask, connected) && connection?.provider;
     const initial: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
     const message: ChatMessage = { id: retry?.id ?? crypto.randomUUID(), at, ask, answer: provider ? initial : answer(ask, now) };
-    if (message.answer?.kind === "proposal") setActive({ message: message.id, plan: message.answer });
     const letters = Array.from(ask.trim());
     const name = letters.length > 34 ? letters.slice(0, 34).join("") + "…" : ask.trim();
     const written = changeChat(account, id, current => {
       if (chat && !current) return undefined;
-      return { id, name: current?.name ?? name, createdAt: current?.createdAt ?? at, updatedAt: at,
+      return { id, name: current?.name ?? name, createdAt: current?.createdAt ?? at, updatedAt: retry ? now.toISOString() : at,
         messages: retry ? (current?.messages ?? []).map(m => m.id === retry.id ? message : m)
           : [...(current?.messages ?? []), message] };
     }, chat);
     if (!provider) return;
-    const history = (chat?.messages ?? []).filter(m => !cleared.current.has(m.id)).map(display);
+    const history = messages.map(display);
     const earlier = retry ? history.slice(0, history.findIndex(m => m.id === retry.id)) : history;
     const view = plannerView(store.getState(), parse(load(dayPlanKey(account))));
     setStream({ id: message.id, answer: initial, writing: true });
@@ -178,7 +155,6 @@ function Conversation({ account, chats, saved, ledger, week, recent }: Props) {
       setStream({ id: message.id, answer, writing: !finished });
       if (!finished) return;
       cancel.current = null;
-      if (answer.proposal) setActive({ message: message.id, plan: { kind: "proposal", ...answer.proposal } });
       if (input.current?.nextElementSibling === document.activeElement) input.current?.focus();
       void written.then(() => changeChat(account, id, c => c && ({ ...c,
         messages: c.messages.map(m => m.id === message.id ? { ...m, answer } : m),
@@ -199,24 +175,21 @@ function Conversation({ account, chats, saved, ledger, week, recent }: Props) {
     <div className="pg assistant">
       <header className="pg-head">
         <h1>Assistant</h1>
-        <small>{chat?.name}</small>
-        <button className="ghost" aria-label="Chats" aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="chat" /><span>Chats</span></button>
-        <button className="ghost" aria-label="New chat" onClick={() => command("new")}><Icon name="plus" /><span>New chat</span></button>
       </header>
       <div className="ap-body">
-        {menu && <ChatsMenu {...{ account, chats, id, pick, remove }} today={ledger.day} close={() => setMenu(false)} />}
         <AssistantDayPanel ledger={ledger} plan={current?.plan} />
         <div className="ap-chat">
           <div className="ap-thread" role="log" aria-live={stream ? "off" : "polite"} ref={thread}>
-            {chat?.messages.length ? chat.messages.map(m => (
-              <Message key={m.id} message={display(m)}
-                connected={connected} writing={!!writing && stream?.id === m.id} retry={() => send(m.ask, m)}
+            {messages.length > limit && <button className="ghost ap-earlier" onClick={showEarlier}>Show earlier</button>}
+            {visible.length ? visible.map((m, i) => (
+              <Message key={m.id} message={display(m)} day={visible[i - 1]?.day !== m.day ? m.day : undefined}
+                connected={connected} writing={!!writing && stream?.id === m.id} retry={() => send(m.ask, m.day === ledger.day ? m : undefined)}
                 active={current?.message === m.id ? { plan: current.plan, edit } : undefined} ledger={ledger} send={send} />
             )) : <Starters send={send} connected={connected} />}
           </div>
           {!saved && <p role="alert" className="red-text">This chat isn’t saved on this device.</p>}
           <div className="sr-only" role="status">{announcement}</div>
-          <Composer connected={connected} stop={writing ? () => cancel.current?.() : undefined} command={command} key={id} input={input} send={send} />
+          <Composer connected={connected} stop={writing ? () => cancel.current?.() : undefined} command={command} input={input} send={send} />
         </div>
       </div>
     </div>

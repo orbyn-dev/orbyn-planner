@@ -3,6 +3,7 @@ import type { Proposal } from "./proposal";
 
 export interface Applied {
   taskIds: string[];
+  changed: number;
   undo(): { restored: number; kept: number };
 }
 
@@ -13,13 +14,15 @@ interface Change {
 }
 
 export function applyProposal(store: PlannerStore, proposal: Proposal): Applied {
+  let changed = 0;
   const changes: Change[] = [];
   const get = (id: string) => store.commands.ui.get(store.getState().tasks, id);
 
-  for (const { taskId, title, projectId, due, reminder, create } of proposal.rows) {
+  for (const { taskId, title, projectId, due, wasDue, reminder, create } of proposal.rows) {
     if (taskId !== null) {
       const task = get(taskId);
       if (!task || task.done || task.repeat) continue;
+      if (task.due !== wasDue) { changed++; continue; }
       const before = { due: task.due, reminder: task.reminder };
       store.updateTask(taskId, { due, reminder });
       const saved = get(taskId);
@@ -32,6 +35,7 @@ export function applyProposal(store: PlannerStore, proposal: Proposal): Applied 
   }
 
   return {
+    changed,
     taskIds: changes.map((change) => change.id),
     undo() {
       let restored = 0;

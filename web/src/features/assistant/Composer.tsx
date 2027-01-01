@@ -25,6 +25,7 @@ export function Composer({ input, send, command, connected, stop }: Props) {
     setDismissed(false);
   }
   function pick(name: Command) {
+    if (stop) return;
     change("");
     command(name);
   }

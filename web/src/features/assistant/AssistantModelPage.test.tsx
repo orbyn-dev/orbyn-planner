@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as account from "../../state/account";
-import { useChats } from "../../state/assistantChats";
+import { deleteAllChats, useChats } from "../../state/assistantChats";
 import { assistantShell } from "../../testing/assistantShell";
 import { openToday, showToday } from "../../testing/openToday";
 import { UNKNOWN_ANSWER } from "./answers";
@@ -26,9 +26,9 @@ function enter(text: string) {
   fireEvent.change(input(), { target: { value: text } });
   fireEvent.keyDown(input(), { key: "Enter" });
 }
-async function open() {
+async function open(now?: () => Date) {
   const shell = assistantShell();
-  const store = await openToday();
+  const store = await openToday(undefined, now);
   go("Assistant");
   await screen.findByRole("log");
   await screen.findByPlaceholderText(prompt);
@@ -178,25 +178,32 @@ it.each([
   expect(log().getAllByText(question)).toHaveLength(1);
 });
 
-it.each(["another chat", "/new", "/clear", "delete", "account switch", "sign-out", "leave"])(
+it("asks again today when a question from an earlier day is tried again", async () => {
+  let now = new Date(2026, 11, 29, 16, 40);
+  const { shell, store } = await open(() => now);
+  enter(question);
+  await log().findByText(question);
+  act(() => shell.emit(0, { type: "failed", reason: "Limit" }));
+  await log().findByRole("button", { name: "Try again" });
+  cleanup();
+  now = new Date(2026, 11, 30, 9);
+  showToday(store, () => now);
+  go("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  fireEvent.click(await log().findByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(log().getAllByText(question)).toHaveLength(2));
+  expect(log().getByRole("heading", { name: "Today 09:00" })).toBeVisible();
+});
+
+it.each(["account switch", "sign-out", "leave"])(
   "an answer never lands in another chat after %s", async action => {
     const owner = vi.spyOn(account, "usePlannerAccountId").mockReturnValue("first");
     const { shell, store } = await open();
-    if (action === "another chat") {
-      enter("Add other-marker");
-      await log().findByText("Add other-marker");
-      enter("/new");
-    }
     enter(question);
     await log().findByText(question);
     expect(JSON.stringify(shell.calls("assistant_send"))).not.toContain("other-marker");
     act(() => shell.emit(0, { type: "text", delta: "Partial" }));
-    if (action === "another chat" || action === "delete") {
-      click("Chats");
-      if (action === "delete") fireEvent.click(within(screen.getByRole("dialog")).getByLabelText("Delete"));
-      else click("Add other-marker");
-    } else if (action === "leave") cleanup();
-    else if (action.startsWith("/")) enter(action);
+    if (action === "leave") cleanup();
     else {
       owner.mockReturnValue(action === "sign-out" ? null : "second");
       act(() => { store.addTask({ title: "Refresh", due: "2026-11-07" }); });
@@ -209,15 +216,9 @@ it.each(["another chat", "/new", "/clear", "delete", "account switch", "sign-out
       go("Assistant");
       await logAfterReload();
     } else await waitFor(() => expect(log().queryByText(question)).toBeNull());
-    if (action === "/clear") {
-      enter("After clear");
-      await log().findByText("After clear");
-      expect(shell.calls("assistant_send")[1]!.context).not.toContain(question);
-    }
     const { result } = renderHook(() => useChats("first"));
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(JSON.stringify(result.current.chats)).not.toContain("late");
-    if (action === "delete") expect(result.current.chats).toHaveLength(0);
   });
 
 async function logAfterReload() {
@@ -227,15 +228,21 @@ async function logAfterReload() {
   expect(screen.queryByText("Stop")).toBeNull();
 }
 
-it("clears immediately even before the first chat write finishes", async () => {
+it("deleting history during an answer does not bring it back", async () => {
   const { shell } = await open();
   enter(question);
-  enter("/clear");
-  expect(shell.calls("assistant_stop")).toHaveLength(1);
+  await log().findByText(question);
+  act(() => shell.emit(0, { type: "text", delta: "Partial" }));
+  await act(() => deleteAllChats(null));
+  await waitFor(() => expect(shell.calls("assistant_stop")).toHaveLength(1));
+  act(() => shell.emit(1, { type: "done" }));
+  await waitFor(() => expect(log().queryByText(question)).toBeNull());
   enter("After clear");
-  expect(shell.calls("assistant_send")[1]!.context).not.toContain(question);
   await log().findByText("After clear");
-  expect(log().queryByText(question)).toBeNull();
+  expect(shell.calls("assistant_send")[1]!.context).not.toContain(question);
+  const { result } = renderHook(() => useChats(null));
+  await waitFor(() => expect(result.current.chats).toHaveLength(1));
+  expect(result.current.chats[0]?.messages.map(m => m.ask)).toEqual(["After clear"]);
 });
 
 it("shows read steps and saves a model proposal only on Apply", async () => {

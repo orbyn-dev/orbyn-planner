@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { deleteAllChats } from "../../state/assistantChats";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { deleteAllChats, saveChat, useChats } from "../../state/assistantChats";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openToday, resizable, showToday } from "../../testing/openToday";
@@ -206,20 +206,32 @@ it("moves a task to a picked date only once the date is complete", async () => {
   expect(due()).toBe(task.due);
 });
 
-it("keeps the open plan when another chat is deleted and brought back", async () => {
-  await open();
-  await ask("Budget");
-  enter("/new");
+it("applies today's open plan after coming back", async () => {
+  const store = await open();
   await ask(plan);
-  menu();
-  const budget = chats().getByText("Budget").closest<HTMLElement>(".ap-line")!;
-  fireEvent.click(within(budget).getByRole("button", { name: "Delete" }));
-  await screen.findByText("Chat deleted");
-  menu();
-  await waitFor(() => expect(chats().queryByText("Budget")).toBeNull());
+  cleanup();
+  showToday(store, now);
+  navigate("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  await apply();
+  expect(log().getByText("3 tasks, 3 reminders saved")).toBeVisible();
+});
+
+it("leaves alone a task that changed since the plan", async () => {
+  const store = await open();
+  await ask(plan);
+  const task = store.getState().tasks.find(t => t.title === "Update contract types")!;
+  const due = "2026-12-31";
+  act(() => store.updateTask(task.id, { due }));
+  await apply();
+  const tasks = () => store.getState().tasks;
+  expect(tasks().find(t => t.id === task.id)?.due).toBe(due);
+  expect(tasks().filter(t => t.due?.startsWith("2026-12-30"))).toHaveLength(2);
+  expect(log().getByText("1 task changed since. It was left alone.")).toBeVisible();
+  expect(log().getByText("2 tasks, 2 reminders saved")).toBeVisible();
   fireEvent.click(button("Undo"));
-  expect(await chats().findByText("Budget")).toBeVisible();
-  expect(button("Apply")).toBeEnabled();
+  expect(tasks().find(t => t.id === task.id)?.due).toBe(due);
+  expect(tasks().some(t => t.due?.startsWith("2026-12-30"))).toBe(false);
 });
 
 it("keeps the conversation while changing pages", async () => {
@@ -252,12 +264,13 @@ it("closes the older proposal when a new one opens", async () => {
   expect(log().queryByLabelText("Time for Update contract types")).toBeNull();
 });
 
-it("an earlier chat cannot apply its plan", async () => {
+it("an older plan shows no Apply", async () => {
   const store = await open();
   await ask(plan);
   expect(button("Apply")).toBeVisible();
   cleanup();
-  showToday(store, now);
+  showToday(store, new Date(2026, 11, 30));
+  await saveChat(null, chat("Today", "2026-12-30"));
   navigate("Assistant");
   await screen.findByPlaceholderText(prompt);
   expect(log().getByText("Not saved")).toBeVisible();
@@ -282,12 +295,6 @@ it("changes times and reminders and removes rows before Apply", async () => {
   expect(store.getState().tasks.find(t => t.title === "Update contract types")).toMatchObject({ due: "2026-12-30T13:45", reminder: 5 });
   expect(store.getState().tasks.find(t => t.title === "Review crew dashboard")?.due).toBe(day);
 });
-const chats = () => within(screen.getByRole("dialog", { name: "Chats" }));
-function menu() {
-  fireEvent.click(button("Chats"));
-  return chats().getByPlaceholderText("Find a chat");
-}
-
 it("says so when a chat could not be saved", async () => {
   const original = indexedDB.open.bind(indexedDB);
   vi.spyOn(indexedDB, "open").mockImplementation((name, version) => {
@@ -302,73 +309,65 @@ it("says so when a chat could not be saved", async () => {
   await act(() => deleteAllChats(null));
 });
 
-it("finds a chat by its name or by what was typed", async () => {
+function chat(id: string, date = day, count = 1) {
+  const at = new Date(date + "T09:00").toISOString();
+  const messages = Array.from({ length: count }, (_, i) => ({
+    id: id + i, at: new Date(Date.parse(at) + i * 1000).toISOString(), ask: id + i, answer: null,
+  }));
+  return { id, name: id, createdAt: at, updatedAt: at, messages };
+}
+
+it("shows chats from before the update", async () => {
+  await saveChat(null, chat("Old", "2026-12-28"));
+  await saveChat(null, chat("New"));
   await open();
-  await ask("Budget");
-  await ask("receipts");
-  fireEvent.click(button("New chat"));
-  await ask("Weekend");
-  const field = menu();
-  for (const value of ["bud", "RECEIPTS"]) {
-    fireEvent.change(field, { target: { value } });
-    expect(chats().getByText("Budget")).toBeVisible();
-    expect(chats().queryByText("Weekend")).toBeNull();
+  const headings = log().getAllByRole("heading");
+  expect(headings.map(h => h.textContent)).toEqual(["Mon 28 Dec 09:00", "Today 09:00"]);
+  expect(headings[0]?.nextElementSibling).toHaveTextContent("Old0");
+  expect(headings[1]?.nextElementSibling).toHaveTextContent("New0");
+  const { result } = renderHook(() => useChats(null));
+  await waitFor(() => expect(result.current.chats).toHaveLength(2));
+  expect(result.current.saved).toBe(true);
+});
+
+it("two tabs on one day show one thread", async () => {
+  const store = await open();
+  const second = showToday(store, now);
+  fireEvent.click(within(second.container).getByRole("link", { name: "Assistant" }));
+  await waitFor(() => expect(screen.getAllByRole("log")).toHaveLength(2));
+  for (const [i, field] of screen.getAllByPlaceholderText(prompt).entries()) {
+    fireEvent.change(field, { target: { value: "Question " + i } });
+    fireEvent.keyDown(field, { key: "Enter" });
   }
+  for (const tab of screen.getAllByRole("log")) {
+    expect(await within(tab).findByText("Question 0")).toBeVisible();
+    expect(await within(tab).findByText("Question 1")).toBeVisible();
+  }
+  const { result } = renderHook(() => useChats(null));
+  await waitFor(() => expect(result.current.chats).toHaveLength(2));
 });
 
-it("renames a chat", async () => {
+it("show earlier keeps the reading position", async () => {
+  await saveChat(null, chat("Question", day, 120));
   await open();
-  await ask("Budget");
-  menu();
-  fireEvent.click(chats().getByRole("button", { name: "Rename" }));
-  const field = chats().getByLabelText("Chat name");
-  fireEvent.change(field, { target: { value: "Expenses" } });
-  fireEvent.keyDown(field, { key: "Enter" });
-  expect(await chats().findByText("Expenses")).toBeVisible();
-  expect(chats().queryByText("Budget")).toBeNull();
-});
-
-it("deletes a chat, and Undo brings it back", async () => {
-  await open();
-  await ask("Budget");
-  menu();
-  fireEvent.click(chats().getByRole("button", { name: "Delete" }));
-  await screen.findByText("Chat deleted");
-  expect(log().queryByText("Budget")).toBeNull();
-  fireEvent.click(button("Undo"));
-  expect(await log().findByText("Budget")).toBeVisible();
-});
-
-it("/clear empties this chat only, and Undo brings it back", async () => {
-  await open();
-  await ask("Budget");
-  enter("/new");
-  await ask("Weekend");
-  enter("/clear");
-  await screen.findByText("Chat cleared");
-  await waitFor(() => expect(log().queryByText("Weekend")).toBeNull());
-  menu();
-  expect(chats().getByText("Budget")).toBeVisible();
-  expect(chats().getByText("Weekend")).toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  expect(screen.queryByRole("dialog", { name: "Chats" })).toBeNull();
-  fireEvent.click(button("Undo"));
-  expect(await log().findByText("Weekend")).toBeVisible();
-});
-
-it("/new leaves the old chat in the list", async () => {
-  await open();
-  await ask("Budget");
-  enter("/new");
-  expect(log().queryByText("Budget")).toBeNull();
-  menu();
-  expect(chats().getByText("Budget")).toBeVisible();
+  const thread = screen.getByRole("log");
+  const count = () => thread.querySelectorAll(".ap-ask").length;
+  Object.defineProperty(thread, "scrollHeight", { get: () => count() * 40 });
+  thread.scrollTop = 10;
+  expect(count()).toBe(50);
+  fireEvent.click(button("Show earlier"));
+  expect(count()).toBe(100);
+  expect(thread.scrollTop).toBe(2010);
+  fireEvent.click(button("Show earlier"));
+  expect(count()).toBe(120);
+  expect(thread.scrollTop).toBe(2810);
+  expect(log().queryByText("Show earlier")).toBeNull();
 });
 
 it("runs a command with the keyboard alone", async () => {
   await open();
   input().focus();
-  await userEvent.keyboard("/c{ArrowDown}{Escape}");
+  await userEvent.keyboard("/p{ArrowDown}{Escape}");
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(input()).toHaveFocus();
   await userEvent.clear(input());
@@ -387,14 +386,12 @@ it("a slash inside a sentence is only text", async () => {
 });
 
 it("deletes all chats only after asking", async () => {
+  for (let i = 0; i < 6; i++) await saveChat(null, chat("Question " + i));
   await open();
-  for (let i = 0; i < 6; i++) {
-    fireEvent.click(button("New chat"));
-    await ask("Question " + i);
-  }
   navigate("Settings");
   fireEvent.click(await screen.findByRole("button", { name: "Assistant" }));
-  const remove = await screen.findByRole("button", { name: "Delete all chats" });
+  const remove = await screen.findByRole("button", { name: "Delete chat history" });
+  expect(screen.getByText("Chat history")).toBeVisible();
   await waitFor(() => expect(remove).toBeEnabled());
   fireEvent.click(remove);
   expect(screen.getByText("Delete all 6 chats? This cannot be undone.")).toBeVisible();
@@ -405,8 +402,8 @@ it("deletes all chats only after asking", async () => {
   await waitFor(() => expect(remove).toBeDisabled());
   navigate("Assistant");
   await screen.findByPlaceholderText(prompt);
-  menu();
-  expect(chats().getByText("No chats yet.")).toBeVisible();
+  expect(log().queryByText(/^Question/)).toBeNull();
+  expect(log().getByText("Ask about your day")).toBeVisible();
 });
 
 it("shows saved proposals without Undo on a later visit", async () => {
@@ -488,7 +485,7 @@ it("stores what the review showed and displays a missing task without a checkbox
   expect(log().getByText("Update contract types").closest("li")?.querySelector("input")).toBeNull();
 });
 
-it("groups chats by local date, starts fresh on a new day and clips the first question", async () => {
+it("groups messages by local date and clips the first question", async () => {
   const store = await open();
   const text = "1234567890123456789012345678901234567890";
   await ask(text);
@@ -496,10 +493,10 @@ it("groups chats by local date, starts fresh on a new day and clips the first qu
   showToday(store, new Date(2026, 11, 30, 8, 0));
   navigate("Assistant");
   await screen.findByPlaceholderText(prompt);
-  expect(log().queryByText(text)).toBeNull();
-  menu();
-  expect(chats().getByText("Yesterday")).toBeVisible();
-  expect(chats().getByText("1234567890123456789012345678901234…")).toBeVisible();
+  expect(log().getByText(text)).toBeVisible();
+  expect(log().getByRole("heading", { name: "Tue 29 Dec 16:40" })).toBeVisible();
+  const { result } = renderHook(() => useChats(null));
+  await waitFor(() => expect(result.current.chats[0]?.name).toBe("1234567890123456789012345678901234…"));
 });
 
 it("says which changes Undo kept", async () => {

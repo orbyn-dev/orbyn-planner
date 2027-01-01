@@ -13,7 +13,7 @@ export function shouldAskModel(ask: string, connected: boolean) {
 
 export function contextFor(history: ChatMessage[], now: Date) {
   const today = dateKey(now);
-  const messages = history.slice(-20).flatMap(({ ask, answer }) => {
+  const messages = history.filter(m => dateKey(new Date(m.at)) === today).slice(-20).flatMap(({ ask, answer }) => {
     const items = [{ role: "user", text: ask }];
     if (answer?.kind === "text" && answer.text) items.push({ role: "assistant", text: answer.text });
     return items;

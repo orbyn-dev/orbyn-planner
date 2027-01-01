@@ -65,3 +65,9 @@ it("sends only this chat and what the tools return", async () => {
   expect(update).toHaveBeenCalledTimes(3);
   expect(shell.unregisterCallback).toHaveBeenCalledWith(1);
 });
+
+it("sends the model only today's messages", () => {
+  const yesterday = { ...previous("Yesterday"), at: new Date(2026, 11, 28, 23, 59).toISOString() };
+  const today = { ...previous("Today"), answer: null };
+  expect(JSON.parse(contextFor([yesterday, today], now)).messages).toEqual([{ role: "user", text: "Today" }]);
+});

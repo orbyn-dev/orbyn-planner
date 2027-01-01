@@ -1,4 +1,4 @@
-import { addDays, dateKey } from "../../core/planner/dates";
+import { addDays, dateKey, formatTime, MONTHS, shortDay } from "../../core/planner/dates";
 import type { DayLedger, LedgerRow } from "../../core/planner/dayLedger";
 import { isDesktop } from "../../lib/platform";
 import { useRouter } from "../../state/router";
@@ -30,12 +30,14 @@ export function Starters({ send, unknown, connected }: { send: Send; unknown?: b
   );
 }
 
-export function Message({ message, ledger, send, active, connected, writing, retry }: {
-  connected: boolean; writing: boolean; retry: () => void;
+export function Message({ message, day, ledger, send, active, connected, writing, retry }: {
+  day?: string; connected: boolean; writing: boolean; retry: () => void;
   active?: { plan: Plan; edit: Edit }; message: ChatMessage; ledger: DayLedger; send: Send }) {
   const projects = usePlannerSelector(s => s.projects);
   const tasks = usePlannerSelector(s => s.tasks);
   const { answer } = message;
+  const date = new Date(message.at);
+  const label = day === ledger.day ? "Today" : shortDay(date) + " " + MONTHS[date.getMonth()]!.slice(0, 3);
   function live(row: LedgerRow): LedgerRow {
     const task = tasks.find(t => t.id === row.taskId && !t.deletedAt);
     if (!task) return { ...row, state: "dropped" };
@@ -44,6 +46,7 @@ export function Message({ message, ledger, send, active, connected, writing, ret
   }
   return (
     <>
+      {day && <h2 className="ap-stamp">{label} {formatTime(date)}</h2>}
       <div className="ap-ask">{message.ask}</div>
       {answer?.kind === "unknown" && <Starters send={send} unknown connected={connected} />}
       {answer?.kind === "text" && <>
