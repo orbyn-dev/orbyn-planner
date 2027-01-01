@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { deviceDataAnswer, hasPlannerData, rememberDeviceDataAnswer } from "../../data/local/deviceData";
 import { moveChatsToAccount } from "../../state/assistantChats";
+import { moveAssistantProfileToAccount } from "../../state/assistantProfile";
 import { moveFollowedToAccount } from "../../state/followedChoice";
 import { moveEngineeringToAccount } from "../../state/engineeringStorage";
 import { moveDayPlanToAccount } from "../../state/dayPlan";
@@ -50,6 +51,7 @@ export function DeviceDataOffer({ accountId }: { accountId: string }) {
         await removeDevicePlanner();
         moveFollowedToAccount(accountId);
         moveDayPlanToAccount(accountId);
+        moveAssistantProfileToAccount(accountId);
         moveEngineeringToAccount(accountId);
       } else {
         if (error) plannerFor(accountId).clearAdoptionFailure();
