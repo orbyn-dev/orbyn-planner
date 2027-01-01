@@ -3,7 +3,9 @@ import type { DayLedger, LedgerRow } from "../../core/planner/dayLedger";
 import { isDesktop } from "../../lib/platform";
 import { useRouter } from "../../state/router";
 import { setSettingsTarget } from "../../state/settingsTarget";
-import type { ChatMessage } from "../../state/assistantChats";
+import type { ThreadMessage } from "../../state/assistantThread";
+import { firstText } from "../../state/conversations";
+import { Before } from "./Before";
 import { usePlannerSelector } from "../../state/store";
 import { LedgerList } from "../progress";
 import { ProposalCard, type Edit, type Keep, type Plan, type Saved } from "./ProposalCard";
@@ -33,11 +35,11 @@ export function Starters({ send, unknown, connected }: { send: Send; unknown?: b
   );
 }
 
-export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query, changeRule, undoable, keep }: {
-  changeRule: (button: HTMLButtonElement) => void; undoable?: Saved; keep: Keep;
+export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query, changeRule, undoable, keep, tomorrow }: {
+  tomorrow?: () => void; changeRule: (button: HTMLButtonElement) => void; undoable?: Saved; keep: Keep;
   list: Conversation[]; open: (c: Conversation) => void; query?: string;
   day?: string; connected: boolean; writing: boolean; retry: () => void;
-  active?: { plan: Plan; edit: Edit }; message: ChatMessage; ledger: DayLedger; send: Send }) {
+  active?: { plan: Plan; edit: Edit }; message: ThreadMessage; ledger: DayLedger; send: Send }) {
   const projects = usePlannerSelector(s => s.projects);
   const tasks = usePlannerSelector(s => s.tasks);
   const { answer } = message;
@@ -62,6 +64,7 @@ export function Message({ message, day, ledger, send, active, connected, writing
         })}
         {highlight(message.ask, query)}
       </div>}
+      {answer?.kind === "before" && <Before {...{ message, answer, query, tomorrow }} />}
       {answer?.kind === "unknown" && <Starters send={send} unknown connected={connected} />}
       {answer?.kind === "text" && <>
         {answer.steps.map((step, i) => <small key={i}>{step}</small>)}
@@ -76,12 +79,13 @@ export function Message({ message, day, ledger, send, active, connected, writing
         {answer.proposal && <ProposalCard query={query} plan={active?.plan ?? { kind: "proposal", ...answer.proposal }} edit={active?.edit} undoable={undoable} keep={keep} />}
       </>}
       {answer?.kind === "proposal" && <>
+        {message.from && <h2 className="ledger-heading">{highlight(firstText(message), query)}</h2>}
         {active?.plan.state === "open" && !active.plan.value.rows[0]?.create
           && active.plan.value.day === dateKey(addDays(new Date(message.at), 1))
           && <p>Here is tomorrow, from what is still open today. Nothing is saved yet.</p>}
         <ProposalCard query={query} plan={active?.plan ?? answer} edit={active?.edit} undoable={undoable} keep={keep} />
       </>}
-      {answer?.kind === "review" && <ReviewCard review={answer} ledger={ledger} at={message.at} live={live} />}
+      {answer?.kind === "review" && <ReviewCard summary={message.from ? firstText(message) : undefined} review={answer} ledger={ledger} at={message.at} live={live} />}
       {answer?.kind === "focus" && (
         <>
           <small>Read today’s tasks and calendar</small>

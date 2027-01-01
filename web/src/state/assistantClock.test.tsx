@@ -1,17 +1,13 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { proposeAdd } from "../features/assistant/proposal";
-import type { LocalStore } from "../data/local/LocalStore";
-import * as app from "../testing/openToday";
-import { AssistantClock } from "./assistantClock";
+import { openToday, showToday } from "../testing/openToday";
 import { deleteAllChats, saveChat, useChats } from "./assistantChats";
 import { profileKey } from "./assistantProfileStorage";
 import { engineeringKey } from "./engineeringStorage";
-import { ClockProvider } from "./clock";
-import { PREFS_KEY, PrefsProvider } from "./prefs";
-import { StoreProvider } from "./store";
+import { PREFS_KEY } from "./prefs";
 
 const day = "2026-12-29";
 const key = profileKey(null);
@@ -29,24 +25,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-/** The app does not start the clock yet, so it runs beside the app here. */
-function startClock(store: LocalStore, now: Date | (() => Date)) {
-  render(<ClockProvider value={typeof now === "function" ? now : () => now}>
-    <StoreProvider store={store}><PrefsProvider><AssistantClock /></PrefsProvider></StoreProvider>
-  </ClockProvider>);
-}
-
-function showToday(store: LocalStore, now: Date | (() => Date)) {
-  app.showToday(store, now);
-  startClock(store, now);
-}
-
-async function openToday(seed: (store: LocalStore) => void, now: Date | (() => Date)) {
-  const store = await app.openToday(seed, now);
-  startClock(store, now);
-  return store;
-}
 
 async function history() {
   const view = renderHook(() => useChats(null));

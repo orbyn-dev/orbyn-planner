@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateKey, formatTime } from "../../core/planner/dates";
 import { expandEvents } from "../../core/planner/occurrences";
 import { useAssistantProfile } from "../../state/assistantProfile";
@@ -19,7 +19,7 @@ import { useStore } from "../../state/store";
 import { threadOf, writeTarget, type ThreadMessage } from "../../state/assistantThread";
 import type { Command } from "./commands";
 import { answerFocus, answerProgress, UNKNOWN_ANSWER } from "./answers";
-import { CONVERSATION_GAP, conversationsOf, type Conversation as Group } from "../../state/conversations";
+import { CONVERSATION_GAP, conversationsOf, firstText, type Conversation as Group } from "../../state/conversations";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { Icon } from "../../ui/primitives/Icon";
 import { BroughtIn } from "./BroughtIn";
@@ -59,7 +59,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   const { profile } = useAssistantProfile();
   const { prefs } = usePrefs();
   const messages = useMemo(() => threadOf(chats), [chats]);
-  const [limit, setLimit] = useState(50);
+  const [anchor, setAnchor] = useState(messages.at(-50)?.id ?? messages[0]?.id);
   const list = useMemo(() => conversationsOf(messages), [messages]);
   const app = useEngineering();
   const [panel, setPanel] = useState<"find" | "profile" | "day" | null>(null);
@@ -81,7 +81,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   const [held, setHeld] = useState<string[]>([]);
   const selected = list.find(c => c.id === match?.id);
   const start = selected ? messages.indexOf(selected.messages[0]!) : messages.length;
-  const offset = Math.max(0, Math.min(messages.length - limit, start));
+  const offset = Math.max(0, Math.min(messages.findIndex(m => m.id === anchor), start));
   const [active, setActive] = useState<{ message: string; plan: Plan }>();
   const [undoable, setUndoable] = useState<Record<string, Saved | undefined>>({});
   const { connection, check } = useConnection();
@@ -101,6 +101,18 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   }, [messages, streamId]);
 
   const last = messages.at(-1);
+  const lastQuestion = messages.findLast(m => m.ask)?.id;
+  const announced = useRef(new Set(messages.map(m => m.id)));
+  const notice = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(false);
+  useLayoutEffect(() => {
+    const fresh = messages.filter(m => m.from && !announced.current.has(m.id));
+    if (fresh.length && notice.current) notice.current.textContent = fresh.map(firstText).join(" ");
+    for (const m of fresh) announced.current.add(m.id);
+    const el = thread.current;
+    if (fresh.length && atEnd.current && !match && el) el.scrollTop = el.scrollHeight;
+  }, [messages, match]);
   const latest = messages.findLast(m => m.answer?.kind === "proposal"
     || (m.answer?.kind === "text" && m.answer.proposal));
   const answerPlan = latest?.answer;
@@ -110,7 +122,6 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     : active?.message === latest.id && (active.plan.state !== "open" || stored?.state === "open") ? active
     : stored?.state === "open" ? { message: latest.id, plan: stored } : undefined;
   const input = useRef<HTMLTextAreaElement>(null);
-  const thread = useRef<HTMLDivElement>(null);
 
   const phone = useMediaQuery(PHONE_QUERY);
 
@@ -155,6 +166,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     }));
   }
 
+  const endsWithAnswer = useEffectEvent(() => !!last?.from);
   const previousHeight = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = thread.current;
@@ -170,12 +182,12 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
       return;
     }
     const asks = el.querySelectorAll<HTMLElement>(".ap-ask");
-    el.scrollTop = asks[asks.length - 1]?.offsetTop ?? el.scrollHeight;
-  }, [last?.id, limit, match]);
+    el.scrollTop = endsWithAnswer() ? el.scrollHeight : asks[asks.length - 1]?.offsetTop ?? el.scrollHeight;
+  }, [lastQuestion, anchor, match]);
 
   function showEarlier() {
     previousHeight.current = thread.current!.scrollHeight;
-    setLimit(messages.length - offset + 50);
+    setAnchor(messages[Math.max(0, offset - 50)]?.id);
   }
 
   function command(name: Command) {
@@ -234,22 +246,25 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     return local;
   }
 
-  async function send(ask: string, original?: ThreadMessage) {
+  async function send(ask: string, original?: ThreadMessage, first = false) {
     if (cancel.current || !profile || !ask.trim()) return;
+    const now = new Date(store.nowIso());
+    const proposal = first ? answer(ask, now) : undefined;
+    if (proposal && (proposal.kind !== "proposal" || !proposal.value.rows.length
+      || decide(profile, proposal.value, "first", now) === "refuse")) return;
     if (document.activeElement !== input.current?.nextElementSibling) input.current?.focus();
     setStream(undefined);
-    const now = new Date(store.nowIso());
     const day = dateKey(now);
     const retry = original?.day === day ? original : undefined;
-    const refs = original ? original.refs : selection.held.map(c => c.id);
-    if (!original) setHeld([]);
+    const refs = first ? [] : original ? original.refs : selection.held.map(c => c.id);
+    if (!original && !first) setHeld([]);
     setMatch(undefined);
     const id = retry?.chatId ?? writeTarget(chats, day) ?? crypto.randomUUID();
     const chat = chats.find(c => c.id === id);
     // Keep consecutive questions in order even when the clock has not ticked.
     const next = new Date(last?.day === day ? Math.max(+now, Date.parse(last.at) + 1) : +now);
     const at = retry?.at ?? (dateKey(next) === day ? next : now).toISOString();
-    const asking = refs?.length ? true : shouldAskModel(ask, true);
+    const asking = !first && (!!refs?.length || shouldAskModel(ask, true));
     const waiting = asking && connection === undefined;
     let provider = asking && connected && connection?.provider;
     const initial: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
@@ -258,7 +273,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
       ? { ...initial, end: "failed" as const, settings: true, error: "I need a model for that. Connect one in Settings." }
       : settle(messageId, ask, now, !original);
     const message: ChatMessage = { id: messageId, at, ask, ...(refs?.length ? { refs } : {}),
-      answer: provider || waiting ? initial : await withoutModel() };
+      answer: proposal ?? (provider || waiting ? initial : await withoutModel()) };
     const letters = Array.from(ask.trim());
     const name = letters.length > 34 ? letters.slice(0, 34).join("") + "…" : ask.trim();
     const written = changeChat(account, id, current => {
@@ -303,7 +318,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   }
 
   // Keep the final text on screen while the chat transaction catches up.
-  function display(m: ChatMessage): ChatMessage {
+  function display(m: ThreadMessage): ThreadMessage {
     if (stream?.id !== m.id) return m;
     if (writing || (m.answer?.kind === "text" && m.answer.end === "stopped" && !m.answer.text)) {
       return { ...m, answer: stream.answer };
@@ -312,7 +327,10 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   }
 
   function renderMessage(m: ThreadMessage, previous?: ThreadMessage, query?: string) {
+    const mayPlan = m.answer?.kind === "before" && m.day === ledger.day && !current && profile
+      && !Object.values(profile.rules).some(level => level === "say" || level === "me");
     return <Message key={m.id} message={display(m)} day={previous?.day !== m.day ? m.day : undefined}
+      tomorrow={mayPlan ? () => send(UNKNOWN_ANSWER.prompts[1], undefined, true) : undefined}
       list={list} open={open} query={query} connected={connected} writing={!!writing && stream?.id === m.id}
       retry={() => send(m.ask, m)} changeRule={button => { opener.current = button; setPanel("profile"); }}
       undoable={undoable[m.id]} keep={(plan, applied) => keep(m, plan, applied)}
@@ -323,6 +341,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   let count = 0;
   return (
     <div className="pg assistant">
+      <div className="sr-only" role="status" aria-live="polite" ref={notice} />
       <div className="ap-body">
         {panel === "find" ? <FindPanel list={list} today={ledger.day} selected={match?.id} selection={selection} open={open} close={close} />
           : panel === "profile" ? <Profile value={identity} close={close} />
@@ -339,7 +358,8 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
             {phone && <button className="ghost" aria-label="Today and activity"
               onClick={e => toggle("day", e.currentTarget)}><Icon name="list" /></button>}
           </header>
-          <div className="ap-thread" role="log" aria-live={stream ? "off" : "polite"} ref={thread}>
+          <div className="ap-thread" role="log" aria-live={stream || last?.from ? "off" : "polite"} ref={thread}
+            onScroll={({ currentTarget: el }) => { atEnd.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 2; }}>
             {offset > 0 && <button className="ghost ap-earlier" onClick={showEarlier}>Show earlier</button>}
             {/* Every conversation keeps its own box, so opening a match never remounts a card and loses its Undo. */}
             {messages.length ? list.map(c => {
