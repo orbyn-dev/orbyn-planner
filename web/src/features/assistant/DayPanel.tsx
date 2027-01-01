@@ -7,14 +7,16 @@ import { wallMinutes } from "../../core/planner/wall";
 import { useMinute } from "../../state/clock";
 import { usePlannerSelector } from "../../state/store";
 import { reminderTime, type Plan } from "./ProposalCard";
-import { useEngineering } from "../../state/engineeringLink";
+import { Icon } from "../../ui/primitives/Icon";
+import type { useEngineering } from "../../state/engineeringLink";
 import { LedgerList, OutsidePlan, EngineeringNotice } from "../progress";
 import { ActivityList } from "./ActivityList";
 
-export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: Plan }) {
+export function AssistantDayPanel({ ledger, plan, app, close }: {
+  ledger: DayLedger; plan?: Plan; app: ReturnType<typeof useEngineering>; close?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [activity, setActivity] = useState(false);
-  const app = useEngineering();
   const groups = activityOf(app.snapshot?.items ?? [], app.links);
   const now = useMinute();
   const events = usePlannerSelector(s => s.events);
@@ -24,7 +26,10 @@ export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: 
     .filter(e => !e.allDay && e.end > makeDue(now, true));
   const summary = `${ledger.done} of ${ledger.planned} done · ${ledger.left} left`;
   return (
-    <aside className="ap-day" aria-label={activity ? "Activity" : "Today"}>
+    <aside className="ap-day" onKeyDown={e => {
+      if (close && e.key === "Escape") { e.stopPropagation(); close(); }
+    }} aria-label={activity ? "Activity" : "Today"}>
+      {close && <button autoFocus className="ghost ap-close" aria-label="Close panel" onClick={close}><Icon name="x" /></button>}
       <div className="ap-day-tabs" role="group" aria-label="Side panel">
         <button aria-pressed={!activity} onClick={() => setActivity(false)}>Today</button>
         <button aria-pressed={activity} onClick={() => setActivity(true)}>
@@ -33,7 +38,7 @@ export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: 
       </div>
       <div className="ap-summary">
         {summary}
-        <button aria-label={summary} aria-expanded={open} onClick={() => setOpen(!open)} />
+        {!close && <button aria-label={summary} aria-expanded={open} onClick={() => setOpen(!open)} />}
       </div>
       <div className="ap-details">
         <EngineeringNotice app={app} />

@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { profileKey } from "../../state/assistantProfileStorage";
 import { IDBFactory } from "fake-indexeddb";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -8,21 +9,24 @@ import { assistantShell } from "../../testing/assistantShell";
 import { openToday, showToday } from "../../testing/openToday";
 import { UNKNOWN_ANSWER } from "./answers";
 
-beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); });
+beforeEach(() => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  localStorage.setItem(profileKey(null), "{}");
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-const prompt = "Ask anything, or type / for commands";
+const prompt = "Message Orb, or @ to bring one in";
 const question = "Which one matters most?";
 const log = () => within(screen.getByRole("log"));
 const input = () => screen.getByLabelText("Ask about your day");
 const button = (name: string) => screen.getByRole("button", { name });
 const click = (name: string) => fireEvent.click(button(name));
 const go = (name: string) => fireEvent.click(name === "Assistant"
-  ? within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })
+  ? within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" })
   : screen.getByRole("link", { name }));
 function enter(text: string) {
   fireEvent.change(input(), { target: { value: text } });
@@ -34,6 +38,7 @@ async function open(now?: () => Date) {
   go("Assistant");
   await screen.findByRole("log");
   await screen.findByPlaceholderText(prompt);
+  await shell.connection();
   return { shell, store };
 }
 
@@ -79,7 +84,7 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   click("Save");
   await screen.findByText("Saved on this computer");
   click("Back to the main navigation");
-  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
+  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByText(hint);
   enter(question);
   await log().findByText(UNKNOWN_ANSWER.text);
@@ -90,12 +95,12 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("m"));
   click("Back to the main navigation");
   await screen.findByPlaceholderText(prompt);
+  await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
   go("Settings");
   click("Assistant");
   fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
   await screen.findByText("Choose");
   click("Back to the main navigation");
-  await screen.findByPlaceholderText("Ask about your day, or type /");
   await screen.findByText(hint);
 });
 
@@ -193,6 +198,7 @@ it("asks again today when a question from an earlier day is tried again", async 
   showToday(store, () => now);
   go("Assistant");
   await screen.findByPlaceholderText(prompt);
+  await shell.connection();
   fireEvent.click(await log().findByRole("button", { name: "Try again" }));
   await waitFor(() => expect(log().getAllByText(question)).toHaveLength(2));
   expect(log().getByRole("heading", { name: "Today 09:00" })).toBeVisible();
@@ -200,6 +206,7 @@ it("asks again today when a question from an earlier day is tried again", async 
 
 it.each(["account switch", "sign-out", "leave"])(
   "an answer never lands in another chat after %s", async action => {
+    for (const id of ["first", "second"]) localStorage.setItem(profileKey(id), "{}");
     const owner = vi.spyOn(account, "usePlannerAccountId").mockReturnValue("first");
     const { shell, store } = await open();
     enter(question);

@@ -1,6 +1,8 @@
 import "fake-indexeddb/auto";
+import { useAssistantProfile } from "../../state/assistantProfile";
+import { profileKey } from "../../state/assistantProfileStorage";
 import { IDBFactory } from "fake-indexeddb";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { engineeringKey } from "../../state/engineeringStorage";
 import { openToday } from "../../testing/openToday";
@@ -31,11 +33,14 @@ async function open() {
     clock = now;
     for (const task of store.getState().tasks.slice(3)) store.setDone(task.id, true);
   }, () => clock);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: /^Orb, assistant/ }));
   await screen.findByText("5 of 8 done · 3 left", {}, { timeout: 4000 });
 }
 
-beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); });
+beforeEach(() => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  localStorage.setItem(profileKey(null), "{}");
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -44,6 +49,11 @@ afterEach(() => {
 it("the Activity tab shows how many need you", async () => {
   engineering();
   await open();
+  expect(screen.getByText("Needs you")).toBeVisible();
+  const { result } = renderHook(useAssistantProfile);
+  act(() => result.current.change({ paused: true }));
+  expect(screen.getByText("Paused")).toBeVisible();
+  act(() => result.current.change({ paused: false }));
   expect(within(activity()).getByText("2")).toHaveClass("ap-activity-count");
   expect(activity()).toHaveAccessibleName("Activity 2 waiting for you");
   fireEvent.click(activity());

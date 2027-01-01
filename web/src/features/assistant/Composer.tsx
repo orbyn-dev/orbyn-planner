@@ -8,6 +8,8 @@ import { CommandList } from "./CommandList";
 import { matchCommands, type Command } from "./commands";
 
 interface Props {
+  autoFocus: boolean;
+  name: string;
   list: Conversation[];
   today: string;
   selection: Selection;
@@ -18,7 +20,7 @@ interface Props {
   send: (text: string) => void;
 }
 
-export function Composer({ input, send, command, connected, stop, list, today, selection }: Props) {
+export function Composer({ autoFocus, name, input, send, command, connected, stop, list, today, selection }: Props) {
   const [draft, setDraft] = useState("");
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -72,8 +74,8 @@ export function Composer({ input, send, command, connected, stop, list, today, s
             </button>
           ))}
         </div>}
-        <textarea aria-controls={choices ? "mentions" : matches ? "commands" : undefined}
-          aria-activedescendant={choices?.[selected] ? "mention-" + selected : matches?.[selected] ? "command-" + matches[selected] : undefined} ref={input} rows={1} placeholder={connected ? "Ask anything, or type / for commands" : "Ask about your day, or type /"} aria-label="Ask about your day"
+        <textarea autoFocus={autoFocus} aria-controls={choices ? "mentions" : matches ? "commands" : undefined}
+          aria-activedescendant={choices?.[selected] ? "mention-" + selected : matches?.[selected] ? "command-" + matches[selected] : undefined} ref={input} rows={1} placeholder={"Message " + name + ", or @ to bring one in"} aria-label="Ask about your day"
           value={draft} onChange={e => change(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.shiftKey) return;

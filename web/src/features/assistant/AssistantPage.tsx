@@ -1,6 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateKey, formatTime } from "../../core/planner/dates";
 import { expandEvents } from "../../core/planner/occurrences";
+import { useAssistantIdentity, type AssistantIdentity } from "../../state/assistantIdentity";
+import { Face } from "../../ui/product/Face";
+import { useEngineering } from "../../state/engineeringLink";
+import { FirstOpen } from "./FirstOpen";
+import { Profile } from "./Profile";
 import { usePlannerAccountId } from "../../state/account";
 import { changeChat, useChats, type Chat, type ChatAnswer, type ChatMessage } from "../../state/assistantChats";
 import { useConnection } from "../../state/assistantModel";
@@ -29,11 +34,16 @@ export function AssistantPage() {
   const account = usePlannerAccountId();
   const { chats, saved, ready } = useChats(account);
   const { ledger, week } = useDayPlan();
+  const identity = useAssistantIdentity();
+  const [started, setStarted] = useState(false);
+  if (!identity) return <FirstOpen key={account} start={() => setStarted(true)} />;
   if (!ready || !ledger) return null;
-  return <Conversation key={account ?? "device"} {...{ account, chats, saved, ledger, week }} />;
+  return <Conversation key={account ?? "device"} {...{ started, identity, account, chats, saved, ledger, week }} />;
 }
 
 interface Props {
+  started: boolean;
+  identity: AssistantIdentity;
   account: string | null;
   chats: Chat[];
   saved: boolean;
@@ -41,19 +51,33 @@ interface Props {
   week: ReturnType<typeof useDayPlan>["week"];
 }
 
-function Conversation({ account, chats, saved, ledger, week }: Props) {
+function Conversation({ started, identity, account, chats, saved, ledger, week }: Props) {
   const store = useStore();
   const { prefs } = usePrefs();
   const messages = useMemo(() => threadOf(chats), [chats]);
   const [limit, setLimit] = useState(50);
   const list = useMemo(() => conversationsOf(messages), [messages]);
-  const [finding, setFinding] = useState(false);
+  const app = useEngineering();
+  const [panel, setPanel] = useState<"find" | "profile" | "day" | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  function toggle(next: NonNullable<typeof panel>, button: HTMLButtonElement) {
+    opener.current = button;
+    setPanel(panel === next ? null : next);
+  }
+  function close() {
+    setPanel(null);
+  }
+  useLayoutEffect(() => {
+    if (!panel && opener.current) {
+      opener.current.focus();
+      opener.current = null;
+    }
+  }, [panel]);
   const [match, setMatch] = useState<{ id: string; query: string }>();
   const [held, setHeld] = useState<string[]>([]);
   const selected = list.find(c => c.id === match?.id);
   const start = selected ? messages.indexOf(selected.messages[0]!) : messages.length;
   const offset = Math.max(0, Math.min(messages.length - limit, start));
-  const search = useRef<HTMLButtonElement>(null);
   const [active, setActive] = useState<{ message: string; plan: Plan }>();
   const connection = useConnection();
   const connected = !!connection?.connected;
@@ -87,7 +111,7 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
 
   function open(c: Group, query = "") {
     setMatch({ id: c.id, query });
-    if (phone) setFinding(false);
+    if (phone) close();
   }
 
   const attached = list.filter(c => held.includes(c.id));
@@ -97,8 +121,11 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
     held: attached,
     add(c: Group) {
       setHeld([...attached.map(item => item.id), c.id].slice(0, 3));
-      if (phone) setFinding(false);
-      input.current?.focus();
+      if (phone) {
+        // The chat is hidden until the panel closes, so the message field takes the focus then.
+        opener.current = input.current;
+        close();
+      } else input.current?.focus();
     },
   };
 
@@ -227,16 +254,22 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
   let count = 0;
   return (
     <div className="pg assistant">
-      <header className="pg-head">
-        <h1>Assistant</h1>
-        <button className="ghost" ref={search} aria-label="Find in this chat" aria-expanded={finding}
-          onClick={() => setFinding(!finding)}><Icon name="search" /></button>
-      </header>
       <div className="ap-body">
-        {finding ? <FindPanel list={list} today={ledger.day} selected={match?.id} selection={selection} open={open}
-          close={() => { setFinding(false); search.current?.focus(); }} />
-          : <AssistantDayPanel ledger={ledger} plan={current?.plan} />}
-        <div className="ap-chat">
+        {panel === "find" ? <FindPanel list={list} today={ledger.day} selected={match?.id} selection={selection} open={open} close={close} />
+          : panel === "profile" ? <Profile value={identity} close={close} />
+          : (!phone || panel === "day") && <AssistantDayPanel app={app} ledger={ledger} plan={current?.plan} close={phone ? close : undefined} />}
+        <div className="ap-chat" hidden={phone && !!panel}>
+          <header className="ap-who">
+            <button className="ghost" aria-label="Find in this chat" aria-expanded={panel === "find"}
+              onClick={e => toggle("find", e.currentTarget)}><Icon name="search" /></button>
+            <h1 aria-label={identity.name}><button className="ghost" aria-describedby="assistant-status" aria-label={"About " + identity.name} aria-expanded={panel === "profile"}
+              onClick={e => toggle("profile", e.currentTarget)}>
+              <Face {...identity} /><strong className="ap-name">{identity.name}</strong>
+              <small id="assistant-status" className={identity.status === "Needs you" ? "ap-warning" : undefined}>{identity.status}</small>
+            </button></h1>
+            {phone && <button className="ghost" aria-label="Today and activity"
+              onClick={e => toggle("day", e.currentTarget)}><Icon name="list" /></button>}
+          </header>
           <div className="ap-thread" role="log" aria-live={stream ? "off" : "polite"} ref={thread}>
             {offset > 0 && <button className="ghost ap-earlier" onClick={showEarlier}>Show earlier</button>}
             {/* Every conversation keeps its own box, so opening a match never remounts a card and loses its Undo. */}
@@ -259,7 +292,7 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
           {!saved && <p role="alert" className="red-text">This chat isn’t saved on this device.</p>}
           <div className="sr-only" role="status">{announcement}</div>
           <BroughtIn held={selection.held} today={ledger.day} remove={id => setHeld(ids => ids.filter(i => i !== id))} />
-          <Composer list={list} selection={selection} today={ledger.day} connected={connected} stop={writing ? () => cancel.current?.() : undefined} command={command} input={input} send={send} />
+          <Composer autoFocus={started} name={identity.name} list={list} selection={selection} today={ledger.day} connected={connected} stop={writing ? () => cancel.current?.() : undefined} command={command} input={input} send={send} />
         </div>
       </div>
     </div>
