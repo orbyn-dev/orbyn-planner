@@ -3026,6 +3026,8 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-thread { position: relative; gap: var(--sp-8); overflow-anchor: none; overflow: auto; margin-right: calc(var(--sp-24) * -1); padding-right: var(--sp-24); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; line-height: 1.5; overflow-wrap: anywhere; }
 .ap-thread > :not(.ap-center), .ap-group > * { flex: none; }
 .ap-group { display: contents; }
+.ap-group > .ghost { align-self: start; }
+.ap-card .ap-line small:has(.ic) { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .ap-center { align-items: center; justify-content: safe center; gap: var(--sp-12); min-height: min-content; }
 .ap-center .ghost { min-height: var(--sp-36); padding: 0 var(--sp-16); }
 .ap-answer { white-space: pre-wrap; }
@@ -3128,6 +3130,8 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 }
 @media (max-width: 767px) {
   .ap-find, .ap-profile, .ap-day { flex: 1; width: 100%; max-height: none; border: 0; padding: 0 var(--sp-12); }
+  .ap-profile .ap-line > button:first-child { min-width: var(--sp-44); }
+  .ap-profile .ledger-heading { margin-top: var(--sp-12); }
   .ap-profile .ap-line, .ap-day :is(.ap-line, .ledger-row) { min-height: var(--sp-48); }
   .ap-day-tabs:has(button:last-child[aria-pressed="true"]) + .ap-summary, .ap-summary::after { display: none; }
   .ap-close { float: right; }

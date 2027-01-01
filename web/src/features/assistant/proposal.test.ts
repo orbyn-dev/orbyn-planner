@@ -3,6 +3,7 @@ import { buildLedger, recordDay } from "../../core/planner/dayLedger";
 import { expandEvents } from "../../core/planner/occurrences";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
+import { decide } from "./rules";
 import { proposeAdd, proposePlan } from "./proposal";
 
 const today = "2026-12-29";
@@ -21,6 +22,28 @@ function plan(store: LocalStore) {
 }
 
 describe("plan proposal", () => {
+  it("requires both permissions for a typed day plan of existing tasks", async () => {
+    const store = await make();
+    store.addTask({ title: "Call", due: today });
+    expect(decide({
+      name: "Orb", shape: "round", color: "ink", rules: { move: "free", remind: "ask" }, speak: "never",
+      paused: false, schedule: { morning: false, evening: false }, ran: {}, notes: [],
+    }, plan(store), "typed", now)).toBe("propose");
+  });
+
+  it("asks before saving a day plan with a time that has passed", async () => {
+    const store = await make();
+    store.addTask({ title: "Call", due: today + "T09:00" });
+    const { tasks } = store.getState();
+    const later = new Date(today + "T16:40");
+    const value = proposePlan(today, buildLedger(recordDay(null, tasks, later), tasks, later), tasks, [], later);
+    expect(value.rows).toMatchObject([{ due: today + "T09:00" }]);
+    expect(decide({
+      name: "Orb", shape: "round", color: "ink", rules: { move: "free", remind: "free" }, speak: "never",
+      paused: false, schedule: { morning: false, evening: false }, ran: {}, notes: [],
+    }, value, "typed", later)).toBe("propose");
+  });
+
   it("writes nothing until applied", async () => {
     const store = await make();
     const task = store.addTask({ title: "Call", due: today });
@@ -44,7 +67,7 @@ describe("plan proposal", () => {
       title: "Run", due: today,
       repeat: { frequency: "daily", interval: 1, weekdays: [], end: { type: "never" } },
     });
-    expect(plan(store)).toEqual({ day, rows: [], skippedRepeating: 1 });
+    expect(plan(store)).toEqual({ day, rows: [], skippedRepeating: 1, wholeDay: true });
   });
 
   it("keeps a time on the target day and includes each open task once", async () => {
@@ -84,7 +107,7 @@ describe("plan proposal", () => {
 
   it("sets a reminder from plain words", () => {
     expect(proposeAdd("Remind me to call Sam at 3pm", true, now, [], "mon").rows).toMatchObject([
-      { title: "call Sam", due: today + "T15:00", reminder: 0 },
+      { title: "Call Sam", due: today + "T15:00", reminder: 0 },
     ]);
   });
 
@@ -92,16 +115,21 @@ describe("plan proposal", () => {
     const home = (await make()).addList("Home", "c1");
     const proposal = proposeAdd("add pay rent every month #Home !high", false, now, [home], "mon");
     expect(proposal.rows).toMatchObject([{
-      title: "pay rent", create: {
+      title: "Pay rent", create: {
         listId: home.id, priority: "high",
         repeat: { frequency: "monthly", interval: 1, weekdays: [], end: { type: "never" } },
       },
     }]);
   });
 
+  it("keeps an initial lowercase letter before a capital", () => {
+    expect(proposeAdd("Add iPhone case", false, now, [], "mon").rows[0]?.title).toBe("iPhone case");
+    expect(proposeAdd("Add 5kg flour", false, now, [], "mon").rows[0]?.title).toBe("5kg flour");
+  });
+
   it("asks for a time when there is none", () => {
     expect(proposeAdd("Remind me to call Sam", true, now, [], "mon").rows).toMatchObject([
-      { title: "call Sam", due: null, reminder: null },
+      { title: "Call Sam", due: null, reminder: null },
     ]);
   });
 });

@@ -27,6 +27,7 @@ export interface ProposalRow {
 }
 
 export interface Proposal {
+  wholeDay?: boolean;
   day: string;
   rows: ProposalRow[];
   skippedRepeating: number;

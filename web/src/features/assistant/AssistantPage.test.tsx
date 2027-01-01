@@ -130,7 +130,7 @@ it("pressing Apply twice saves once", async () => {
   expect(log().getByText("Add a time to get a reminder.")).toBeVisible();
   await userEvent.dblClick(button("Apply"));
   await log().findByText("Saved");
-  expect(store.getState().tasks.filter(t => t.title === "call Sam")).toHaveLength(1);
+  expect(store.getState().tasks.filter(t => t.title === "Call Sam")).toHaveLength(1);
 });
 
 it("discard changes nothing", async () => {
@@ -596,7 +596,7 @@ it("needs a model even for a starter with a conversation", async () => {
 
 async function connectedChat() {
   const shell = assistantShell();
-  await openToday(undefined, () => now);
+  const store = await openToday(undefined, () => now);
   navigate("Assistant");
   const field = await screen.findByPlaceholderText("Message Orb, or @ to bring one in");
   await shell.connection();
@@ -604,7 +604,7 @@ async function connectedChat() {
     fireEvent.change(field, { target: { value: text } });
     fireEvent.keyDown(field, { key: "Enter" });
   }
-  return { shell, send, contexts: () => shell.calls("assistant_send").map(c => c.context as string) };
+  return { store, shell, send, contexts: () => shell.calls("assistant_send").map(c => c.context as string) };
 }
 
 it("sends nothing that was only found or opened", async () => {
@@ -771,15 +771,57 @@ it("returns focus to each phone panel opener", async () => {
   }
 });
 
-const timed = "Remind me to Call Sam at 3pm";
+function rules(remind: string, move = "ask") {
+  localStorage.setItem(profileKey(null), JSON.stringify({ rules: { remind, move } }));
+}
+
+const timed = "Remind me to call Sam at 3pm";
+
+it("a typed reminder saves at once when allowed", async () => {
+  rules("free");
+  const store = await open();
+  await ask(timed);
+  expect(log().getByText("Saved")).toBeVisible();
+  expect(log().getByText("Set reminders · Without asking")).toBeVisible();
+  expect(store.getState().tasks.filter(t => t.title === "Call Sam")).toMatchObject([{ reminder: 0 }]);
+  fireEvent.click(button("About Orb"));
+  fireEvent.click(within(screen.getByRole("complementary", { name: "About Orb" })).getByRole("button", { name: "Back" }));
+  fireEvent.click(button("Undo"));
+  expect(store.getState().tasks.some(t => t.title === "Call Sam" && !t.deletedAt)).toBe(false);
+});
+
+it.each([
+  [timed, "Tomorrow, 15:00"],
+  ["Remind me to call Sam today at 11pm", "Today, 23:00"],
+  ["Add lunch 1 Dec 3pm", "1 Dec 2027, 15:00"],
+])("the saved card for %s says which day", async (text, when) => {
+  rules("free");
+  await open();
+  await ask(text);
+  expect(log().getByText("Saved")).toBeVisible();
+  expect(log().getByText(when)).toBeVisible();
+});
+
+it("an open card says which day and a passed time still asks", async () => {
+  rules("free");
+  const store = await open();
+  await ask("Remind me to call Sam today at 9am");
+  expect(button("Apply")).toBeVisible();
+  expect(log().getByText("Today")).toBeVisible();
+  expect(store.getState().tasks.some(t => t.title === "Call Sam")).toBe(false);
+  await ask("Add lunch 1 Dec");
+  expect(log().getByText("1 Dec 2027")).toBeVisible();
+});
+
 const card = (title: string) => within(log().getByText(title, { selector: ".ap-card b" }).closest<HTMLElement>(".ap-card")!);
 
-it("every saved card keeps its own Undo", async () => {
+it.each(["free", "ask"])("every saved card keeps its own Undo with reminders set to %s", async (level) => {
+  rules(level);
   const store = await open();
   const has = (title: string) => store.getState().tasks.some(t => t.title === title && !t.deletedAt);
-  for (const text of [timed, "Remind me to Pay rent at 4pm"]) {
+  for (const text of [timed, "Remind me to pay rent at 4pm"]) {
     await ask(text);
-    fireEvent.click(button("Apply"));
+    if (level === "ask") fireEvent.click(button("Apply"));
   }
   expect(has("Call Sam") && has("Pay rent")).toBe(true);
   fireEvent.click(card("Call Sam").getByText("Undo"));
@@ -793,11 +835,11 @@ it("every saved card keeps its own Undo", async () => {
 });
 
 it("Undo on an earlier card keeps a task changed since", async () => {
+  rules("free");
   let time = now;
   const store = await open(() => time);
   await ask(timed);
-  fireEvent.click(button("Apply"));
-  await ask("Remind me to Pay rent at 4pm");
+  await ask("Remind me to pay rent at 4pm");
   const sam = () => store.getState().tasks.find(t => t.title === "Call Sam" && !t.deletedAt);
   time = new Date(now.getTime() + 60_000);
   act(() => store.updateTask(sam()!.id, { priority: "high" }));
@@ -806,12 +848,13 @@ it("Undo on an earlier card keeps a task changed since", async () => {
   expect(card("Call Sam").getByText("1 task was kept because of later changes.")).toBeVisible();
 });
 
-it("a card keeps Undo through panels and Show earlier", async () => {
+it.each(["free", "ask"])("a card keeps Undo through panels and Show earlier with reminders set to %s", async (level) => {
+  rules(level);
   const old = chat("Old", "2026-12-27");
   await saveChat(null, { ...old, messages: Array.from({ length: 49 }, (_, i) => ({ ...old.messages[0]!, id: "old" + i })) });
   const store = await open();
   await ask(timed);
-  fireEvent.click(button("Apply"));
+  if (level === "ask") fireEvent.click(button("Apply"));
   for (const name of ["Find in this chat", "About Orb"]) {
     fireEvent.click(button(name));
     fireEvent.click(button(name));
@@ -822,6 +865,159 @@ it("a card keeps Undo through panels and Show earlier", async () => {
   await act(() => saveChat(null, late));
   await waitFor(() => expect(log().queryByText("Call Sam", { selector: ".ap-card b" })).toBeNull());
   fireEvent.click(button("Show earlier"));
+  expect(!!card("Call Sam").queryByText("Set reminders · Without asking")).toBe(level === "free");
   fireEvent.click(card("Call Sam").getByText("Undo"));
   expect(store.getState().tasks.some(t => t.title === "Call Sam" && !t.deletedAt)).toBe(false);
+});
+
+it("reopening the page saves nothing more", async () => {
+  rules("free");
+  const store = await open();
+  const add = vi.spyOn(store, "addTask");
+  await ask(timed);
+  expect(add).toHaveBeenCalledTimes(1);
+  navigate("Progress");
+  await screen.findByRole("heading", { name: "Progress" });
+  navigate("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  expect(log().getByText("Saved")).toBeVisible();
+  expect(log().queryByText("Undo")).toBeNull();
+  expect(add).toHaveBeenCalledTimes(1);
+});
+
+it("retrying an older question never saves automatically", async () => {
+  rules("free");
+  const old = chat("Old", "2026-12-27");
+  await saveChat(null, { ...old, messages: [{ ...old.messages[0]!, ask: timed,
+    answer: { kind: "text", steps: [], text: "", end: "failed", proposal: null } }] });
+  const store = await open();
+  fireEvent.click(button("Try again"));
+  expect(await log().findByText("Apply")).toBeVisible();
+  expect(store.getState().tasks.some(t => t.title === "Call Sam")).toBe(false);
+});
+
+it("a typed title starts with a capital", async () => {
+  const store = await open();
+  await ask("Remind me to call Sam");
+  expect(log().getByText("Call Sam")).toBeVisible();
+  fireEvent.click(button("Apply"));
+  expect(store.getState().tasks.some(t => t.title === "Call Sam")).toBe(true);
+});
+
+it("a request with no time still asks", async () => {
+  await open();
+  fireEvent.click(button("About Orb"));
+  expect(screen.getByLabelText("Set reminders")).toHaveValue("ask");
+  fireEvent.change(screen.getByLabelText("Set reminders"), { target: { value: "free" } });
+  expect(screen.getByLabelText("Set reminders")).toHaveValue("free");
+  fireEvent.click(within(screen.getByRole("complementary", { name: "About Orb" })).getByRole("button", { name: "Back" }));
+  await ask("Remind me to call Sam");
+  expect(button("Apply")).toBeVisible();
+  expect(log().queryByText("Saved")).toBeNull();
+});
+
+it("says why it will not", async () => {
+  rules("free", "me");
+  await open();
+  await ask(plan);
+  navigate("Progress");
+  await screen.findByRole("heading", { name: "Progress" });
+  navigate("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  expect(log().getByText("You asked me to leave moves to you.")).toBeVisible();
+  expect(log().queryByText("Apply")).toBeNull();
+  fireEvent.click(button("Change this"));
+  expect(screen.getByLabelText("Move tasks")).toHaveValue("me");
+});
+
+it("saves /plan only with both rules free", async () => {
+  rules("free", "free");
+  const store = await open();
+  input().focus();
+  await userEvent.keyboard("/plan{Enter}");
+  expect(await log().findByText("Saved")).toBeVisible();
+  const task = () => store.getState().tasks.find(t => t.title === "Update contract types");
+  expect(task()?.due).toMatch(/^2026-12-30T/);
+  expect(task()?.reminder).toBe(15);
+  fireEvent.click(button("Undo"));
+  expect(task()?.due).toBe(day + "T17:45");
+});
+
+it("uses both rules for a whole day", async () => {
+  rules("me", "free");
+  await open();
+  await ask(plan);
+  expect(log().getByText("You asked me to leave reminders to you.")).toBeVisible();
+});
+
+it("does not say Saved when saving failed", async () => {
+  rules("free");
+  const store = await open();
+  const original = store.getState;
+  const persistence = { status: "failed", reason: "Disk full" } as const;
+  vi.spyOn(store, "getState").mockImplementation(() => ({ ...original(), persistence }));
+  await ask(timed);
+  expect(log().getByText(/Disk full/)).toBeVisible();
+  expect(button("Apply")).toBeVisible();
+  expect(log().queryByText("Saved")).toBeNull();
+});
+
+it("still applies when this device cannot keep changes", async () => {
+  const store = await open();
+  const original = store.getState;
+  const persistence = { status: "memory" } as const;
+  vi.spyOn(store, "getState").mockImplementation(() => ({ ...original(), persistence }));
+  await ask(timed);
+  expect(log().queryByText("Not saved on this device")).toBeNull();
+  fireEvent.click(button("Apply"));
+  expect(store.getState().tasks.some(t => t.title === "Call Sam")).toBe(true);
+  expect(await log().findByText("Not saved on this device")).toBeVisible();
+});
+
+it("keeps Apply and rolls back an immediate save when the write fails", async () => {
+  rules("free");
+  const store = await open();
+  const flush = store.flush.bind(store);
+  vi.spyOn(store, "flush").mockImplementationOnce(async () => {
+    await flush();
+    const original = store.getState;
+    const persistence = { status: "failed", reason: "Disk full" } as const;
+    vi.spyOn(store, "getState").mockImplementation(() => ({ ...original(), persistence }));
+  });
+  await ask(timed);
+  expect(log().getByText(/Disk full/)).toBeVisible();
+  expect(button("Apply")).toBeVisible();
+  expect(log().queryByText("Saved")).toBeNull();
+  expect(store.getState().tasks.some(t => t.title === "Call Sam" && !t.deletedAt)).toBe(false);
+});
+
+async function modelPlan() {
+  const { shell, store, send } = await connectedChat();
+  let taskId = "";
+  act(() => { taskId = store.addTask({ title: "save without asking", due: day }).id; });
+  send("Suggest a time");
+  await log().findByText("Suggest a time");
+  act(() => shell.emit(0, { type: "tool", name: "propose_plan", callId: "a",
+    arguments: { day, rows: [{ taskId, due: day + "T17:00", reminder: 15 }] } }));
+  act(() => shell.emit(1, { type: "text", delta: "I proposed a move." }));
+  act(() => shell.emit(2, { type: "done" }));
+  return { shell, store };
+}
+
+it("a model never saves by itself", async () => {
+  rules("free", "free");
+  const { store } = await modelPlan();
+  expect(await log().findByText("Apply")).toBeVisible();
+  expect(store.getState().tasks[0]).toMatchObject({ title: "save without asking", due: day });
+  fireEvent.click(button("About Orb"));
+  expect(screen.getByLabelText("Move tasks")).toHaveValue("free");
+});
+
+it("tells the model when nothing was proposed", async () => {
+  rules("free", "me");
+  const { shell } = await modelPlan();
+  expect(shell.calls("assistant_tool_result")[0]?.content).toContain("Nothing proposed");
+  expect(await log().findByText("You asked me to leave moves to you.")).toBeVisible();
+  expect(log().queryByText("I proposed a move.")).toBeNull();
+  expect(log().queryByText("Apply")).toBeNull();
 });

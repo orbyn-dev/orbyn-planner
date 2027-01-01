@@ -335,6 +335,7 @@ export interface PlannerCommands {
 
 /** What the UI talks to. The Rust engine will implement the same shape. */
 export interface PlannerStore {
+  flush?(): Promise<void>;
   readonly ownerClient?: boolean;
   reminderPermission?(ask: boolean): Promise<{
     permission: "unsupported" | "default" | "granted" | "denied";
