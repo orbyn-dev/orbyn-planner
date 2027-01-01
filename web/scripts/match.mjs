@@ -281,10 +281,10 @@ async function design(theme) {
   const handle = await page.evaluateHandle(([id, index]) => document.querySelectorAll(`#${id} .app`)[index], [frame.design, frame.app ?? 0]);
   const app = handle.asElement();
   if (!app) fail(`the design has no frame "${frame.design}" (app ${frame.app ?? 0})`);
-  await app.evaluate((el, t) => {
+  await app.evaluate((el, [t, showTitlebar]) => {
     el.dataset.th = t;
-    el.querySelector(".tb")?.setAttribute("style", "visibility:hidden"); // kept in the layout: without a sidebar it is a grid row
-  }, theme);
+    if (!showTitlebar) el.querySelector(".tb")?.setAttribute("style", "visibility:hidden"); // kept in the layout: without a sidebar it is a grid row
+  }, [theme, frame.showTitlebar]);
   await app.scrollIntoViewIfNeeded();
   await page.waitForTimeout(frame.fit === "app" ? 1500 : 250); // the sign-in cards of the design fade in
   const box = await app.boundingBox();

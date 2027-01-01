@@ -1,9 +1,15 @@
+import { DEFAULT_SIDEBAR_PAGES, MOVABLE_PAGES, type MovablePage } from "../core/navigation";
 import type { WeekStart } from "../core/planner/dates";
 import type { QuietHours } from "../core/planner/reminderSchedule";
 export type { QuietHours } from "../core/planner/reminderSchedule";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
+export function readSidebarPages(raw: unknown): readonly MovablePage[] {
+  return Array.isArray(raw) ? MOVABLE_PAGES.filter((path) => raw.includes(path)) : DEFAULT_SIDEBAR_PAGES;
+}
+
 export interface Prefs {
+  sidebarPages: readonly MovablePage[];
   /** The first day of the week in the month view and a 7-day week. */
   weekStart: WeekStart;
   /** Days in the Week view: the whole week, or Monday to Friday (which still shows 7 on a weekend of the current week). */
@@ -16,7 +22,7 @@ export interface Prefs {
 
 
 export const DEFAULT_QUIET: QuietHours = { enabled: true, from: "22:00", to: "07:00" };
-export const DEFAULT_PREFS: Prefs = { weekStart: "mon", weekDays: 7, reminders: false, quiet: DEFAULT_QUIET };
+export const DEFAULT_PREFS: Prefs = { sidebarPages: DEFAULT_SIDEBAR_PAGES, weekStart: "mon", weekDays: 7, reminders: false, quiet: DEFAULT_QUIET };
 
 const isTime = (v: unknown): v is string => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
 export const PREFS_KEY = "orbyn-planner.prefs";
@@ -25,6 +31,7 @@ export function readPrefs(): Prefs {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<Prefs>;
     return {
+      sidebarPages: readSidebarPages(raw.sidebarPages),
       weekStart: raw.weekStart === "sun" || raw.weekStart === "sat" ? raw.weekStart : "mon",
       weekDays: raw.weekDays === 5 ? 5 : 7,
       reminders: raw.reminders === true,
