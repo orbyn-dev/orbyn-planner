@@ -105,8 +105,20 @@ export function useChats(accountId: Account) {
 
 // Re-read and change one record in a single transaction. UI edits operate on the latest
 // version, so a rename or proposal edit never replaces another tab’s messages.
-export async function changeChat(id: Account, key: string, change: Change, fallback?: Chat): Promise<void> {
+export async function changeChat(id: Account, key: string, update: Change, fallback?: Chat, skipOnFailure = false): Promise<void> {
+  function change(previous: Chat | undefined) {
+    const next = update(previous);
+    if (!next) return;
+    const seen = new Set<string>();
+    return { ...next, messages: next.messages.filter(m => {
+      if (!m.from) return true;
+      if (seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    }) };
+  }
   const local = isMemoryOnly();
+  if (skipOnFailure && !local && unsaved.has(id)) return;
   if (!local && !unsaved.has(id)) {
     try {
       await transaction<void>("readwrite", store => {
@@ -127,7 +139,7 @@ export async function changeChat(id: Account, key: string, change: Change, fallb
       notify();
       return;
     } catch {
-      if (isMemoryOnly()) return;
+      if (skipOnFailure || isMemoryOnly()) return;
       // Keep the conversation available even when IndexedDB refused a write.
       const { chats } = await load(id);
       if (!unsaved.has(id)) unsaved.set(id, chats);
@@ -217,6 +229,15 @@ export async function forgetChats(id: Account): Promise<void> {
   }
 }
 
+/** The account's copy wins where both have the same message. */
+function merge(kept: Chat, moved: Chat): Chat {
+  const ids = new Set(kept.messages.map(m => m.id));
+  return { ...kept,
+    createdAt: Date.parse(moved.createdAt) < Date.parse(kept.createdAt) ? moved.createdAt : kept.createdAt,
+    updatedAt: Date.parse(moved.updatedAt) > Date.parse(kept.updatedAt) ? moved.updatedAt : kept.updatedAt,
+    messages: [...kept.messages, ...moved.messages.filter(m => !ids.has(m.id))].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) };
+}
+
 export async function moveChatsToAccount(id: string): Promise<void> {
   if (isMemoryOnly() || typeof indexedDB === "undefined") return;
   await transaction<void>("readwrite", store => {
@@ -227,7 +248,10 @@ export async function moveChatsToAccount(id: string): Promise<void> {
       if (isMemoryOnly()) return store.transaction.abort();
       const chat = cursor.value;
       if (validChat(chat) && chat.id === (cursor.key as string[])[1]) {
-        store.add(chat, [owner(id), chat.id]);
+        // Both planners may have a chat for the same day, because first messages share its id.
+        const path = [owner(id), chat.id];
+        const found = store.get(path);
+        found.onsuccess = () => store.put(validChat(found.result) ? merge(found.result, chat) : chat, path);
       }
       cursor.delete();
       cursor.continue();

@@ -235,7 +235,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   }
 
   async function send(ask: string, original?: ThreadMessage) {
-    if (cancel.current || !profile) return;
+    if (cancel.current || !profile || !ask.trim()) return;
     if (document.activeElement !== input.current?.nextElementSibling) input.current?.focus();
     setStream(undefined);
     const now = new Date(store.nowIso());
@@ -263,7 +263,8 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     const name = letters.length > 34 ? letters.slice(0, 34).join("") + "…" : ask.trim();
     const written = changeChat(account, id, current => {
       if (chat && !current) return undefined;
-      return { id, name: current?.name ?? name, createdAt: current?.createdAt ?? at, updatedAt: retry ? now.toISOString() : at,
+      return { id, name: current?.messages.some(m => m.ask) ? current.name : name,
+        createdAt: current?.createdAt ?? at, updatedAt: retry ? now.toISOString() : at,
         messages: retry ? (current?.messages ?? []).map(m => m.id === retry.id ? message : m)
           : [...(current?.messages ?? []), message] };
     }, chat);

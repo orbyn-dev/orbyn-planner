@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { threadOf } from "./assistantThread";
 import { setMemoryOnly } from "../lib/browserStorage";
 import { changeChat, deleteAllChats, deleteChat, forgetChats, moveChatsToAccount, saveChat, useChats, type Chat } from "./assistantChats";
 
@@ -58,6 +59,26 @@ it("moves device chats once and keeps the destination history", async () => {
   await moveChatsToAccount("B");
   expect((await read("A")).chats).toHaveLength(2);
   expect((await read("B")).chats).toEqual([]);
+  expect((await read(null)).chats).toEqual([]);
+});
+
+it("moves a day that both planners have without losing or repeating a message", async () => {
+  const day = (own: string, minute: string): Chat => ({ id: "day:2026-12-29", name: own, createdAt: at, updatedAt: `2026-12-29T05:${minute}:00.000Z`,
+    messages: [{ ...message("morning:2026-12-29"), from: "assistant", ask: "", answer: { kind: "text", text: own, steps: [], end: "done", proposal: null } },
+      { ...message(own), at: `2026-12-29T05:${minute}:00.000Z` }] });
+  await saveChat("A", day("account", "50"));
+  await saveChat(null, { ...chat, id: "older", messages: [message("older")] });
+  await saveChat(null, { ...day("device", "45"), messages: [...day("device", "45").messages, { ...message("linked"), refs: ["device"], at: "2026-12-29T05:55:00.000Z" }] });
+  await moveChatsToAccount("A");
+  const { chats } = await read("A");
+  expect(chats.map(c => c.id).sort()).toEqual(["day:2026-12-29", "older"]);
+  const shared = chats.find(c => c.id === "day:2026-12-29")!;
+  expect(shared.messages.map(m => m.id)).toEqual(["morning:2026-12-29", "device", "account", "linked"]);
+  expect(shared.messages[0]!.answer).toMatchObject({ text: "account" });
+  expect(shared.updatedAt).toBe("2026-12-29T05:50:00.000Z");
+  const thread = threadOf(chats);
+  expect(thread.filter(m => m.id === "morning:2026-12-29")).toHaveLength(1);
+  expect(thread.find(m => m.id === "linked")?.refs).toEqual(["device"]);
   expect((await read(null)).chats).toEqual([]);
 });
 
@@ -202,4 +223,26 @@ it("reloads on a second tab’s change without broadcasting private text", async
   });
   channels.find(c => c.onmessage)?.onmessage?.();
   await waitFor(() => expect(view.result.current.chats).toEqual([]));
+});
+
+it("two tabs show one message", async () => {
+  const first = { id: "evening:2026-12-29", at, ask: "", from: "assistant" as const,
+    answer: { kind: "review" as const, day: "2026-12-29" } };
+  await saveChat(null, chat);
+  const post = () => changeChat(null, chat.id, c => c && { ...c, messages: [...c.messages, first] });
+  await Promise.all([post(), post()]);
+  await saveChat(null, { ...chat, id: "second", messages: [first] });
+  const { chats } = await read(null);
+  expect(threadOf(chats).filter(m => m.from)).toHaveLength(1);
+  expect(chats.find(c => c.id === chat.id)?.messages).toEqual([...chat.messages, first]);
+});
+
+it("keeps the rest of a day with damaged first messages", async () => {
+  const event = { title: "Release", start: "2026-12-29T17:30" };
+  const rows = [{ taskId: "a", title: "Review", projectId: null, state: "open" as const, due: null, doneAt: null }];
+  const first = { id: "before:a", at, ask: "", from: "assistant" as const,
+    answer: { kind: "before" as const, event, rows, closed: false } };
+  await saveChat(null, { ...chat, messages: [...chat.messages, first,
+    { ...first, id: "before:b", answer: { ...first.answer, event: { ...event, start: "bad" } } }] });
+  expect((await read(null)).chats[0]?.messages).toEqual([...chat.messages, first]);
 });

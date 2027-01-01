@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { findIn, type Conversation } from "../../state/conversations";
+import { conversationLabel, findIn, type Conversation } from "../../state/conversations";
 import { Icon } from "../../ui/primitives/Icon";
 import { when } from "./BroughtIn";
 
@@ -45,7 +45,7 @@ export function FindPanel({ list, today, selected, selection, open, close }: {
       <h2>{!results.length ? "Nothing matches" : words ? results.length + " found" : "Latest first"}</h2>
       {results.map(c => <div key={c.id} className="ap-line ap-result" aria-current={selected === c.id}>
         <button onClick={() => open(c, words)}>
-          <small>{when(c, today)}</small>{highlight(c.messages[0]!.ask, words)}
+          <small>{when(c, today)}</small>{highlight(conversationLabel(c), words)}
         </button>
         <UseInChat item={c} selection={selection} />
       </div>)}

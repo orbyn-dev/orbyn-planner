@@ -1,9 +1,10 @@
 import { DAYS } from "../core/planner/repeat";
 import type { FocusAnswer, ProgressAnswer, Proposal } from "../core/planner/assistant";
-import type { DayLedger, WeekDay } from "../core/planner/dayLedger";
+import type { DayLedger, LedgerRow, WeekDay } from "../core/planner/dayLedger";
 
 export type ProposalState = "open" | "saved" | "discarded";
 export type ChatAnswer =
+  | { kind: "before"; event: { title: string; start: string }; rows: LedgerRow[]; closed: boolean }
   | { kind: "focus"; value: FocusAnswer }
   | { kind: "progress"; value: ProgressAnswer; unplanned?: number }
   | { kind: "review"; day: string; ledger?: DayLedger; week?: WeekDay[] }
@@ -11,7 +12,7 @@ export type ChatAnswer =
   | { kind: "unknown" }
   | { kind: "text"; changeRule?: boolean; error?: string; settings?: boolean; steps: string[]; text: string; end: "done" | "stopped" | "failed";
       proposal: { value: Proposal; state: ProposalState } | null };
-export interface ChatMessage { id: string; at: string; ask: string; refs?: string[]; answer: ChatAnswer | null }
+export interface ChatMessage { id: string; at: string; from?: "assistant"; ask: string; refs?: string[]; answer: ChatAnswer | null }
 export interface Chat { id: string; name: string; createdAt: string; updatedAt: string; messages: ChatMessage[] }
 
 type Fields = Record<string, unknown>;
@@ -49,6 +50,9 @@ function answer(a: unknown) {
   if (!object(a)) return false;
   const v = a.value;
   switch (a.kind) {
+    case "before": return object(a.event) && string(a.event.title) && string(a.event.start)
+      && a.event.start.includes("T") && due(a.event.start) && Array.isArray(a.rows) && a.rows.length > 0
+      && rows(a.rows) && typeof a.closed === "boolean";
     case "unknown": return true;
     case "focus": return object(v) && (v.minutesFree === null || count(v.minutesFree)) && rows(v.first) && rows(v.canWait);
     case "progress": return (a.unplanned === undefined || count(a.unplanned)) && object(v) && totals(v) && list(v.byProject, p => object(p) && optional(p.projectId)
@@ -67,10 +71,21 @@ function answer(a: unknown) {
 }
 
 export function validChat(v: unknown): v is Chat {
-  return object(v) && string(v.id) && string(v.name) && timestamp(v.createdAt) && timestamp(v.updatedAt)
-    && list(v.messages, m => {
-      if (!object(m) || !string(m.id) || !timestamp(m.at) || !string(m.ask) || !answer(m.answer)) return false;
-      if (m.refs !== undefined && !(Array.isArray(m.refs) && m.refs.length <= 3 && list(m.refs, string))) delete m.refs;
-      return true;
-    });
+  if (!object(v) || !string(v.id) || !string(v.name) || !timestamp(v.createdAt) || !timestamp(v.updatedAt)
+    || !Array.isArray(v.messages)) return false;
+  const kept = [];
+  for (const m of v.messages) {
+    if (!object(m)) return false;
+    const first = m.from === "assistant" || (object(m.answer) && m.answer.kind === "before");
+    if (first && m.ask === "") m.from = "assistant";
+    else if (m.from !== undefined) delete m.from;
+    if (!string(m.id) || !timestamp(m.at) || !string(m.ask) || !answer(m.answer)) {
+      if (first) continue;
+      return false;
+    }
+    if (m.refs !== undefined && !(Array.isArray(m.refs) && m.refs.length <= 3 && list(m.refs, string))) delete m.refs;
+    kept.push(m);
+  }
+  if (kept.length !== v.messages.length) v.messages = kept;
+  return true;
 }

@@ -1,5 +1,5 @@
 import { formatTime, MONTHS, shortDay } from "../../core/planner/dates";
-import type { Conversation } from "../../state/conversations";
+import { conversationLabel, type Conversation } from "../../state/conversations";
 import { Icon } from "../../ui/primitives/Icon";
 
 export function when(c: Conversation, today: string) {
@@ -9,7 +9,7 @@ export function when(c: Conversation, today: string) {
 }
 
 export function reference(c: Conversation, today: string) {
-  return when(c, today) + ": " + c.messages[0]!.ask;
+  return when(c, today) + ": " + conversationLabel(c);
 }
 
 export function BroughtIn({ held, today, remove }: {
