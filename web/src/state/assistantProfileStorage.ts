@@ -33,6 +33,7 @@ export function save(key: string, raw: string) {
     unsaved.set(key, raw);
   }
   listeners.forEach(listener => listener());
+  return !unsaved.has(key);
 }
 
 export function forgetAssistantProfile(accountId: string | null): void {
