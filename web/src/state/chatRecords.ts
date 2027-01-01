@@ -11,7 +11,7 @@ export type ChatAnswer =
   | { kind: "unknown" }
   | { kind: "text"; error?: string; settings?: boolean; steps: string[]; text: string; end: "done" | "stopped" | "failed";
       proposal: { value: Proposal; state: ProposalState } | null };
-export interface ChatMessage { id: string; at: string; ask: string; answer: ChatAnswer | null }
+export interface ChatMessage { id: string; at: string; ask: string; refs?: string[]; answer: ChatAnswer | null }
 export interface Chat { id: string; name: string; createdAt: string; updatedAt: string; messages: ChatMessage[] }
 
 type Fields = Record<string, unknown>;
@@ -66,5 +66,9 @@ function answer(a: unknown) {
 
 export function validChat(v: unknown): v is Chat {
   return object(v) && string(v.id) && string(v.name) && timestamp(v.createdAt) && timestamp(v.updatedAt)
-    && list(v.messages, m => object(m) && string(m.id) && timestamp(m.at) && string(m.ask) && answer(m.answer));
+    && list(v.messages, m => {
+      if (!object(m) || !string(m.id) || !timestamp(m.at) || !string(m.ask) || !answer(m.answer)) return false;
+      if (m.refs !== undefined && !(Array.isArray(m.refs) && m.refs.length <= 3 && list(m.refs, string))) delete m.refs;
+      return true;
+    });
 }

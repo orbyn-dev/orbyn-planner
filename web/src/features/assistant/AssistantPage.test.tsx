@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { assistantShell } from "../../testing/assistantShell";
 import { IDBFactory } from "fake-indexeddb";
 import { deleteAllChats, saveChat, useChats } from "../../state/assistantChats";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
@@ -509,4 +510,139 @@ it("says which changes Undo kept", async () => {
   act(() => store.updateTask(task.id, { title: "Edited later" }));
   fireEvent.click(button("Undo"));
   expect(log().getByText(/1 task was kept/)).toBeVisible();
+});
+
+function find(query: string) {
+  fireEvent.click(button("Find in this chat"));
+  const field = screen.getByRole("textbox", { name: "Find in this chat" });
+  fireEvent.change(field, { target: { value: query } });
+  return field;
+}
+
+it("opens a match beyond the latest 50 and goes back to now", async () => {
+  await saveChat(null, chat("Release", "2026-12-27"));
+  await saveChat(null, chat("Recent", day, 60));
+  await open();
+  expect(log().queryByText("Release0")).toBeNull();
+  const field = find("zzz");
+  expect(screen.getByText("Nothing matches")).toBeVisible();
+  fireEvent.change(field, { target: { value: "RELEASE" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(log().getByText("Release", { selector: "mark" })).toBeVisible();
+  fireEvent.click(button("Back to now"));
+  expect(log().getByText("Recent59")).toBeVisible();
+  expect(log().queryByText("Release", { selector: "mark" })).toBeNull();
+});
+
+it("picks with the keyboard", async () => {
+  await saveChat(null, chat("Release", "2026-12-27"));
+  await saveChat(null, chat("Relevant", "2026-12-28"));
+  await open();
+  fireEvent.change(input(), { target: { value: "ask @rel" } });
+  fireEvent.keyDown(input(), { key: "ArrowDown" });
+  expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Release0");
+  fireEvent.keyDown(input(), { key: "Enter" });
+  expect(input()).toHaveValue("ask ");
+  fireEvent.click(button("Take out"));
+  fireEvent.change(input(), { target: { value: "ask @rel" } });
+  fireEvent.keyDown(input(), { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(input()).toHaveValue("ask @rel");
+});
+
+it("an email address opens no list", async () => {
+  await open();
+  fireEvent.change(input(), { target: { value: "ask @example" } });
+  expect(screen.getByRole("listbox")).toBeVisible();
+  fireEvent.change(input(), { target: { value: "ask sam@example.com" } });
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+it("sends a message that ends in an @ word nothing matches", async () => {
+  await open();
+  await ask("add Lunch with @sam");
+  expect(input()).toHaveValue("");
+});
+
+it("needs a model even for a starter with a conversation", async () => {
+  await saveChat(null, chat("Release", "2026-12-27"));
+  await open();
+  find("release");
+  fireEvent.click(button("Use in chat"));
+  expect(button("In your message")).toBeDisabled();
+  await ask(progress);
+  expect(await log().findByText("I need a model for that. Connect one in Settings.")).toBeVisible();
+  expect(log().getByRole("link", { name: /Release0/ })).toBeVisible();
+});
+
+async function connectedChat() {
+  const shell = assistantShell();
+  await openToday(undefined, () => now);
+  navigate("Assistant");
+  const field = await screen.findByPlaceholderText("Ask anything, or type / for commands");
+  function send(text: string) {
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  }
+  return { shell, send, contexts: () => shell.calls("assistant_send").map(c => c.context as string) };
+}
+
+it("sends nothing that was only found or opened", async () => {
+  await saveChat(null, chat("Private", "2026-12-27"));
+  const { send, contexts, shell } = await connectedChat();
+  fireEvent.keyDown(find("PRIV"), { key: "Enter" });
+  send("Question");
+  expect(contexts()).toHaveLength(1);
+  expect(contexts()[0]).not.toMatch(/Private|PRIV/);
+  act(() => shell.emit(0, { type: "done" }));
+  const { result } = renderHook(() => useChats(null));
+  await waitFor(() => expect(result.current.chats).toHaveLength(2));
+  expect(JSON.stringify(result.current.chats)).not.toContain("PRIV");
+});
+
+it("sends a brought-in conversation once", async () => {
+  await saveChat(null, chat("Private", "2026-12-27"));
+  const { send, contexts, shell } = await connectedChat();
+  find("PRIV");
+  fireEvent.click(button("Use in chat"));
+  send(progress);
+  expect(contexts()[0]).toContain("Private0");
+  expect(contexts()[0]).not.toContain("PRIV");
+  act(() => shell.emit(0, { type: "failed", reason: "Other" }));
+  fireEvent.click(await log().findByText("Try again"));
+  expect(contexts()[1]).toContain("Private0");
+  act(() => shell.emit(0, { type: "done" }));
+  send("Next");
+  expect(contexts()[2]).not.toMatch(/Private|broughtIn/);
+  act(() => shell.emit(0, { type: "done" }));
+});
+
+it("asks an older failed question today with its refs", async () => {
+  await saveChat(null, chat("Private", "2026-12-26"));
+  const old = chat("Old", "2026-12-27");
+  await saveChat(null, { ...old, messages: [{ ...old.messages[0]!, refs: ["Private0"],
+    answer: { kind: "text", steps: [], text: "", end: "failed", proposal: null } }] });
+  const { shell, contexts } = await connectedChat();
+  fireEvent.click(button("Try again"));
+  expect(contexts()[0]).toContain("Private0");
+  act(() => shell.emit(0, { type: "done" }));
+  await waitFor(() => expect(log().getAllByText("Old0")).toHaveLength(2));
+});
+
+it("returns to the chat on a phone when opening a result", async () => {
+  const resize = resizable();
+  await saveChat(null, chat("Release", "2026-12-27"));
+  await open();
+  resize("phone");
+  fireEvent.keyDown(find("Release"), { key: "Enter" });
+  expect(screen.queryByRole("textbox", { name: "Find in this chat" })).toBeNull();
+  expect(button("Back to now")).toBeVisible();
+});
+
+it("finds the current conversation without offering to bring it into itself", async () => {
+  await open();
+  await ask(progress);
+  find("doing");
+  expect(screen.getByText("1 found")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Use in chat" })).toBeNull();
 });

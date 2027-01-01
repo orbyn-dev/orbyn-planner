@@ -1,6 +1,7 @@
 import { dateKey } from "../../core/planner/dates";
 import type { ChatAnswer, ChatMessage } from "../../state/assistantChats";
 import { channel, failure, reply, send, stop, type Provider } from "../../state/assistantModel";
+import { planTitles, type Conversation } from "../../state/conversations";
 import { UNKNOWN_ANSWER } from "./answers";
 import { bytes, runTool, type PlannerView } from "./modelTools";
 
@@ -11,23 +12,39 @@ export function shouldAskModel(ask: string, connected: boolean) {
     && !UNKNOWN_ANSWER.prompts.some(p => p.toLowerCase() === ask.trim().toLowerCase());
 }
 
-export function contextFor(history: ChatMessage[], now: Date) {
+function excerpt({ day, start, messages }: Conversation) {
+  const items: { ask: string; answer?: string; titles?: string[] }[] = [];
+  let remaining = 32 * 1024 - bytes(JSON.stringify({ day, start, messages: [], trimmed: true }));
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    const titles = planTitles(m);
+    const item = { ask: m.ask, answer: m.answer?.kind === "text" ? m.answer.text : undefined,
+      titles: titles.length ? titles : undefined };
+    remaining -= bytes(JSON.stringify(item)) + (items.length ? 1 : 0);
+    if (remaining < 0) break;
+    items.push(item);
+  }
+  return { day, start, messages: items.reverse(), trimmed: items.length < messages.length || undefined };
+}
+
+export function contextFor(history: ChatMessage[], now: Date, refs: Conversation[] = []) {
+  const broughtIn = refs.length ? refs.slice(0, 3).map(excerpt) : undefined;
   const today = dateKey(now);
   const messages = history.filter(m => dateKey(new Date(m.at)) === today).slice(-20).flatMap(({ ask, answer }) => {
     const items = [{ role: "user", text: ask }];
     if (answer?.kind === "text" && answer.text) items.push({ role: "assistant", text: answer.text });
     return items;
   }).slice(-20);
-  let context = JSON.stringify({ today, messages });
+  let context = JSON.stringify({ today, messages, broughtIn });
   while (bytes(context) >= 256 * 1024) {
     messages.shift();
-    context = JSON.stringify({ today, messages, trimmed: true });
+    context = JSON.stringify({ today, messages, broughtIn, trimmed: true });
   }
   return context;
 }
 
 export function startTurn(message: string, history: ChatMessage[], now: Date, planner: PlannerView,
-  provider: Provider, update: (answer: TextAnswer, finished: boolean) => void) {
+  provider: Provider, update: (answer: TextAnswer, finished: boolean) => void, refs: Conversation[] = []) {
   const turn = crypto.randomUUID();
   let answer: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
   let ended = false;
@@ -57,7 +74,7 @@ export function startTurn(message: string, history: ChatMessage[], now: Date, pl
     }
     update(answer, false);
   });
-  void send(turn, contextFor(history, now), message, events).catch(reason => {
+  void send(turn, contextFor(history, now, refs), message, events).catch(reason => {
     finish("failed", reason === "Other" ? "Another answer is in progress. Try again when it finishes." : failure(provider, reason));
   });
   return cancel;
