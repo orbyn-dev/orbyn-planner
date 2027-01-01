@@ -2943,7 +2943,8 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-body { display: flex; min-height: 0; flex: 1; position: relative; }
 .ap-chat, .ap-thread, .ap-center { min-width: 0; min-height: 0; display: flex; flex: 1; flex-direction: column; }
 .ap-chat { padding: var(--sp-16) var(--sp-24); gap: var(--sp-12); }
-.ap-thread { position: relative; overflow: auto; line-height: 1.5; overflow-wrap: anywhere; }
+/* The scroll bar sits in the chat's side padding, clear of right-aligned numbers. */
+.ap-thread { position: relative; overflow: auto; margin-right: calc(var(--sp-24) * -1); padding-right: var(--sp-24); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; line-height: 1.5; overflow-wrap: anywhere; }
 .ap-thread > :not(.ap-center) { flex: none; }
 .ap-center { align-items: center; justify-content: safe center; gap: var(--sp-12); min-height: min-content; }
 .ap-center .ghost { min-height: var(--sp-36); padding: 0 var(--sp-16); }
@@ -3013,6 +3014,7 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
   .assistant :is(button, .ap-reminder, input:not(.check)) { min-height: var(--sp-44); min-width: var(--sp-44); }
   .ap-summary { min-height: var(--sp-44); }
   .ap-chat { padding: var(--sp-8) var(--sp-12); }
+  .ap-thread { margin-right: calc(var(--sp-12) * -1); padding-right: var(--sp-12); }
   .ap-plan, .ap-card footer { flex-wrap: wrap; }
   .ap-actions { gap: var(--sp-4); }
   .ap-review .ledger-row { row-gap: 0; }
