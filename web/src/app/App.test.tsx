@@ -1,5 +1,6 @@
+import { useAssistantProfile } from "../state/assistantProfile";
 import { StrictMode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -215,15 +216,15 @@ describe("desktop page placement", () => {
 });
 
 describe("phone tab bar and menu", () => {
-  it("has no More tab: Today, Tasks, Calendar, Lists and Search", () => {
+  it("has no More tab: Today, Assistant, Tasks, Calendar and Search", () => {
     render(<App />);
     const tabs = screen.getByRole("navigation", { name: "Tabs" });
-    expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "Tasks", "Calendar", "Lists"]);
+    expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "Assistant", "Tasks", "Calendar"]);
     expect(within(tabs).getByRole("button", { name: "Search" })).toBeInTheDocument();
     expect(within(tabs).queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  it("reaches Notifications, Assistant, Projects, Progress and Settings from the round button in the Today header", async () => {
+  it("reaches Notifications, Lists, Projects, Progress and Settings from the round button in the Today header", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     try {
       render(<App />);
@@ -231,7 +232,7 @@ describe("phone tab bar and menu", () => {
       expect(button).toHaveTextContent("SA");
       await userEvent.click(button);
       const sheet = screen.getByRole("dialog", { name: "Menu" });
-      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Assistant", "Projects", "Progress", "Settings"]);
+      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Lists", "Projects", "Progress", "Settings"]);
       await userEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
       expect(window.location.pathname).toBe("/settings");
       expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument();
@@ -264,4 +265,44 @@ describe("initialsOf", () => {
     expect(initialsOf("", "jo@example.com")).toBe("JO");
     expect(initialsOf(undefined, undefined)).toBe("SA");
   });
+});
+
+it("the tab has the assistant's name and face", async () => {
+  render(<App />);
+  const link = within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" });
+  expect(link.querySelector(".ap-face")).toBeNull();
+  const { result } = renderHook(useAssistantProfile);
+  act(() => result.current.change({}));
+  expect(link).toHaveAccessibleName("Orb, assistant");
+  expect(link.querySelector(".ap-face")).toBeTruthy();
+  act(() => result.current.change({ name: "Ada" }));
+  expect(link).toHaveAccessibleName("Ada, assistant");
+  await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+  const choice = await screen.findByRole("radiogroup", { name: "Where Ada appears" });
+  expect(choice.previousElementSibling?.querySelector(".ap-face")).toBeTruthy();
+  await userEvent.click(within(choice).getByRole("radio", { name: "Top bar" }));
+  await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+  expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Ada, assistant" })).toHaveTextContent("Ada");
+});
+
+it("a 16-character name does not push out the other tabs", () => {
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: [] }));
+  const { result } = renderHook(useAssistantProfile);
+  act(() => result.current.change({ name: "abcdefghijklmnop" }));
+  render(<App />);
+  const tabs = within(screen.getByRole("navigation", { name: "Primary" }));
+  expect(tabs.getAllByRole("link")).toHaveLength(6);
+  expect(tabs.getByText("abcdefghijklmnop")).toHaveClass("ap-name");
+});
+
+it("the phone bar has Orb, and the menu has Lists", async () => {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const { result } = renderHook(useAssistantProfile);
+  act(() => result.current.change({}));
+  render(<App />);
+  const tabs = within(screen.getByRole("navigation", { name: "Tabs" }));
+  expect(tabs.getByText("Orb").closest("a")).toHaveAccessibleName("Orb, assistant");
+  await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
+  expect(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Lists" })).toHaveAttribute("href", "/lists");
+  vi.unstubAllGlobals();
 });

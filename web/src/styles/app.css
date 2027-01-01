@@ -400,13 +400,14 @@ code, kbd, samp, pre, .mono, .mono-input, .mono-code, .mono-field, .fingerprint,
   .split > .l .search { flex: 1 0 100%; }
   .split > .l .nav { width: auto; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, 1fr); min-height: var(--sp-78); padding: var(--sp-8) var(--sp-6) calc(var(--sp-22) + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(5, minmax(var(--sp-44), 1fr)); min-height: var(--sp-78); padding: var(--sp-8) var(--sp-6) calc(var(--sp-22) + env(safe-area-inset-bottom));
     border-top: var(--bw) solid var(--line); background: var(--main);
   }
   .tabbar .tab {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); min-height: var(--sp-44);
     border: 0; background: transparent; font-size: var(--fs-10-5); font-weight: var(--fw-medium); color: var(--t3);
   }
+  .tabbar .tab .lbl { max-width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   .tabbar .tab.on { color: var(--t1); }
   .tabbar .ic { width: var(--sp-20); height: var(--sp-20); }
 }
@@ -2971,6 +2972,15 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .assistant :is(.ghost, .btn) { border: var(--bw) solid var(--line2); }
 .assistant button:not(.btn):is(:hover, [aria-selected="true"], [aria-current="true"]), .ap-field > button { background: var(--sel); }
 .app:has(.assistant) .toast-live { bottom: var(--sp-78); }
+/* Planner Designs p-assistant-tabs, collapsed and menu-phone. */
+.ap-face { width: var(--sp-20); height: auto; flex: none; }
+.ap-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-tab .ap-name, .navigation-label .ap-name { max-width: var(--sp-110); }
+.tabbar .ap-face { width: var(--sp-24); }
+.navigation-label .ap-face { width: var(--sp-15); }
+@media (max-width: 1239px) {
+  .shell-tabs .shell-tab:not([aria-current]) .ap-name { display: none; }
+}
 .ap-body { display: flex; min-height: 0; flex: 1; position: relative; }
 .ap-chat, .ap-thread, .ap-center { min-width: 0; min-height: 0; display: flex; flex: 1; flex-direction: column; }
 .ap-chat { padding: var(--sp-16) var(--sp-24); gap: var(--sp-12); }

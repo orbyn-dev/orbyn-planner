@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { AssistantContext, useAssistantIdentity, useShellAssistant } from "../state/assistantIdentity";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
 import { useDialog } from "../ui/primitives/useDialog";
@@ -74,7 +75,7 @@ const PAGES: Record<string, () => ReactNode> = {
   "/completed": () => <LazyRoute key="loadCompleted" load={loadCompleted} pageProps={{}} />,
 };
 
-/** The phone menu (p-phone-menu): Notifications with its unread count, Assistant, Projects, Progress and Settings, then who is signed in and the sync state. */
+/** The phone menu (p-phone-menu): Notifications with its unread count, Lists, Projects, Progress and Settings, then who is signed in and the sync state. */
 function PhoneMenu({ onClose }: { onClose: () => void }) {
   const unread = useUnreadNotifications();
   const ref = useRef<HTMLDivElement>(null);
@@ -171,9 +172,10 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
   const { status, retry } = useSyncStatus(pending, sync, syncNow);
   const openAuth = auth?.openAuth;
   const signIn = useMemo(() => (openAuth ? () => openAuth("signin") : null), [openAuth]);
+  const assistant = useAssistantIdentity();
   const chrome: ShellChromeSnapshot = {
     sync: { status: withPersistence(status, persistence), retry, waiting },
-    sidebarPages: prefs.sidebarPages, action, path, navigate, due, unread, openSearch, signIn,
+    assistant, sidebarPages: prefs.sidebarPages, action, path, navigate, due, unread, openSearch, signIn,
     account: auth?.session ? { name: auth.session.name, email: auth.session.email } : null,
   };
   const published = useRef<ReturnType<typeof registerShellChrome> | null>(null);
@@ -202,7 +204,15 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
 }
 
 function Shell() {
+  const assistant = useShellAssistant();
   const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
+  const title = path === "/assistant" ? assistant?.name ?? "Assistant" : null;
+  useLayoutEffect(() => {
+    if (!title) return;
+    const previous = document.title;
+    document.title = title + " – Orbyn Planner";
+    return () => { document.title = previous; };
+  }, [title]);
   const mac = useMemo(() => isMacShell(), []);
   const phone = useMediaQuery(PHONE_QUERY);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
@@ -249,6 +259,7 @@ function Shell() {
   const page = project ? () => <LazyRoute key="loadProject" load={loadProject} pageProps={{ id: decodeURIComponent(project[1]!) }} /> : (PAGES[path === "/" ? "/today" : path] ?? PAGES["/today"]!);
 
   return (
+    <AssistantContext.Provider value={assistant}>
     <SettingsNavProvider active={inSettings} inSidebar={settingsSidebar}>
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
@@ -296,6 +307,7 @@ function Shell() {
       <Toast />
     </div>
     </SettingsNavProvider>
+    </AssistantContext.Provider>
   );
 }
 

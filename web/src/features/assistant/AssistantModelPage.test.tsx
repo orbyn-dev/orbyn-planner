@@ -21,7 +21,9 @@ const log = () => within(screen.getByRole("log"));
 const input = () => screen.getByLabelText("Ask about your day");
 const button = (name: string) => screen.getByRole("button", { name });
 const click = (name: string) => fireEvent.click(button(name));
-const go = (name: string) => fireEvent.click(screen.getByRole("link", { name }));
+const go = (name: string) => fireEvent.click(name === "Assistant"
+  ? within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })
+  : screen.getByRole("link", { name }));
 function enter(text: string) {
   fireEvent.change(input(), { target: { value: text } });
   fireEvent.keyDown(input(), { key: "Enter" });
@@ -77,7 +79,7 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   click("Save");
   await screen.findByText("Saved on this computer");
   click("Back to the main navigation");
-  expect(screen.getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
+  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByText(hint);
   enter(question);
   await log().findByText(UNKNOWN_ANSWER.text);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore, type ContextType, type ReactNode } from "react";
 import { SHORTCUT_ACTIONS, type ShortcutId } from "../core/shortcuts/actions";
 import { isAppShortcut } from "../lib/shortcuts";
+import { useAssistantIdentity } from "../state/assistantIdentity";
 import { useAuth } from "../state/account";
 import { useNotifications } from "../state/notifications";
 import { useRouter } from "../state/router";
@@ -21,6 +22,7 @@ export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; 
   const ui = useUi();
   const router = useRouter();
   const store = useStore();
+  const assistant = useAssistantIdentity();
   const overlay = useAuth()?.overlay;
   const { markAllRead } = useNotifications();
 
@@ -106,7 +108,7 @@ export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; 
   if (!mac) return children;
   const trigger: ContextType<typeof ShellMenuContext> = (label, target, selected) => {
     if (setup || overlay || locked) return {};
-    const handlers = bind(label, () => isRecordingShortcut() ? [] : menuItems(target, action, store, router, ui));
+    const handlers = bind(label, () => isRecordingShortcut() ? [] : menuItems(target, action, store, router, ui, assistant?.name));
     return {
       draggable: false,
       onContextMenu: handlers.onContextMenu,
