@@ -53,8 +53,6 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
   const selected = list.find(c => c.id === match?.id);
   const start = selected ? messages.indexOf(selected.messages[0]!) : messages.length;
   const offset = Math.max(0, Math.min(messages.length - limit, start));
-  const visible = messages.slice(offset);
-  const first = start - offset;
   const search = useRef<HTMLButtonElement>(null);
   const [active, setActive] = useState<{ message: string; plan: Plan }>();
   const connection = useConnection();
@@ -226,6 +224,7 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
       ledger={ledger} send={send} />;
   }
 
+  let count = 0;
   return (
     <div className="pg assistant">
       <header className="pg-head">
@@ -240,12 +239,17 @@ function Conversation({ account, chats, saved, ledger, week }: Props) {
         <div className="ap-chat">
           <div className="ap-thread" role="log" aria-live={stream ? "off" : "polite"} ref={thread}>
             {offset > 0 && <button className="ghost ap-earlier" onClick={showEarlier}>Show earlier</button>}
-            {visible.length ? visible.map((m, i) => {
-              if (!selected || i < first || i >= first + selected.messages.length) return renderMessage(m, visible[i - 1]);
-              if (m.id !== selected.id) return null;
-              return <div className="ap-match" key={m.id}>
-                <div className="ap-line"><span>{formatTime(new Date(selected.start))}</span><UseInChat item={selected} selection={selection} /></div>
-                {selected.messages.map((item, j) => renderMessage(item, visible[i + j - 1], match?.query))}
+            {/* Every conversation keeps its own box, so opening a match never remounts a card and loses its Undo. */}
+            {messages.length ? list.map(c => {
+              const from = count;
+              count += c.messages.length;
+              const shown = c.messages.slice(Math.max(0, offset - from));
+              if (!shown.length) return null;
+              const matched = c === selected;
+              return <div className={"ap-group" + (matched ? " ap-match" : "")} key={c.id}>
+                {matched && <div className="ap-line"><span>{formatTime(new Date(c.start))}</span><UseInChat item={c} selection={selection} /></div>}
+                {shown.map((m, i) => renderMessage(m, i ? shown[i - 1] : from > offset ? messages[from - 1] : undefined,
+                  matched ? match?.query : undefined))}
               </div>;
             }) : <Starters send={send} connected={connected} />}
             {selected && <button className="ghost ap-now" onClick={() => setMatch(undefined)}>

@@ -2945,7 +2945,8 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-earlier, .ap-stamp { align-self: center; }
 .ap-stamp { padding: var(--sp-6) 0; font-size: var(--fs-12); color: var(--t2); font-weight: normal; }
 .ap-thread { position: relative; gap: var(--sp-8); overflow-anchor: none; overflow: auto; line-height: 1.5; overflow-wrap: anywhere; }
-.ap-thread > :not(.ap-center) { flex: none; }
+.ap-thread > :not(.ap-center), .ap-group > * { flex: none; }
+.ap-group { display: contents; }
 .ap-center { align-items: center; justify-content: safe center; gap: var(--sp-12); min-height: min-content; }
 .ap-center .ghost { min-height: var(--sp-36); padding: 0 var(--sp-16); }
 .ap-answer { white-space: pre-wrap; }
@@ -3064,4 +3065,4 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-plan > span small { display: block; }
 .ap-day .ledger-label > small:first-child { min-width: var(--sp-36); }
 .ap-field textarea, .ap-center button { white-space: pre-wrap; }
-.ap-thread > .ap-center:not(:only-child) { flex: none; align-items: flex-start; padding-block: var(--sp-12); }
+.ap-thread .ap-center:not(:only-child) { flex: none; align-items: flex-start; padding-block: var(--sp-12); }

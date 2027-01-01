@@ -534,6 +534,19 @@ it("opens a match beyond the latest 50 and goes back to now", async () => {
   expect(log().queryByText("Release", { selector: "mark" })).toBeNull();
 });
 
+it("keeps Undo when a match opens and closes", async () => {
+  const store = await open();
+  const before = store.getState().tasks.map(t => t.due);
+  await ask(plan);
+  await apply();
+  expect(store.getState().tasks.map(t => t.due)).not.toEqual(before);
+  fireEvent.keyDown(find("tomorrow"), { key: "Enter" });
+  expect(button("Undo")).toBeVisible();
+  fireEvent.click(button("Back to now"));
+  fireEvent.click(button("Undo"));
+  expect(store.getState().tasks.map(t => t.due)).toEqual(before);
+});
+
 it("picks with the keyboard", async () => {
   await saveChat(null, chat("Release", "2026-12-27"));
   await saveChat(null, chat("Relevant", "2026-12-28"));
