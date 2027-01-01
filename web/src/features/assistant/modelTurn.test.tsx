@@ -18,6 +18,27 @@ const profile: AssistantProfile = {
 const previous = (ask: string) => ({ ask, id: "private-id", at: now.toISOString(),
   answer: { kind: "text", text: "Seen", steps: ["private-step"] as string[], proposal: null, end: "done" } as const });
 
+it("omits note exchanges from today's messages and brought-in conversations", () => {
+  const note = { ...previous("Remember: private"), day, chatId: "chat",
+    answer: { kind: "note", id: "secret", text: "private" } as const };
+  const question = { ...previous("Keep"), day, chatId: "chat" };
+  const messages = [note, question];
+  const context = JSON.parse(contextFor(messages, now, [{ id: "group", day, start: note.at, messages }]));
+  expect(context.messages).toEqual([{ role: "user", text: "Keep" }, { role: "assistant", text: "Seen" }]);
+  expect(context.broughtIn[0].messages).toEqual([{ ask: "Keep", answer: "Seen" }]);
+  expect(context.notes).toBeUndefined();
+});
+
+it("drops old messages before note texts at the context limit", () => {
+  const notes = ["First", "🌙".repeat(200)].map((text, i) => ({ id: String(i), text, at: new Date(+now + i).toISOString() }));
+  const history = [previous("界".repeat(87200)), previous("Keep")];
+  const context = contextFor(history, now, [], notes);
+  expect(JSON.parse(context).notes).toEqual(notes.map(n => n.text));
+  expect(context).not.toContain("界");
+  expect(context).toContain("Keep");
+  expect(new TextEncoder().encode(context).length).toBeLessThan(256 * 1024);
+});
+
 it("the starters never use the model", () => {
   for (const ask of [...UNKNOWN_ANSWER.prompts, "Remind me to review", "Add lunch", "/plan", "/new"]) {
     expect(shouldAskModel(ask, true)).toBe(false);

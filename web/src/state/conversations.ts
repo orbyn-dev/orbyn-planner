@@ -28,6 +28,8 @@ export function planTitles({ answer }: ThreadMessage) {
 }
 
 export function firstText({ answer, at }: ChatMessage) {
+  if (answer?.kind === "note") return "I'll remember: " + answer.text + (/[.!?]$/.test(answer.text) ? "" : ".");
+  if (answer?.kind === "noteError") return answer.text;
   if (answer?.kind === "before") {
     const { event, rows } = answer;
     const today = dateKey(new Date(at)) + "T";
@@ -55,6 +57,7 @@ export function conversationLabel({ messages }: Conversation) {
 export function findIn(list: readonly Conversation[], query: string): Conversation[] {
   const words = query.trim().toLowerCase();
   return list.filter(c => !words || c.messages.some(m => [
-    m.ask || firstText(m), m.answer?.kind === "text" ? m.answer.text : "", ...planTitles(m),
+    m.ask || firstText(m), m.answer?.kind === "text" ? m.answer.text
+      : m.answer?.kind === "note" || m.answer?.kind === "noteError" ? firstText(m) : "", ...planTitles(m),
   ].some(text => text.toLowerCase().includes(words)))).reverse();
 }

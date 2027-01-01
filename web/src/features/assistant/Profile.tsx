@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { MONTHS } from "../../core/planner/dates";
+import { usePlannerAccountId } from "../../state/account";
 import { isDesktop } from "../../lib/platform";
 import type { AssistantIdentity } from "../../state/assistantIdentity";
-import { useAssistantProfile, type Level } from "../../state/assistantProfile";
+import { changeNote, useAssistantProfile, type Level } from "../../state/assistantProfile";
 import { Icon } from "../../ui/primitives/Icon";
 import { colors, Face, shapes } from "../../ui/product/Face";
 
@@ -33,7 +35,15 @@ const levels: Record<Level, string> = {
   free: "Without asking", ask: "Ask me first", say: "Only when I say so", me: "Leave it to me",
 };
 
-export function Profile({ value, close }: { value: AssistantIdentity; close: () => void }) {
+export function Profile({ value, connected, close }: { value: AssistantIdentity; connected: boolean; close: () => void }) {
+  const account = usePlannerAccountId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [failed, setFailed] = useState(false);
+  async function forget(id: string) {
+    const removed = await changeNote(account, { forget: id }) === "forgotten";
+    setFailed(!removed);
+    if (removed) heading.current?.focus();
+  }
   const { profile, change } = useAssistantProfile();
   if (!profile) return null;
   const { rules, paused, schedule, speak } = profile;
@@ -72,6 +82,17 @@ export function Profile({ value, close }: { value: AssistantIdentity; close: () 
         </label>
       </div>
       <small>Never stops only messages before events. Scheduled messages have their own switches.</small>
+      <h3 className="ledger-heading" ref={heading} tabIndex={-1}>What it remembers</h3>
+      <small>{connected ? "Sent with your questions to the model you connected." : "Used when you connect a model."}</small>
+      {failed && <p className="red-text" role="alert">I couldn’t forget this note on this device.</p>}
+      {!profile.notes.length && <p>Nothing yet</p>}
+      {profile.notes.slice().reverse().map(({ id, text, at }) => {
+        const date = new Date(at);
+        return <div className="ap-line" key={id}>
+          <span>{text}<br /><small>You said this on {date.getDate()} {MONTHS[date.getMonth()]?.slice(0, 3)}</small></span>
+          <button className="ghost" aria-label={"Forget " + text} onClick={() => forget(id)}><Icon name="x" /></button>
+        </div>;
+      })}
       <h3 className="ledger-heading">Scheduled</h3>
       {(["morning", "evening"] as const).map(key => {
         const name = key === "morning" ? "Morning plan" : "Evening review";
