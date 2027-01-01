@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const providers = { anthropic: "Anthropic", openai: "OpenAI", deepseek: "DeepSeek", local: "A server on this computer" };
 export type Provider = keyof typeof providers;
@@ -27,15 +27,18 @@ export const reply = (turn: string, callId: string, content: string) =>
 export const send = (turn: string, context: string, message: string, events: ReturnType<typeof channel>) =>
   shell()!.invoke("assistant_send", { turn, context, message, events });
 
+/** `connection` is undefined until the shell answers. A failed check means no model. */
 export function useConnection() {
-  const [connection, setConnection] = useState<Status | null>(null);
+  const [connection, setConnection] = useState<Status | null | undefined>(() => desktop() ? undefined : null);
+  const check = useRef<Promise<Status | null>>(Promise.resolve(null));
   useEffect(() => {
     if (!desktop()) return;
     let live = true;
-    void status().then(value => { if (live) setConnection(value); }, () => {});
+    check.current = status().catch(() => null);
+    void check.current.then(value => { if (live) setConnection(value); });
     return () => { live = false; };
   }, []);
-  return connection;
+  return { connection, check };
 }
 
 // Tauri 2 can deliver larger packets after smaller, later ones, even after the end index.

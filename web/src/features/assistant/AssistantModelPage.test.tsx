@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@t
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as account from "../../state/account";
 import { deleteAllChats, useChats } from "../../state/assistantChats";
-import { assistantShell } from "../../testing/assistantShell";
+import { assistantShell, lateStatus } from "../../testing/assistantShell";
 import { openToday, showToday } from "../../testing/openToday";
 import { UNKNOWN_ANSWER } from "./answers";
 
@@ -102,6 +102,59 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   await screen.findByText("Choose");
   click("Back to the main navigation");
   await screen.findByText(hint);
+});
+
+async function openEarly() {
+  const known = lateStatus();
+  const shell = assistantShell(true, known.promise);
+  await openToday();
+  go("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  return { shell, known };
+}
+
+it("a question sent before the connection is known waits for it", async () => {
+  const { shell, known } = await openEarly();
+  enter(question);
+  await log().findByText(question);
+  expect(log().queryByText(UNKNOWN_ANSWER.text)).toBeNull();
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+  await act(async () => known.resolve({ provider: "anthropic", model: "m", connected: true }));
+  expect(shell.calls("assistant_send").map(c => c.message)).toEqual([question]);
+  act(() => shell.emit(0, { type: "text", delta: "The first." }));
+  act(() => shell.emit(1, { type: "done" }));
+  expect(await log().findByText("The first.")).toBeVisible();
+  expect(log().getAllByText(question)).toHaveLength(1);
+});
+
+it.each(["fails", "says no model"])("answers without a model when the connection check %s", async (result) => {
+  const { shell, known } = await openEarly();
+  enter(question);
+  await log().findByText(question);
+  await act(async () => result === "fails" ? known.reject("Other") : known.resolve({ provider: null, model: null, connected: false }));
+  expect(await log().findByText(UNKNOWN_ANSWER.text)).toBeVisible();
+  enter("And now?");
+  await log().findByText("And now?");
+  await waitFor(() => expect(log().getAllByText(UNKNOWN_ANSWER.text)).toHaveLength(2));
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+});
+
+it("Stop ends the wait and nothing is sent later", async () => {
+  const { shell, known } = await openEarly();
+  enter(question);
+  await log().findByText(question);
+  click("Stop");
+  await act(async () => known.resolve({ provider: "anthropic", model: "m", connected: true }));
+  expect(await log().findByText("You stopped this answer.")).toBeVisible();
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+});
+
+it("starters and commands do not wait for the connection", async () => {
+  await openEarly();
+  for (const ask of [UNKNOWN_ANSWER.prompts[2], "/plan"]) enter(ask);
+  expect(await log().findByText(UNKNOWN_ANSWER.prompts[2])).toBeVisible();
+  expect(await log().findByText(UNKNOWN_ANSWER.prompts[1])).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
 });
 
 it("shows an answer as plain text", async () => {

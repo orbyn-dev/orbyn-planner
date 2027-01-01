@@ -1,10 +1,18 @@
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
 
-export function assistantShell(connected = true) {
+/** A connection check the test answers itself. */
+export function lateStatus() {
+  let resolve!: (status: unknown) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<unknown>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+export function assistantShell(connected = true, late?: Promise<unknown>) {
   const callbacks: ((packet: unknown) => void)[] = [];
   const invoke = vi.fn(async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
-    if (command === "assistant_status") return { provider: "anthropic", model: connected ? "private-model" : null, connected };
+    if (command === "assistant_status") return late ?? { provider: "anthropic", model: connected ? "private-model" : null, connected };
     if (command === "assistant_send" && args) return new Promise(() => {});
     return null;
   });

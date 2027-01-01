@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { assistantShell } from "../../testing/assistantShell";
+import { assistantShell, lateStatus } from "../../testing/assistantShell";
 import { profileKey } from "../../state/assistantProfileStorage";
 import { IDBFactory } from "fake-indexeddb";
 import { deleteAllChats, saveChat, useChats } from "../../state/assistantChats";
@@ -647,6 +647,22 @@ it("asks an older failed question today with its refs", async () => {
   expect(contexts()[0]).toContain("Private0");
   act(() => shell.emit(0, { type: "done" }));
   await waitFor(() => expect(log().getAllByText("Old0")).toHaveLength(2));
+});
+
+it("a starter with a conversation waits for the connection", async () => {
+  const known = lateStatus();
+  const shell = assistantShell(true, known.promise);
+  await saveChat(null, chat("Private", "2026-12-26"));
+  await openToday(undefined, () => now);
+  navigate("Assistant");
+  await screen.findByPlaceholderText(prompt);
+  find("PRIV");
+  fireEvent.click(screen.getByText("Use in chat", { selector: ".ap-result button" }));
+  await ask(progress);
+  expect(log().queryByText("I need a model for that. Connect one in Settings.")).toBeNull();
+  await act(async () => known.resolve({ provider: "anthropic", model: "m", connected: true }));
+  expect(shell.calls("assistant_send").map(c => c.context)).toEqual([expect.stringContaining("Private0")]);
+  act(() => shell.emit(0, { type: "done" }));
 });
 
 it("returns to the chat on a phone when opening a result", async () => {
