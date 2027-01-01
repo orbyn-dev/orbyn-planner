@@ -63,8 +63,10 @@ export function LinksPage({ app }: { app: Engineering }) {
 const labels = { running: "In progress", open: "Open", needs_you: "Waiting for your review",
   merged: "merged", closed: "Closed", failed: "Failed" };
 
+export const workName = (item: WorkItem) => item.kind === "pull" ? "PR " + item.number : "Thread";
+
 export function workLabel(item: WorkItem) {
-  const name = item.kind === "pull" ? "PR " + item.number : "Thread";
+  const name = workName(item);
   if (item.state === "merged") return name + " merged" + (item.mergedAt ? " " + formatTime(new Date(item.mergedAt)) : "");
   return name + " · " + labels[item.state];
 }

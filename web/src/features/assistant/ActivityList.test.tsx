@@ -48,6 +48,9 @@ it("the Activity tab shows how many need you", async () => {
   expect(activity()).toHaveAccessibleName("Activity 2 waiting for you");
   fireEvent.click(activity());
   for (const state of ["needs_you", "failed", "running"]) expect(screen.getByText("Work " + state)).toBeVisible();
+  expect(screen.getByText("Thread · Waiting for your review")).toHaveClass("ap-warning");
+  expect(screen.getByText("Thread · Failed")).toHaveClass("red-text");
+  expect(screen.getByText("Planner · Thread")).toBeVisible();
   expect(screen.getByRole("heading", { name: /In progress/ })).toBeVisible();
   expect(screen.queryByText(/Last known/)).toBeNull();
 });

@@ -37,7 +37,7 @@ export function AssistantDayPanel({ ledger, plan }: { ledger: DayLedger; plan?: 
       </div>
       <div className="ap-details">
         <EngineeringNotice app={app} />
-        {activity ? <ActivityList status={app.status} {...groups} /> : <>
+        {activity ? <ActivityList status={app.status} projects={app.snapshot?.projects ?? []} {...groups} /> : <>
           <LedgerList app={app} compact title="Still to come" rows={ledger.rows.filter(r => r.state !== "done")}
             before={upcoming.map(e => <div className="ap-line" key={occurrenceKey(e)}>
               <small>{e.start.slice(11)}</small><span>{e.event.title}</span><small>{wallMinutes(e.end) - wallMinutes(e.start)} min</small>

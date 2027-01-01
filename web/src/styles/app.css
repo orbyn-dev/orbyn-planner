@@ -3002,6 +3002,7 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-work { display: grid; align-content: center; min-height: var(--sp-48); padding: var(--sp-6) var(--sp-8); overflow-wrap: anywhere; }
 .ap-work small { color: var(--t3); }
 .ap-work .red-text { color: var(--red); }
+.ap-work .ap-warning { color: var(--amber-text); }
 @container assistant (width >= 1024px) {
   .ap-day-tabs:has(button:last-child[aria-pressed="true"]) + .ap-summary { display: none; }
 }
