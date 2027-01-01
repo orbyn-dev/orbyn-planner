@@ -770,3 +770,58 @@ it("returns focus to each phone panel opener", async () => {
     expect(opener).toHaveFocus();
   }
 });
+
+const timed = "Remind me to Call Sam at 3pm";
+const card = (title: string) => within(log().getByText(title, { selector: ".ap-card b" }).closest<HTMLElement>(".ap-card")!);
+
+it("every saved card keeps its own Undo", async () => {
+  const store = await open();
+  const has = (title: string) => store.getState().tasks.some(t => t.title === title && !t.deletedAt);
+  for (const text of [timed, "Remind me to Pay rent at 4pm"]) {
+    await ask(text);
+    fireEvent.click(button("Apply"));
+  }
+  expect(has("Call Sam") && has("Pay rent")).toBe(true);
+  fireEvent.click(card("Call Sam").getByText("Undo"));
+  expect(has("Call Sam")).toBe(false);
+  expect(has("Pay rent")).toBe(true);
+  expect(await card("Call Sam").findByText("Not saved")).toBeVisible();
+  expect(card("Call Sam").queryByText("Undo")).toBeNull();
+  expect(card("Call Sam").queryByText("Apply")).toBeNull();
+  fireEvent.click(card("Pay rent").getByText("Undo"));
+  expect(has("Pay rent")).toBe(false);
+});
+
+it("Undo on an earlier card keeps a task changed since", async () => {
+  let time = now;
+  const store = await open(() => time);
+  await ask(timed);
+  fireEvent.click(button("Apply"));
+  await ask("Remind me to Pay rent at 4pm");
+  const sam = () => store.getState().tasks.find(t => t.title === "Call Sam" && !t.deletedAt);
+  time = new Date(now.getTime() + 60_000);
+  act(() => store.updateTask(sam()!.id, { priority: "high" }));
+  fireEvent.click(card("Call Sam").getByText("Undo"));
+  expect(sam()).toBeDefined();
+  expect(card("Call Sam").getByText("1 task was kept because of later changes.")).toBeVisible();
+});
+
+it("a card keeps Undo through panels and Show earlier", async () => {
+  const old = chat("Old", "2026-12-27");
+  await saveChat(null, { ...old, messages: Array.from({ length: 49 }, (_, i) => ({ ...old.messages[0]!, id: "old" + i })) });
+  const store = await open();
+  await ask(timed);
+  fireEvent.click(button("Apply"));
+  for (const name of ["Find in this chat", "About Orb"]) {
+    fireEvent.click(button(name));
+    fireEvent.click(button(name));
+  }
+  // Push the card out of the 50 messages on screen, then bring it back.
+  const late = { ...chat("Late", day), messages: Array.from({ length: 50 }, (_, i) => ({
+    ...old.messages[0]!, id: "late" + i, at: new Date(2026, 11, 29, 16, 41, i).toISOString() })) };
+  await act(() => saveChat(null, late));
+  await waitFor(() => expect(log().queryByText("Call Sam", { selector: ".ap-card b" })).toBeNull());
+  fireEvent.click(button("Show earlier"));
+  fireEvent.click(card("Call Sam").getByText("Undo"));
+  expect(store.getState().tasks.some(t => t.title === "Call Sam" && !t.deletedAt)).toBe(false);
+});
