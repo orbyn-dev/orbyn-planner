@@ -76,6 +76,10 @@ export async function seededStore(scenario: Scenario, pinned: string = pinnedFor
 
 /** Renders the planner (no accounts, no engine) on a seeded store at the pinned time. */
 export async function mountMatch(root: Root, { scenario, route, theme, now = pinnedFor(scenario), account = true, loading = false, task, persist, protection = false, readReminder, permission, deleted = false, deviceData, pendingProtection, preview, engineering }: MatchOptions): Promise<void> {
+  // A device sample is written to this address's real device planner, so the made-up day may not be one or sit beside one.
+  if (deviceData === "progress" || (scenario === "progress" && (deviceData || account !== true))) {
+    throw new Error("The progress scenario runs only in memory, with the pretend account");
+  }
   const seeded = await seededStore(scenario, now, persist === "fail");
   const openTaskId = task === undefined ? null : task === "missing" ? "missing-task" : (seeded.getState().tasks.find((t) => t.title === task)?.id ?? "missing-task");
   // A loading frame shows the planner before its data is here: the same store, reporting that it is not ready (one object, so React sees a stable snapshot).
@@ -118,8 +122,7 @@ export async function mountMatch(root: Root, { scenario, route, theme, now = pin
     }
   }
   if (scenario === "progress") {
-    // Without an account these would be this address's own device records, so the sample never writes there.
-    if (!accountId) throw new Error("The progress scenario needs the pretend account");
+    if (!accountId) throw new Error("The pretend account is not signed in");
     const data = progressData(seeded);
     localStorage.setItem(dayPlanKey(accountId), JSON.stringify(data.days));
     if (engineering === "none") localStorage.removeItem(engineeringKey(accountId));

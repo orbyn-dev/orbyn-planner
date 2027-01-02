@@ -1,6 +1,7 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as planners from "../../src/data/local/planners";
 import { createRoot, type Root } from "react-dom/client";
 import { progressFor, progressReply } from "../../src/core/planner/progressView";
 import { parseSnapshot, unplannedWork } from "../../src/core/planner/engineeringWork";
@@ -35,7 +36,7 @@ describe("the progress sample", () => {
     expect(connection.snapshot).toEqual(parseSnapshot(engineering.snapshot));
     expect(unplannedWork(connection.links, connection.snapshot, "2026-12-29").filter((i) => i.state === "merged").map((i) => i.title))
       .toEqual(expect.arrayContaining(["Fix flaky pairing test", "Bump Tauri"]));
-    const reply = progressReply(progressFor(days, store.getState().tasks, new Date(PROGRESS_NOW)), []);
+    const reply = progressReply(progressFor(days, store.getState().tasks, store.getState().lists.map((l) => l.id), new Date(PROGRESS_NOW)), []);
     expect(reply.today).toMatchObject({ planned: 8, done: 5, left: 3 });
     expect(reply.week.map((d) => `${d.day.slice(8)} ${d.done}/${d.planned}`))
       .toEqual(["29 5/8", "28 5/8", "27 1/1", "26 2/3", "25 0/0", "24 4/4", "23 6/7"]);
@@ -54,4 +55,16 @@ describe("the progress sample", () => {
     await open("closed");
     expect(await screen.findByText("Engineering is closed. Last known 16:40.")).toBeInTheDocument();
   }, 30_000);
+});
+
+it("never opens this address's own device planner", async () => {
+  const opened = vi.spyOn(planners, "plannerFor");
+  const mount = (scenario: "progress" | "today", more: object) =>
+    mountMatch(createRoot(document.createElement("div")), { scenario, route: "/progress", theme: "light", ...more });
+  await expect(mount("progress", { deviceData: "progress" })).rejects.toThrow("only in memory");
+  await expect(mount("progress", { deviceData: "device-offer" })).rejects.toThrow("only in memory");
+  await expect(mount("today", { deviceData: "progress" })).rejects.toThrow("only in memory");
+  await expect(mount("progress", { account: false })).rejects.toThrow("only in memory");
+  expect(opened).not.toHaveBeenCalled();
+  expect(localStorage.getItem("orbyn-planner.day-plan.local")).toBeNull();
 });

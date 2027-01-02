@@ -67,7 +67,7 @@ export function progressData(store: PlannerStore) {
   const taskOf = (title: string) => tasks.find((t) => t.title === title)!;
   const record = (date: number, titles: string[], done?: number): DayRecord => ({
     day: `2026-12-${date}`,
-    items: titles.map(taskOf).map((t) => ({ taskId: t.id, title: t.title, projectId: t.projectId, addedAt: at(date, "08:30") })),
+    items: titles.map(taskOf).map((t) => ({ taskId: t.id, title: t.title, projectId: t.projectId, listId: t.listId, addedAt: at(date, "08:30") })),
     ...(done === undefined ? { closed: null } : { counted: titles.slice(0, done).map((t) => taskOf(t).id), closed: { planned: titles.length, done } }),
   });
   const days = [record(29, TODAY.map((t) => t.title)),
