@@ -6,6 +6,8 @@ export { forgetAssistantProfile };
 
 export type Level = "free" | "ask" | "say" | "me";
 
+const MAX_NOTES = 50;
+
 export interface AssistantProfile {
   name: string;
   shape: "round" | "soft" | "wide" | "drop";
@@ -36,7 +38,9 @@ function normalize(value: Partial<AssistantProfile>): AssistantProfile {
       ? Object.fromEntries(Object.entries(ran).filter(([, day]) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)))
       : {},
     notes: Array.isArray(notes) ? notes.filter(note => note && typeof note.id === "string"
-      && typeof note.text === "string" && typeof note.at === "string") : [],
+      && typeof note.text === "string" && note.text.trim() && [...note.text].length <= 200
+      && typeof note.at === "string" && Number.isFinite(Date.parse(note.at)))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, MAX_NOTES) : [],
   };
 }
 
@@ -54,6 +58,28 @@ export function readAssistantProfile(account: string | null) {
   return parse(load(profileKey(account)));
 }
 
+type Note = AssistantProfile["notes"][number];
+
+export async function changeNote(account: string | null, change: Note | { forget: string }) {
+  const key = profileKey(account);
+  function update(): Note | "long" | "full" | "forgotten" | null {
+    const profile = readAssistantProfile(account);
+    if (!profile) return null;
+    if ("forget" in change) {
+      profile.notes = profile.notes.filter(n => n.id !== change.forget);
+    } else {
+      if ([...change.text].length > 200) return "long";
+      const existing = profile.notes.find(n => n.text.toLowerCase() === change.text.toLowerCase());
+      if (existing) return existing;
+      if (profile.notes.length >= MAX_NOTES) return "full";
+      profile.notes.push(change);
+    }
+    if (!save(key, JSON.stringify(profile), false)) return null;
+    return "forget" in change ? "forgotten" : change;
+  }
+  return navigator.locks ? navigator.locks.request(key, update).catch(() => null) : update();
+}
+
 export function useAssistantProfile() {
   const key = profileKey(usePlannerAccountId());
   const raw = useSyncExternalStore(subscribe, () => load(key));
@@ -65,9 +91,24 @@ export function useAssistantProfile() {
   return { profile, change };
 }
 
-export function moveAssistantProfileToAccount(accountId: string): void {
-  const device = parse(load(profileKey(null)));
-  const key = profileKey(accountId);
-  if (device && !parse(load(key))) save(key, JSON.stringify(device));
-  forgetAssistantProfile(null);
+/**
+ * The account keeps its own name, look and rules, and gains the device's notes, newest first while there is room.
+ * Notes that do not fit stay on the device. Returns how many stayed.
+ */
+export function moveAssistantProfileToAccount(accountId: string): number {
+  const device = readAssistantProfile(null);
+  if (!device) {
+    forgetAssistantProfile(null);
+    return 0;
+  }
+  const account = readAssistantProfile(accountId);
+  const known = new Set(account?.notes.map(n => n.text.toLowerCase()));
+  const extra = account ? device.notes.filter(n => !known.has(n.text.toLowerCase())) : device.notes;
+  const from = Math.max(0, extra.length - (MAX_NOTES - (account?.notes.length ?? 0)));
+  const next = account ? { ...account, notes: [...account.notes, ...extra.slice(from)] } : device;
+  if (!save(profileKey(accountId), JSON.stringify(next), false)) return device.notes.length;
+  const left = extra.slice(0, from);
+  if (left.length) save(profileKey(null), JSON.stringify({ ...device, notes: left }));
+  else forgetAssistantProfile(null);
+  return left.length;
 }

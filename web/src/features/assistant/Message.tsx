@@ -64,6 +64,8 @@ export function Message({ message, day, ledger, send, active, connected, writing
         })}
         {highlight(message.ask, query)}
       </div>}
+      {answer?.kind === "note" && <div className="ap-answer">{highlight(firstText(message), query)}</div>}
+      {answer?.kind === "noteError" && <div className="ap-failure ap-line">{highlight(answer.text, query)}</div>}
       {answer?.kind === "before" && <Before {...{ message, answer, query, tomorrow }} />}
       {answer?.kind === "unknown" && <Starters send={send} unknown connected={connected} />}
       {answer?.kind === "text" && <>

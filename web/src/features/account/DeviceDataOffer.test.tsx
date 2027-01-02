@@ -7,7 +7,11 @@ import { forgetDeviceDataAnswers, deviceDataAnswer } from "../../data/local/devi
 import { IdbPersistence } from "../../data/local/persistence";
 import { closeAllPlanners, plannerFor } from "../../data/local/planners";
 import { readFollowed, writeFollowed } from "../../state/followedChoice";
+import { profileKey } from "../../state/assistantProfileStorage";
 import { DeviceDataOffer } from "./DeviceDataOffer";
+
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock("../../ui/product/UiProvider", () => ({ useUi: () => ({ showToast }) }));
 
 const A = "00000000-0000-4000-8000-0000000000a1";
 const B = "00000000-0000-4000-8000-0000000000b1";
@@ -18,6 +22,7 @@ beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
   forgetDeviceDataAnswers();
   localStorage.clear();
+  showToast.mockClear();
 });
 afterEach(cleanup);
 
@@ -132,6 +137,17 @@ describe("adding this device's planner to the account", () => {
     await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
     expect(readFollowed(A)).toEqual(expected);
     expect(readFollowed(null)).toBeNull(); // the device's planner starts again empty
+  });
+
+  it.each([48, 50])("says when notes for the assistant stay on the device (%s in the account)", async (count) => {
+    const notes = (name: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: name + i, text: name + i, at: "2026-12-29T05:40:00.000Z" }));
+    localStorage.setItem(profileKey(A), JSON.stringify({ notes: notes("account", count) }));
+    localStorage.setItem(profileKey(null), JSON.stringify({ notes: notes("device", 2) }));
+    await deviceHas("Task");
+    render(<DeviceDataOffer accountId={A} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add to account" }));
+    await waitFor(() => expect(screen.queryByText(QUESTION)).toBeNull());
+    expect(showToast.mock.calls).toEqual(count === 48 ? [] : [["2 of the assistant’s notes stayed on this device. You can see them after you sign out."]]);
   });
 
   it("Keep separate leaves both followed choices alone", async () => {

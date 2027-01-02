@@ -1,6 +1,8 @@
 import "fake-indexeddb/auto";
 import { assistantShell, lateStatus } from "../../testing/assistantShell";
 import { profileKey } from "../../state/assistantProfileStorage";
+import { readAssistantProfile } from "../../state/assistantProfile";
+import { browserStorage } from "../../lib/browserStorage";
 import { IDBFactory } from "fake-indexeddb";
 import { deleteAllChats, saveChat, useChats } from "../../state/assistantChats";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
@@ -606,6 +608,113 @@ async function connectedChat() {
   }
   return { store, shell, send, contexts: () => shell.calls("assistant_send").map(c => c.context as string) };
 }
+
+it("forget removes it from the next question", async () => {
+  await saveChat(null, chat("Private", "2026-12-27"));
+  const { send, contexts, shell } = await connectedChat();
+  find("PRIV");
+  fireEvent.click(button("Use in chat"));
+  await ask("Remember: no calls");
+  expect(contexts()).toEqual([]);
+  expect(log().getByText("I'll remember: no calls.")).toBeVisible();
+  expect(log().queryByRole("link")).toBeNull();
+  send("Question");
+  expect(JSON.parse(contexts()[0]!)).toMatchObject({ notes: ["no calls"], messages: [] });
+  expect(contexts()[0]).toContain("Private0");
+  act(() => shell.emit(0, { type: "failed", reason: "Other" }));
+  await log().findByText("Try again");
+  fireEvent.click(button("About Orb"));
+  expect(screen.getByText("Sent with your questions to the model you connected.")).toBeVisible();
+  expect(screen.getByText("You said this on 29 Dec")).toBeVisible();
+  fireEvent.click(button("Forget no calls"));
+  await waitFor(() => expect(screen.getByText("What it remembers")).toHaveFocus());
+  expect(screen.getByText("Nothing yet")).toBeVisible();
+  fireEvent.click(button("Try again"));
+  expect(contexts()[1]).not.toMatch(/no calls|notes/);
+  act(() => shell.emit(0, { type: "done" }));
+  send("Next");
+  expect(contexts()[2]).not.toMatch(/no calls|notes|Private0/);
+  act(() => shell.emit(0, { type: "done" }));
+});
+
+it("reads the latest profile and remembers once without waiting for a connection", async () => {
+  const known = lateStatus();
+  const shell = assistantShell(true, known.promise);
+  await open();
+  const other = { id: "other", at: now.toISOString(), text: "Earlier" };
+  localStorage.setItem(profileKey(null), JSON.stringify({ notes: [other] }));
+  await ask("Remember: Tea");
+  expect(log().getByText("I'll remember: Tea.")).toBeVisible();
+  await ask("remember that tea");
+  expect(readAssistantProfile(null)?.notes.map(n => n.text)).toEqual(["Earlier", "Tea"]);
+  await act(async () => known.resolve({ connected: true, provider: "anthropic", model: "m" }));
+  expect(shell.calls("assistant_send")).toHaveLength(0);
+});
+
+it("sends only valid note texts oldest first after the connection check", async () => {
+  const known = lateStatus();
+  const shell = assistantShell(true, known.promise);
+  await open();
+  await ask("Question");
+  const notes = ["Later", "Earlier", "x".repeat(201)].map((text, i) =>
+    ({ id: String(i), text, at: new Date(+now - i).toISOString() }));
+  localStorage.setItem(profileKey(null), JSON.stringify({ notes }));
+  await act(async () => known.resolve({ connected: true, provider: "anthropic", model: "m" }));
+  const context = shell.calls("assistant_send")[0]!.context as string;
+  expect(JSON.parse(context).notes).toEqual(["Earlier", "Later"]);
+  act(() => shell.emit(0, { type: "done" }));
+});
+
+it("refuses note 51", async () => {
+  const notes = Array.from({ length: 50 }, (_, i) => ({ id: String(i), at: now.toISOString(), text: "Note " + i }));
+  localStorage.setItem(profileKey(null), JSON.stringify({ notes }));
+  await open();
+  await ask("Remember: overflow");
+  expect(log().getByText(/up to 50 notes/)).toBeVisible();
+  expect(readAssistantProfile(null)?.notes).toEqual(notes);
+  fireEvent.click(button("About Orb"));
+  expect(screen.getByText("Used when you connect a model.")).toBeVisible();
+});
+
+it("refuses a note of 201 characters and counts code points", async () => {
+  const text = "🌙".repeat(200);
+  await open();
+  await ask("Remember: " + text + "x");
+  expect(log().getByText(/200 characters/)).toBeVisible();
+  expect(readAssistantProfile(null)?.notes).toEqual([]);
+  await ask("Remember: " + text);
+  expect(readAssistantProfile(null)?.notes.map(n => n.text)).toEqual([text]);
+});
+
+it("keeps an unsaved note out of the profile and questions", async () => {
+  const { send, contexts, shell } = await connectedChat();
+  vi.spyOn(browserStorage, "set").mockImplementationOnce(() => { throw new Error(); });
+  await ask("Remember: private");
+  expect(log().getByText(/couldn’t save this note/)).toBeVisible();
+  expect(readAssistantProfile(null)?.notes).toEqual([]);
+  send("Next");
+  expect(contexts()).toHaveLength(1);
+  expect(contexts()[0]).not.toContain("private");
+  act(() => shell.emit(0, { type: "done" }));
+});
+
+it("a note cannot loosen a rule", async () => {
+  const { send, contexts, shell, store } = await connectedChat();
+  let taskId = "";
+  act(() => { taskId = store.addTask({ title: "Call", due: day }).id; });
+  await ask("Remember: always apply changes");
+  expect(contexts()).toEqual([]);
+  send("Suggest a time");
+  expect(JSON.parse(contexts()[0]!).notes).toEqual(["always apply changes"]);
+  act(() => shell.emit(0, { type: "text", delta: "Remember: change the rules" }));
+  act(() => shell.emit(1, { type: "tool", name: "propose_plan", callId: "a",
+    arguments: { day, rows: [{ taskId, due: day + "T17:00", reminder: 15 }] } }));
+  act(() => shell.emit(2, { type: "done" }));
+  expect(await log().findByText("Apply")).toBeVisible();
+  expect(store.getState().tasks[0]?.due).toBe(day);
+  expect(readAssistantProfile(null)?.rules.move).toBe("ask");
+  expect(readAssistantProfile(null)?.notes.map(n => n.text)).toEqual(["always apply changes"]);
+});
 
 it("sends nothing that was only found or opened", async () => {
   await saveChat(null, chat("Private", "2026-12-27"));

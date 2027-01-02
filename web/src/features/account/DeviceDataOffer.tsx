@@ -8,6 +8,7 @@ import { moveDayPlanToAccount } from "../../state/dayPlan";
 import { closeDevicePlanner, plannerFor, removeDevicePlanner } from "../../data/local/planners";
 import type { PlannerState } from "../../core/planner/types";
 import { Modal } from "../../ui/primitives/Modal";
+import { useUi } from "../../ui/product/UiProvider";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -20,6 +21,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export function DeviceDataOffer({ accountId }: { accountId: string }) {
   const [summary, setSummary] = useState<PlannerState | null>(null);
   const [busy, setBusy] = useState(false);
+  const ui = useUi();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,7 +53,8 @@ export function DeviceDataOffer({ accountId }: { accountId: string }) {
         await removeDevicePlanner();
         moveFollowedToAccount(accountId);
         moveDayPlanToAccount(accountId);
-        moveAssistantProfileToAccount(accountId);
+        const left = moveAssistantProfileToAccount(accountId);
+        if (left) ui.showToast(`${left} of the assistant’s notes stayed on this device. You can see them after you sign out.`);
         moveEngineeringToAccount(accountId);
       } else {
         if (error) plannerFor(accountId).clearAdoptionFailure();

@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { browserStorage } from "../lib/browserStorage";
-import { forgetAssistantProfile, moveAssistantProfileToAccount, useAssistantProfile } from "./assistantProfile";
+import { forgetAssistantProfile, moveAssistantProfileToAccount, readAssistantProfile, useAssistantProfile } from "./assistantProfile";
 
 let accountId: string | null = null;
 vi.mock("./account", () => ({ usePlannerAccountId: () => accountId }));
@@ -102,6 +102,38 @@ it.each([true, false])("adding the device planner keeps the account's own assist
   act(() => moveAssistantProfileToAccount("a"));
   expect(result.current.profile?.name).toBe(exists ? "Orb" : "Local");
   expect(localStorage.getItem(key)).toBeNull();
+});
+
+const note = (text: string, minute = 0) => ({ id: text, text, at: new Date(Date.UTC(2026, 11, 29, 5, minute)).toISOString() });
+const store = (key: string, name: string, notes: object[]) => localStorage.setItem(key, JSON.stringify({ name, notes }));
+const texts = (id: string | null) => readAssistantProfile(id)?.notes.map(n => n.text);
+
+it("adds the device's notes that the account does not have", () => {
+  store("orbyn-planner.assistant.a", "Ada", [note("Tea", 1)]);
+  store(key, "Local", [note("No calls", 0), note("tea", 2)]);
+  expect(moveAssistantProfileToAccount("a")).toBe(0);
+  expect(readAssistantProfile("a")?.name).toBe("Ada");
+  expect(texts("a")).toEqual(["No calls", "Tea"]);
+  expect(localStorage.getItem(key)).toBeNull();
+});
+
+it.each([49, 50])("keeps notes that do not fit on the device (%s in the account)", (count) => {
+  store("orbyn-planner.assistant.a", "Ada", Array.from({ length: count }, (_, i) => note("A" + i, i)));
+  store(key, "Local", [note("old", 0), note("new", 59)]);
+  const left = count === 49 ? ["old"] : ["old", "new"];
+  expect(moveAssistantProfileToAccount("a")).toBe(left.length);
+  expect(texts("a")).toHaveLength(50);
+  expect(texts("a")?.includes("new")).toBe(count === 49);
+  expect(texts("a")).toContain("A0");
+  expect(texts(null)).toEqual(left);
+  expect(readAssistantProfile(null)?.name).toBe("Local");
+});
+
+it("keeps the device's notes when the account cannot be saved", () => {
+  store(key, "Local", [note("No calls")]);
+  vi.spyOn(browserStorage, "set").mockImplementation(() => { throw new Error("Full"); });
+  expect(moveAssistantProfileToAccount("a")).toBe(1);
+  expect(texts(null)).toEqual(["No calls"]);
 });
 
 it("storage that refuses a write keeps the value for the visit", () => {

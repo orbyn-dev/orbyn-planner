@@ -4,6 +4,8 @@ import type { DayLedger, LedgerRow, WeekDay } from "../core/planner/dayLedger";
 
 export type ProposalState = "open" | "saved" | "discarded";
 export type ChatAnswer =
+  | { kind: "note"; id: string; text: string }
+  | { kind: "noteError"; text: string }
   | { kind: "before"; event: { title: string; start: string }; rows: LedgerRow[]; closed: boolean }
   | { kind: "focus"; value: FocusAnswer }
   | { kind: "progress"; value: ProgressAnswer; unplanned?: number }
@@ -50,6 +52,8 @@ function answer(a: unknown) {
   if (!object(a)) return false;
   const v = a.value;
   switch (a.kind) {
+    case "note": return string(a.id) && string(a.text);
+    case "noteError": return string(a.text);
     case "before": return object(a.event) && string(a.event.title) && string(a.event.start)
       && a.event.start.includes("T") && due(a.event.start) && Array.isArray(a.rows) && a.rows.length > 0
       && rows(a.rows) && typeof a.closed === "boolean";

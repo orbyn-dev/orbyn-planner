@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateKey, formatTime } from "../../core/planner/dates";
 import { expandEvents } from "../../core/planner/occurrences";
-import { useAssistantProfile } from "../../state/assistantProfile";
+import { changeNote, readAssistantProfile, useAssistantProfile } from "../../state/assistantProfile";
 import { useAssistantIdentity, type AssistantIdentity } from "../../state/assistantIdentity";
 import { Face } from "../../ui/product/Face";
 import { useEngineering } from "../../state/engineeringLink";
@@ -28,6 +28,7 @@ import { Composer } from "./Composer";
 import { AssistantDayPanel } from "./DayPanel";
 import type { Plan, Saved } from "./ProposalCard";
 import { readIntent } from "./intent";
+import { readNote } from "./notes";
 import { Message, Starters } from "./Message";
 import { applyProposal, type Applied } from "./applyProposal";
 import { decide, refusal } from "./rules";
@@ -246,6 +247,14 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     return local;
   }
 
+  async function remember(text: string, at: string): Promise<ChatAnswer> {
+    const result = await changeNote(account, { id: crypto.randomUUID(), text, at });
+    if (result === "long") return { kind: "noteError", text: "Shorten this note to 200 characters or fewer." };
+    if (result === "full") return { kind: "noteError", text: "I can remember up to 50 notes. Forget one first." };
+    if (!result || result === "forgotten") return { kind: "noteError", text: "I couldn’t save this note on this device." };
+    return { kind: "note", id: result.id, text: result.text };
+  }
+
   async function send(ask: string, original?: ThreadMessage, first = false) {
     if (cancel.current || !profile || !ask.trim()) return;
     const now = new Date(store.nowIso());
@@ -256,15 +265,16 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     setStream(undefined);
     const day = dateKey(now);
     const retry = original?.day === day ? original : undefined;
-    const refs = first ? [] : original ? original.refs : selection.held.map(c => c.id);
-    if (!original && !first) setHeld([]);
+    const note = first ? null : readNote(ask);
+    const refs = first || note ? [] : original ? original.refs : selection.held.map(c => c.id);
+    if (!original && !first && !note) setHeld([]);
     setMatch(undefined);
     const id = retry?.chatId ?? writeTarget(chats, day) ?? crypto.randomUUID();
     const chat = chats.find(c => c.id === id);
     // Keep consecutive questions in order even when the clock has not ticked.
     const next = new Date(last?.day === day ? Math.max(+now, Date.parse(last.at) + 1) : +now);
     const at = retry?.at ?? (dateKey(next) === day ? next : now).toISOString();
-    const asking = !first && (!!refs?.length || shouldAskModel(ask, true));
+    const asking = !first && !note && (!!refs?.length || shouldAskModel(ask, true));
     const waiting = asking && connection === undefined;
     let provider = asking && connected && connection?.provider;
     const initial: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
@@ -273,7 +283,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
       ? { ...initial, end: "failed" as const, settings: true, error: "I need a model for that. Connect one in Settings." }
       : settle(messageId, ask, now, !original);
     const message: ChatMessage = { id: messageId, at, ask, ...(refs?.length ? { refs } : {}),
-      answer: proposal ?? (provider || waiting ? initial : await withoutModel()) };
+      answer: note ? await remember(note, at) : proposal ?? (provider || waiting ? initial : await withoutModel()) };
     const letters = Array.from(ask.trim());
     const name = letters.length > 34 ? letters.slice(0, 34).join("") + "…" : ask.trim();
     const written = changeChat(account, id, current => {
@@ -314,7 +324,8 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     }
     if (!provider) return;
     const view = plannerView(store.getState(), parse(load(dayPlanKey(account))));
-    cancel.current = startTurn(ask, earlier, now, view, profile, provider, update, broughtIn);
+    const latestProfile = readAssistantProfile(account) ?? { ...profile, notes: [] };
+    cancel.current = startTurn(ask, earlier, now, view, latestProfile, provider, update, broughtIn);
   }
 
   // Keep the final text on screen while the chat transaction catches up.
@@ -344,7 +355,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
       <div className="sr-only" role="status" aria-live="polite" ref={notice} />
       <div className="ap-body">
         {panel === "find" ? <FindPanel list={list} today={ledger.day} selected={match?.id} selection={selection} open={open} close={close} />
-          : panel === "profile" ? <Profile value={identity} close={close} />
+          : panel === "profile" ? <Profile value={identity} connected={connected} close={close} />
           : (!phone || panel === "day") && <AssistantDayPanel app={app} ledger={ledger} plan={current?.plan} close={phone ? close : undefined} />}
         <div className="ap-chat" hidden={phone && !!panel}>
           <header className="ap-who">

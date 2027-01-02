@@ -14,8 +14,12 @@ export function shouldAskModel(ask: string, connected: boolean) {
     && !UNKNOWN_ANSWER.prompts.some(p => p.toLowerCase() === ask.trim().toLowerCase());
 }
 
+function shareable(m: ChatMessage) {
+  return m.ask && !m.from && m.answer?.kind !== "note" && m.answer?.kind !== "noteError";
+}
+
 function excerpt({ day, start, messages }: Conversation) {
-  messages = messages.filter(m => m.ask && !m.from);
+  messages = messages.filter(shareable);
   const items: { ask: string; answer?: string; titles?: string[] }[] = [];
   let remaining = 32 * 1024 - bytes(JSON.stringify({ day, start, messages: [], trimmed: true }));
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -30,18 +34,19 @@ function excerpt({ day, start, messages }: Conversation) {
   return { day, start, messages: items.reverse(), trimmed: items.length < messages.length || undefined };
 }
 
-export function contextFor(history: ChatMessage[], now: Date, refs: Conversation[] = []) {
+export function contextFor(history: ChatMessage[], now: Date, refs: Conversation[] = [], saved: AssistantProfile["notes"] = []) {
+  const notes = saved.length ? saved.map(n => n.text) : undefined;
   const broughtIn = refs.length ? refs.slice(0, 3).map(excerpt) : undefined;
   const today = dateKey(now);
-  const messages = history.filter(m => m.ask && !m.from && dateKey(new Date(m.at)) === today).slice(-20).flatMap(({ ask, answer }) => {
+  const messages = history.filter(m => shareable(m) && dateKey(new Date(m.at)) === today).slice(-20).flatMap(({ ask, answer }) => {
     const items = [{ role: "user", text: ask }];
     if (answer?.kind === "text" && answer.text) items.push({ role: "assistant", text: answer.text });
     return items;
   }).slice(-20);
-  let context = JSON.stringify({ today, messages, broughtIn });
-  while (bytes(context) >= 256 * 1024) {
+  let context = JSON.stringify({ today, messages, broughtIn, notes });
+  while (messages.length && bytes(context) >= 256 * 1024) {
     messages.shift();
-    context = JSON.stringify({ today, messages, broughtIn, trimmed: true });
+    context = JSON.stringify({ today, messages, broughtIn, notes, trimmed: true });
   }
   return context;
 }
@@ -84,7 +89,7 @@ export function startTurn(message: string, history: ChatMessage[], now: Date, pl
     }
     update(answer, false);
   });
-  void send(turn, contextFor(history, now, refs), message, events).catch(reason => {
+  void send(turn, contextFor(history, now, refs, profile.notes), message, events).catch(reason => {
     finish("failed", reason === "Other" ? "Another answer is in progress. Try again when it finishes." : failure(provider, reason));
   });
   return cancel;

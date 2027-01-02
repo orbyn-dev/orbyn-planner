@@ -25,11 +25,12 @@ export function load(key: string): string | null {
   }
 }
 
-export function save(key: string, raw: string) {
+export function save(key: string, raw: string, fallback = true) {
   try {
     browserStorage.set(key, raw);
     unsaved.delete(key);
   } catch {
+    if (!fallback) return false;
     unsaved.set(key, raw);
   }
   listeners.forEach(listener => listener());
