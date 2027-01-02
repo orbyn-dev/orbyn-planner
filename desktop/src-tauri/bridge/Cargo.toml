@@ -20,5 +20,5 @@ tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "macro
 chacha20poly1305 = "0.11"
 rand = "0.9"
 zeroize = "1"
-keyring = { version = "=3.6.3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+keyring = { version = "=3.6.3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 dirs = "7"
