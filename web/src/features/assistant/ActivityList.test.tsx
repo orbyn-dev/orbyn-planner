@@ -31,7 +31,7 @@ async function open() {
     clock = now;
     for (const task of store.getState().tasks.slice(3)) store.setDone(task.id, true);
   }, () => clock);
-  fireEvent.click(screen.getByRole("link", { name: "Assistant" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" }));
   await screen.findByText("5 of 8 done · 3 left", {}, { timeout: 4000 });
 }
 

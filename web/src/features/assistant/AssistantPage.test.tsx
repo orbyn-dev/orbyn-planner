@@ -17,7 +17,9 @@ const review = "Review my day";
 const button = (name: string) => screen.getByRole("button", { name });
 const log = () => within(screen.getByRole("log"));
 const input = () => screen.getByPlaceholderText(prompt);
-const navigate = (name: string) => fireEvent.click(screen.getByRole("link", { name }));
+const navigate = (name: string) => fireEvent.click(name === "Assistant"
+  ? within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })
+  : screen.getByRole("link", { name }));
 const enter = (text: string) => {
   fireEvent.change(input(), { target: { value: text } });
   fireEvent.keyDown(input(), { key: "Enter" });
@@ -48,7 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("opens from the title bar tab, the phone menu and its shortcut", async () => {
+it("opens from the desktop link, the phone tab and its shortcut", async () => {
   const resize = resizable();
   vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   vi.stubGlobal("__TAURI_INTERNALS__", { invoke: vi.fn().mockResolvedValue(false) });
@@ -60,8 +62,7 @@ it("opens from the title bar tab, the phone menu and its shortcut", async () => 
   await screen.findByPlaceholderText(prompt);
   today();
   resize("phone");
-  fireEvent.click(await screen.findByRole("button", { name: "Menu" }));
-  fireEvent.click(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Assistant" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Tabs" })).getByRole("link", { name: "Assistant" }));
   expect(await screen.findByRole("heading", { name: "Assistant" })).toBeVisible();
 });
 
@@ -334,7 +335,7 @@ it("shows chats from before the update", async () => {
 it("two tabs on one day show one thread", async () => {
   const store = await open();
   const second = showToday(store, now);
-  fireEvent.click(within(second.container).getByRole("link", { name: "Assistant" }));
+  fireEvent.click(within(within(second.container).getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" }));
   await waitFor(() => expect(screen.getAllByRole("log")).toHaveLength(2));
   for (const [i, field] of screen.getAllByPlaceholderText(prompt).entries()) {
     fireEvent.change(field, { target: { value: "Question " + i } });
@@ -402,7 +403,7 @@ it("deletes all chats only after asking", async () => {
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(remove).toBeDisabled());
   fireEvent.click(button("Back to the main navigation"));
-  expect(screen.getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
+  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByPlaceholderText(prompt);
   expect(log().queryByText(/^Question/)).toBeNull();
   expect(log().getByText("Ask about your day")).toBeVisible();

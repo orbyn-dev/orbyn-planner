@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { DEFAULT_SIDEBAR_PAGES, type MovablePage } from "../../core/navigation";
 import { readSidebarPages, usePrefs } from "../../state/prefs";
+import { useAssistantIdentity } from "../../state/assistantIdentity";
+import { Face } from "../../ui/product/Face";
 import { Icon } from "../../ui/primitives/Icon";
 import { PAGE_ITEMS } from "../../ui/product/navigation";
 
 export function NavigationSettings() {
   const { prefs: { sidebarPages }, setPrefs } = usePrefs();
+  const identity = useAssistantIdentity();
   const [announcement, setAnnouncement] = useState("");
   const atDefault = PAGE_ITEMS.every(({ path }) => sidebarPages.includes(path) === DEFAULT_SIDEBAR_PAGES.includes(path));
 
@@ -27,19 +30,23 @@ export function NavigationSettings() {
         <button type="button" aria-disabled={atDefault} onClick={reset}>Reset to default</button>
       </div>
       <div className="card">
-        {PAGE_ITEMS.map(({ path, icon, label }) => (
-          <div className="kv" key={path}>
-            <span className="navigation-label"><Icon name={icon} />{label}</span>
-            <div className="navigation-choice" role="radiogroup" aria-label={"Where " + label + " appears"}>
-              {[false, true].map((sidebar) => (
-                <label key={String(sidebar)}>
-                  <input type="radio" name={"navigation" + path} checked={sidebarPages.includes(path) === sidebar} onChange={() => move(path, label, sidebar)} />
-                  {sidebar ? "Sidebar" : "Top bar"}
-                </label>
-              ))}
+        {PAGE_ITEMS.map(({ path, icon, label: page }) => {
+          const assistant = path === "/assistant" && identity;
+          const label = assistant ? assistant.name : page;
+          return (
+            <div className="kv" key={path}>
+              <span className="navigation-label">{assistant ? <><Face {...assistant} /><span className="ap-name">{label}</span></> : <><Icon name={icon} />{label}</>}</span>
+              <div className="navigation-choice" role="radiogroup" aria-label={"Where " + label + " appears"}>
+                {[false, true].map((sidebar) => (
+                  <label key={String(sidebar)}>
+                    <input type="radio" name={"navigation" + path} checked={sidebarPages.includes(path) === sidebar} onChange={() => move(path, label, sidebar)} />
+                    {sidebar ? "Sidebar" : "Top bar"}
+                  </label>
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <p className="st-note">Pages in the sidebar show when you leave Settings.</p>
       <span className="sr-only" aria-live="polite">{announcement}</span>

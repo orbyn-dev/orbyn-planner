@@ -1,3 +1,4 @@
+import { useAssistantIdentity } from "../state/assistantIdentity";
 import { dueCount } from "../features/tasks";
 import { useNow } from "../state/clock";
 import { usePrefs } from "../state/prefs";
@@ -35,7 +36,8 @@ function SidebarPages() {
   const { path, navigate } = useRouter();
   const now = useNow();
   const due = usePlannerSelector((state) => sidebarPages.includes("/tasks") ? dueCount(state.tasks, now) : 0);
-  return <ShellTabs sidebar chrome={{ path, navigate, due, sidebarPages }} />;
+  const assistant = useAssistantIdentity();
+  return <ShellTabs sidebar chrome={{ assistant, path, navigate, due, sidebarPages }} />;
 }
 
 /**

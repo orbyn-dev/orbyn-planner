@@ -47,12 +47,12 @@ describe("desktop shell: top-row toggle and 48 px rail", () => {
     expect(screen.queryByText("Navigation")).toBeNull();
     expect(screen.getByText("Appearance")).toBeInTheDocument();
     const tabs = within(screen.getByRole("navigation", { name: "Tabs" }));
-    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Today", "Tasks", "Calendar", "Lists"]);
+    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Today", "Assistant", "Tasks", "Calendar"]);
     expect(tabs.getByRole("button", { name: "Search" })).toBeInTheDocument();
     await userEvent.click(tabs.getByRole("link", { name: "Today" }));
     await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
     const menu = within(screen.getByRole("dialog", { name: "Menu" }));
-    expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["Notifications", "Assistant", "Projects", "Progress", "Settings"]);
+    expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["Notifications", "Lists", "Projects", "Progress", "Settings"]);
   });
 
   it("moves the sidebar toggle out of the sidebar into the top row and collapses persistently", async () => {
