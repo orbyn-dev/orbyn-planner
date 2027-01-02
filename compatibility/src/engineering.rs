@@ -24,11 +24,12 @@ pub(super) mod connector {
 use definitions::TOOLS;
 include!(concat!(env!("OUT_DIR"), "/engineering.rs"));
 
-const READS: [&str; 5] = [
+const READS: [&str; 6] = [
     "reminder_status",
     "task_search",
     "task_get",
     "organization_get",
+    "progress_get",
     "event_get",
 ];
 const EFFECTS: [&str; 19] = [
@@ -222,7 +223,7 @@ pub fn check() {
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success() && output.stderr.is_empty());
     println!(
-        "{PROTOCOL_VERSION}: 24 tools (5 reads, 19 effects), {} catalog bytes, {} registered, {} partial declarations: {}",
+        "{PROTOCOL_VERSION}: 25 tools (6 reads, 19 effects), {} catalog bytes, {} registered, {} partial declarations: {}",
         catalog.to_string().len(),
         if cfg!(planner_connector) {
             tools.len()

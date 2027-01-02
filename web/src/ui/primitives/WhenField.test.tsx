@@ -16,6 +16,14 @@ function Harness({ kind, initial, onValue }: { kind: WhenKind; initial: When | n
   );
 }
 
+it("uses the same Sunday start for the preview and the typed due date", async () => {
+  const days: (string | undefined)[] = [];
+  render(<WhenField label="Due" kind="task" value={null} now={NOW} weekStart="sun" onChange={(v) => days.push(v?.startDay)} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Due" }), "next week");
+  expect(days.at(-1)).toBe("2026-11-08");
+  expect(screen.getByText("Tomorrow")).toBeInTheDocument();
+});
+
 describe("When helpers", () => {
   it("picking a day keeps the span, and an end before the start crosses midnight", () => {
     expect(withDay(w("2026-11-12", "23:00", "2026-11-13", "01:00"), "2026-11-20")).toEqual(w("2026-11-20", "23:00", "2026-11-21", "01:00"));
@@ -27,6 +35,7 @@ describe("When helpers", () => {
 
   it("All day drops the times and turning it off starts from 09:00 to 10:00", () => {
     expect(withAllDay(w("2026-11-12", "09:00", "2026-11-12", "10:00"), true)).toEqual(w("2026-11-12", "", "2026-11-12", "", true));
+    expect(withAllDay(w("2026-11-12", "23:00", "2026-11-13", "00:00"), true)).toEqual(w("2026-11-12", "", "2026-11-12", "", true));
     expect(withAllDay(w("2026-11-12", "", "2026-11-12", "", true), false)).toEqual(w("2026-11-12", "09:00", "2026-11-12", "10:00"));
   });
 });

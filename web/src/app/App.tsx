@@ -3,11 +3,12 @@ import { mountPlannerBridge } from "./plannerBridge";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../ui/primitives/Icon";
 import { Portal } from "../ui/primitives/Portal";
-import { dialogBackgroundLocked, useDialog } from "../ui/primitives/useDialog";
-import { DayPanel, EventPanel, NewEventDialog } from "../features/calendar";
+import { useDialog } from "../ui/primitives/useDialog";
+import { DayPanel, EventErrorBanner, EventPanel, NewEventDialog } from "../features/calendar";
 import { AuthGate, DeletionBanner, DeviceDataOffer, MemoryOnlyGuard } from "../features/account";
 import { NotificationsProvider, useUnreadNotifications } from "../state/notifications";
 import { dueCount, NewTaskDialog, TaskPanel } from "../features/tasks";
+import { loadSettingsPage, SettingsNavProvider } from "../features/settings";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
@@ -22,6 +23,7 @@ import { AuthProvider, useAuth, usePlannerAccountId } from "../state/account";
 import type { AuthServices } from "../state/services/auth";
 import { PrefsProvider } from "../state/prefs";
 import { useReminders } from "../state/reminders";
+import { useRecordDay } from "../state/dayPlan";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
 import { initialsOf } from "../lib/initials";
@@ -30,7 +32,10 @@ import { PHONE_MENU, TABS } from "./nav";
 import { NavLink } from "./NavLink";
 import { ShellBrand, ShellTabs, ShellTools } from "./ShellBar";
 import { Sidebar } from "./Sidebar";
-import { isAppShortcut } from "../lib/shortcuts";
+import { shortcutTitle } from "../lib/shortcuts";
+import { shortcutText, useShortcuts } from "../state/shortcuts";
+import { useShellMenu } from "./shellMenus";
+import { ShellShortcuts } from "./ShellShortcuts";
 import { SyncLine, useSyncStatus, withPersistence, type WaitingChange } from "../features/sync";
 import { useSyncController, useSyncState } from "../state/sync";
 import { RouterProvider, useRouter } from "../state/router";
@@ -51,9 +56,11 @@ const loadTasks = () => import("../features/tasks/TasksPage").then((m) => ({ def
 const loadCalendar = () => import("../features/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage }));
 const loadLists = () => import("../features/lists/ListsPage").then((m) => ({ default: m.ListsPage }));
 const loadProjects = () => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage }));
+const loadAssistant = () => import("../features/assistant/AssistantPage").then((m) => ({ default: m.AssistantPage }));
+const loadProgress = () => import("../features/progress/ProgressPage").then((m) => ({ default: m.ProgressPage }));
 const loadProject = () => import("../features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage }));
 const loadNotifications = () => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage }));
-const loadSettings = () => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage }));
+const loadSettings = () => loadSettingsPage().then((m) => ({ default: m.SettingsPage }));
 const loadCompleted = () => import("../features/tasks/CompletedPage").then((m) => ({ default: m.CompletedPage }));
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -62,12 +69,14 @@ const PAGES: Record<string, () => ReactNode> = {
   "/calendar": () => <LazyRoute key="loadCalendar" load={loadCalendar} pageProps={{}} />,
   "/lists": () => <LazyRoute key="loadLists" load={loadLists} pageProps={{}} />,
   "/projects": () => <LazyRoute key="loadProjects" load={loadProjects} pageProps={{}} />,
+  "/assistant": () => <LazyRoute key="loadAssistant" load={loadAssistant} pageProps={{}} />,
+  "/progress": () => <LazyRoute key="loadProgress" load={loadProgress} pageProps={{}} />,
   "/notifications": () => <LazyRoute key="loadNotifications" load={loadNotifications} pageProps={{}} />,
   "/settings": () => <LazyRoute key="loadSettings" load={loadSettings} pageProps={{}} />,
   "/completed": () => <LazyRoute key="loadCompleted" load={loadCompleted} pageProps={{}} />,
 };
 
-/** The phone menu (p-phone-menu): Notifications with its unread count, Projects and Settings, then who is signed in and the sync state. */
+/** The phone menu (p-phone-menu): Notifications with its unread count, Assistant, Projects, Progress and Settings, then who is signed in and the sync state. */
 function PhoneMenu({ onClose }: { onClose: () => void }) {
   const unread = useUnreadNotifications();
   const ref = useRef<HTMLDivElement>(null);
@@ -129,6 +138,7 @@ function PlannerEffects() {
   }, [commands, available, ownerClient, status, session, services, keysInMemory]);
   const ui = useUi();
   useSubscriptionRefresh();
+  useRecordDay();
   useReminders((message) => ui.showToast(message));
   return null;
 }
@@ -189,42 +199,23 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
     published.current?.unregister();
     published.current = null;
   }, [windows]);
+  const shortcuts = useShortcuts();
+  const menu = useShellMenu();
   if (windows) return null;
+  const toggle = sideHidden ? "Expand sidebar" : "Collapse sidebar";
   return (
-    <TopBar mac={mac} sideHidden={sideHidden} onToggle={onToggle} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward} tabs={<ShellTabs chrome={chrome} />} brand={<ShellBrand />}>
+    <TopBar mac={mac} sideHidden={sideHidden} onToggle={onToggle} canBack={canGoBack} canForward={canGoForward} onBack={back} onForward={forward}
+      backProps={{ ...menu("Back", "back"), title: shortcutTitle("Back", shortcutText("back", shortcuts)) }}
+      forwardProps={{ ...menu("Forward", "forward"), title: shortcutTitle("Forward", shortcutText("forward", shortcuts)) }}
+      toggleProps={{ title: shortcutTitle(toggle, shortcutText("toggle-sidebar", shortcuts)) }}
+      tabs={<ShellTabs chrome={chrome} />} brand={<ShellBrand />}>
       <ShellTools chrome={chrome} />
     </TopBar>
   );
 }
 
-/** Ctrl+K or Cmd+K opens and closes search everywhere; New task and Settings have shortcuts in the desktop app. */
-function ShellShortcuts({ setup }: { setup: boolean }) {
-  const { searchOpen, openSearch, closeSearch, openNewTask } = useUi();
-  const { navigate } = useRouter();
-  const ready = usePlannerSelector((state) => state.ready);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (searchOpen) closeSearch();
-        else openSearch();
-        return;
-      }
-      const newTask = isAppShortcut(event, "n");
-      if (!newTask && !isAppShortcut(event, ",")) return;
-      event.preventDefault();
-      if (dialogBackgroundLocked()) return;
-      if (!newTask) navigate("/settings");
-      else if (ready && !setup) openNewTask();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen, openSearch, closeSearch, openNewTask, navigate, ready, setup]);
-  return null;
-}
-
 function Shell() {
-  const { path, canGoBack, canGoForward, back, forward } = useRouter();
+  const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
   const mac = useMemo(() => isMacShell(), []);
   const phone = useMediaQuery(PHONE_QUERY);
   const sidebar = useSyncExternalStore(subscribeSidebar, getSidebarSnapshot, getSidebarSnapshot);
@@ -234,6 +225,16 @@ function Shell() {
   const sheetMain = useRef<HTMLDivElement>(null);
   const widthFlags = useContentWidth(sheetGrid, sheetMain);
   useSheetOverlay(sheetGrid);
+  const inSettings = path === "/settings";
+  const settingsSidebar = inSettings && !phone && !widthFlags.tight;
+  const returnTo = useRef("/today");
+  useEffect(() => {
+    if (!inSettings) returnTo.current = path;
+  }, [path, inSettings]);
+  const leaveSettings = useCallback(() => {
+    navigate(returnTo.current);
+    main.current?.focus();
+  }, [navigate]);
   const ui = useUi();
   const windowsTitlebar = typeof document !== "undefined" && document.documentElement.getAttribute("data-titlebar") === "windows";
   // The page-action slot: a page registers one descriptor; the top row draws it.
@@ -261,9 +262,9 @@ function Shell() {
   const page = project ? () => <LazyRoute key="loadProject" load={loadProject} pageProps={{ id: decodeURIComponent(project[1]!) }} /> : (PAGES[path === "/" ? "/today" : path] ?? PAGES["/today"]!);
 
   return (
+    <SettingsNavProvider active={inSettings} inSidebar={settingsSidebar}>
     <div className="app" style={{ "--side-w": `${sideWidth}px` } as CSSProperties}>
       <PlannerEffects />
-      <ShellShortcuts setup={showFirstRun} />
       <a
         className="skip"
         href="#content"
@@ -274,10 +275,13 @@ function Shell() {
       >
         Skip to content
       </a>
-      {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
-      <Sidebar setup={showFirstRun} width={sideWidth} onWidthChange={setSideWidth} />
+      <ShellShortcuts setup={showFirstRun} newEvent={path === "/calendar" ? activePageAction?.onClick : undefined}>
+        {!phone && <ShellTop action={activePageAction} windows={windowsTitlebar} mac={mac} sideHidden={sidebar?.pinned === false} onToggle={() => sidebar?.toggle()} />}
+        <Sidebar setup={showFirstRun} onSettingsBack={settingsSidebar ? leaveSettings : undefined} width={sideWidth} onWidthChange={setSideWidth} />
+      </ShellShortcuts>
       <main id="content" ref={main} tabIndex={-1} className="sheet">
         <DeletionBanner />
+        <EventErrorBanner />
         <div ref={sheetGrid} className={ui.taskId || ui.eventKey || ui.dayKey ? "sheet-grid has-panel" : "sheet-grid"}>
           <div ref={sheetMain} className="sheet-main"><ContentWidthContext.Provider value={widthFlags}><PageActionContext.Provider value={setPageAction}>{showFirstRun ? <FirstRun onDone={firstRun.finish} /> : ["/", "/today", "/tasks", "/calendar", "/lists"].includes(path) ? page() : <FullPlannerPage>{page()}</FullPlannerPage>}</PageActionContext.Provider></ContentWidthContext.Provider></div>
           <DayPanel />
@@ -304,6 +308,7 @@ function Shell() {
       {ui.searchOpen && <SearchDialog />}
       <Toast />
     </div>
+    </SettingsNavProvider>
   );
 }
 
@@ -341,7 +346,7 @@ export function App({ store, auth, initialTaskId = null }: { store?: PlannerStor
       <PrefsProvider>
         <AuthProvider services={auth ?? null}>
           <BootSplash />
-          <PlannerStores fixed={store}>
+          <PlannerStores fixed={store} initialTaskId={initialTaskId}>
             <AuthGate>
               <SyncProvider>
                 <RouterProvider>
@@ -363,23 +368,25 @@ export function App({ store, auth, initialTaskId = null }: { store?: PlannerStor
  * on this device alone. Each is its own database, so one account never sees another's records or outbox, and
  * the planner is built again (nothing carried over) when the account changes. A store passed in (tests) is used as is.
  */
-function PlannerStores({ fixed, children }: { fixed?: PlannerStore; children: ReactNode }) {
+function PlannerStores({ fixed, children, initialTaskId }: { fixed?: PlannerStore; initialTaskId: string | null; children: ReactNode }) {
   const auth = useAuth();
   // Discover the saved identity before opening any database. The auth gate still owns crypto retry UI.
   if (auth?.status === "loading") return <AuthGate>{null}</AuthGate>;
-  return <ReadyPlannerStores fixed={fixed}>{children}</ReadyPlannerStores>;
+  return <ReadyPlannerStores fixed={fixed} initialTaskId={initialTaskId}>{children}</ReadyPlannerStores>;
 }
 
-function ReadyPlannerStores({ fixed, children }: { fixed?: PlannerStore; children: ReactNode }) {
+function ReadyPlannerStores({ fixed, children, initialTaskId }: { fixed?: PlannerStore; initialTaskId: string | null; children: ReactNode }) {
   const auth = useAuth();
   const accountId = usePlannerAccountId();
   const memoryOnly = auth?.keysInMemory === true && accountId !== null;
   const store = useMemo(() => fixed ?? (memoryOnly && accountId ? memoryPlannerFor(accountId) : plannerFor(accountId, initialViewFor(window.location.pathname))), [fixed, accountId, memoryOnly]);
   return (
     <StoreProvider key={fixed ? "fixed" : memoryOnly ? `memory-${accountId}` : (accountId ?? "device")} store={store}>
-      {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
-      {memoryOnly && <MemoryOnlyGuard />}
-      {children}
+      <UiProvider key={accountId ?? "device"} initialTaskId={initialTaskId}>
+        {!fixed && accountId && !memoryOnly && <DeviceDataOffer accountId={accountId} />}
+        {memoryOnly && <MemoryOnlyGuard />}
+        {children}
+      </UiProvider>
     </StoreProvider>
   );
 }

@@ -119,7 +119,7 @@ async fn run(native: bool) {
     c.rpc(0, "notifications/initialized", json!({})).await;
     let catalog = c.rpc(2, "tools/list", json!({})).await;
     let tools = catalog["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 24);
+    assert_eq!(tools.len(), 25);
     assert!(
         tools
             .iter()
@@ -231,6 +231,13 @@ async fn run(native: bool) {
 }
 
 async fn exercise_schedule(c: &mut Client) {
+    let progress = c.call("progress_get", json!({})).await;
+    assert_eq!(progress["week"].as_array().unwrap().len(), 7, "{progress}");
+    assert_eq!(progress["week"][0]["planned"], progress["today"]["planned"]);
+    assert_eq!(
+        c.call("progress_get", json!({"list_id":"inbox"})).await["error"],
+        "invalid_input"
+    );
     let org = c.call("organization_get", json!({})).await;
     let event = json!({
         "calendar_id":"personal","title":"Launch","start":"2028-03-11T09:00","end":"2028-03-11T10:00","zone":"America/New_York",

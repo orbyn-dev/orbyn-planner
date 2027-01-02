@@ -9,6 +9,7 @@ import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { readFollowed, writeFollowed } from "../../state/followedChoice";
+import { dayPlanKey } from "../../state/dayPlan";
 import { ClockProvider } from "../../state/clock";
 import { SIGN_IN_UNAVAILABLE, authCryptoAvailable, registerAuthCrypto } from "../../core/account/authCrypto";
 import { loadRealAuthCrypto } from "../../data/account/realCrypto";
@@ -139,12 +140,14 @@ const goLocalOnly = async () => {
 };
 const openAccount = async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Account" }));
+  await screen.findByRole("heading", { name: "Account", level: 2 });
 };
 
 describe("the public pages", () => {
   it("the landing page (Planner Designs v60 landing): See how it works is a plain link to the planner page in this tab, Get started, a quiet Sign in, and no Use without an account", async () => {
     await mount(services());
     const how = await screen.findByRole("link", { name: "See how it works" });
+    expect(screen.getByText(/Plan your day/)).not.toHaveTextContent(/shar(e|ing)/i);
     expect(how).toHaveAttribute("href", PLANNER_PAGE_URL);
     expect(PLANNER_PAGE_URL).toBe("https://orbyn.dev/planner");
     expect(how).not.toHaveAttribute("target");
@@ -177,7 +180,7 @@ describe("the public pages", () => {
     await mount(services(), "/settings");
     await goLocalOnly();
     await openAccount();
-    expect(screen.getByText("This device only")).toBeInTheDocument();
+    expect(await screen.findByText("This device only")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByRole("form", { name: "Sign in" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to the planner" }));
@@ -1005,7 +1008,7 @@ describe("signing out", () => {
     const auth = services();
     await mount(auth, path);
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: path === "/settings" ? "Settings" : "Primary" });
     return auth;
   }
 
@@ -1018,7 +1021,8 @@ describe("signing out", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: "Keep on this browser" }));
     await screen.findByRole("heading", { name: /Your tasks and calendar/ });
-    expect(Object.keys(localStorage).filter((k) => k.includes(accountId))).toEqual([]);
+    // The planner was kept, so its day record stays with it; nothing else about the account does.
+    expect(Object.keys(localStorage).filter((k) => k.includes(accountId))).toEqual([dayPlanKey(accountId)]);
   });
 
   it.each([
@@ -1035,6 +1039,20 @@ describe("signing out", () => {
     await screen.findByRole("heading", { name: /Your tasks and calendar/ });
     await waitFor(() => expect(readFollowed(accountId)).toEqual(expected));
     expect(readFollowed(null)).toEqual(["device"]);
+  });
+
+  it.each([
+    ["Keep on this browser", true],
+    ["Remove", false],
+  ])("%s decides whether the account's day record stays with its planner", async (button, stays) => {
+    const auth = await signedIn();
+    const accountId = auth.tokens.getSession()!.accountId;
+    await waitFor(() => expect(localStorage.getItem(dayPlanKey(accountId))).not.toBeNull());
+    await openAccount();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Sign out" })).getByRole("button", { name: button }));
+    await screen.findByRole("heading", { name: /Your tasks and calendar/ });
+    await waitFor(() => expect(localStorage.getItem(dayPlanKey(accountId)) !== null).toBe(stays));
   });
 
   it("Sign out ends the session on the server and here, and shows the landing page", async () => {
@@ -1151,10 +1169,13 @@ describe("signing out", () => {
     await userEvent.type(screen.getByLabelText("Password"), SAM.password);
     await userEvent.click(screen.getByRole("button", { name: "Continue with a password" }));
     await verifyEmail(SAM.email);
+    // Account changes remount the planner and clear the previous Settings selection.
+    await openAccount();
     await screen.findByText("1 trusted device across Orbyn");
     engine.expireAllSessions();
     await auth.api.devices().catch(() => undefined);
     await waitFor(() => expect(auth.tokens.token()).toBeNull());
+    await openAccount();
     expect(await screen.findByText("This device only")).toBeInTheDocument();
   });
 
@@ -1352,7 +1373,7 @@ describe("the protection level", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     if (used) await signStandardProtection(auth, auth.tokens.getSession()!);
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return auth;
@@ -1487,7 +1508,7 @@ describe("deleting the account", () => {
     const auth = services(keys);
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await userEvent.click(await screen.findByRole("button", { name: "Privacy" }));
     return { auth, keys };
   }
@@ -1524,7 +1545,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     const view = await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await scheduleDeletion(auth, auth.tokens.getSession()!);
     return { auth, view };
   }
@@ -1541,7 +1562,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     await scheduleDeletion(auth, auth.tokens.getSession()!);
     await screen.findByRole("status", { name: "Account deletion" });
 
@@ -1555,7 +1576,7 @@ describe("while a deletion is scheduled", () => {
     const auth = services();
     await mount(auth, "/settings");
     await fillSignUp();
-    await screen.findByRole("navigation", { name: "Primary" });
+    await screen.findByRole("navigation", { name: "Settings" });
     // Another device scheduled it; this one has not looked yet.
     engine.accounts.get("sam@example.com")!.deletion = { at: nowMs + 7 * 86_400_000, token: "t" };
     await expect(auth.api.setProtection({ level: "standard", seq: 9, prev: "x", signed_at: 1, device_signature: "s" } as never)).rejects.toMatchObject({ code: "deletion_scheduled" });

@@ -1,9 +1,10 @@
-//! Desktop shell and opt-in per-user webview supervisor for Orbyn Planner.
+//! The desktop shell of Orbyn Planner: a window around the web build.
 //!
 //! The page is the same app that runs in a browser. The shell may open the window, remember where
 //! it was, give it a native menu and refuse to navigate anywhere but the app. Its commands open
-//! web links, save files the person chooses, and operate the main Windows title bar. The page can relay authenticated local connector jobs through a mailbox. It talks to the
-//! engine itself, as far as the content security policy in `tauri.conf.json` allows.
+//! web links, save files the person chooses, operate the main Windows title bar and run optional Assistant turns. The page can relay authenticated local connector jobs
+//! through a mailbox. There are no plugins the page can reach. The page talks to the planner engine itself, as far as the content security policy in
+//! `tauri.conf.json` allows; the shell contacts only the selected Assistant provider and local Engineering.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -28,12 +29,12 @@ const WIDTH: f64 = 1280.0;
 const HEIGHT: f64 = 820.0;
 const MIN_WIDTH: f64 = 900.0;
 const MIN_HEIGHT: f64 = 600.0;
-/// Where the traffic lights sit on macOS: 16 px in from the left, and centred on the 44 px title row (the y is the offset Tauri
-/// wants for that: measured, a plain 16 put the lights 8 px too high).
+/// Keep the macOS traffic lights 16 px from the left and centred on the 44 px row.
+/// Tao adds the Y offset to the button height when sizing the title bar.
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHT_X: f64 = 16.0;
 #[cfg(target_os = "macos")]
-const TRAFFIC_LIGHT_Y: f64 = 24.0;
+const TRAFFIC_LIGHT_Y: f64 = 20.0;
 /// Where `npm run dev` serves the web app; `tauri.conf.json` has the same address.
 const DEV_URL: &str = "http://localhost:5173";
 
@@ -70,7 +71,7 @@ fn open_link(url: String) -> Result<(), String> {
     if !is_web_link(&parsed) {
         return Err("only http and https links open".to_string());
     }
-    tauri_plugin_opener::open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
+    open::that_detached(parsed.as_str()).map_err(|e| e.to_string())
 }
 
 /// The largest export the page may hand over: far more than any planner holds, so a bug can't fill a disk.
@@ -380,6 +381,10 @@ fn open_editor(app: &AppHandle, hosted: bool) -> tauri::Result<()> {
         .inner_size(WIDTH, HEIGHT)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         .on_page_load(|window, payload| {
+            // A new document cannot hear the old one's answer.
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                window.state::<assistant::Engine>().cancel_page();
+            }
             // A reload can fail before JavaScript mounts. Each new document starts with
             // a working system frame; only its mounted custom title bar can hide it again.
             if cfg!(target_os = "windows")
@@ -575,19 +580,34 @@ fn main() {
                 .with_denylist(&[owner::LABEL])
                 .build(),
         )
-        // Used by `open_link` only: the plugin's own commands are not in any capability, so the page cannot reach them.
-        .plugin(tauri_plugin_opener::init())
-        // Used by `save_export` only, the same way.
+        // Used by `save_export` only: the plugin's own commands are not in any capability, so the page cannot reach them.
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_link,
             save_export,
             desktop_shell,
             show_window,
-            connector::planner_bridge
+            connector::planner_bridge,
+            engineering::engineering_connect,
+            engineering::engineering_snapshot,
+            engineering::engineering_disconnect,
+            assistant::assistant_status,
+            assistant::assistant_connect,
+            assistant::assistant_models,
+            assistant::assistant_choose_model,
+            assistant::assistant_disconnect,
+            assistant::assistant_send,
+            assistant::assistant_tool_result,
+            assistant::assistant_stop
         ])
         .menu(menu)
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<assistant::Engine>().cancel_page();
+            }
+        })
         .setup(move |app| {
+            app.manage(assistant::Engine::system(app.path().app_config_dir()?));
             // Acquire before either runtime opens a profile or listens for bridge calls.
             let root = app.path().app_local_data_dir()?;
             let lease = match mode.acquire(&root) {
@@ -666,6 +686,8 @@ fn main() {
         });
 }
 
+mod assistant;
+mod engineering;
 #[cfg(test)]
 mod desktop_shell_tests;
 

@@ -1,8 +1,10 @@
+import { StrictMode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { initialsOf } from "../lib/initials";
+import { setSettingsTarget } from "../state/settingsTarget";
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -33,12 +35,69 @@ describe("navigation", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Tasks", "Calendar", "Projects",
+      "Today", "Assistant", "Tasks", "Calendar", "Projects", "Progress",
     ]);
     expect(nav.closest(".topbar")).not.toBeNull();
     const side = within(screen.getByRole("complementary"));
     expect(side.getByRole("navigation", { name: "Lists" })).toBeInTheDocument();
     expect(side.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("replaces sidebar navigation in Settings and returns to the previous planner page", async () => {
+    window.history.replaceState(null, "", "/calendar");
+    render(<App />);
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(window.location.pathname).toBe("/settings");
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Lists" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(sidebar).getAllByRole("button").filter((button) => button.getAttribute("aria-label") !== "Back to the main navigation").map((button) => button.textContent)).toEqual([
+      "Account", "Planning", "Assistant", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy",
+    ]);
+    expect(within(sidebar).getByRole("button", { name: "Planning" })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(window.location.pathname).toBe("/calendar");
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("opens a requested Settings category and returns to its originating page", async () => {
+    window.history.replaceState(null, "", "/calendar");
+    render(<App />);
+    setSettingsTarget("Calendars");
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(await screen.findByRole("heading", { name: "Calendars" })).toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(sidebar).getByRole("button", { name: "Calendars" })).toHaveAttribute("aria-current", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(window.location.pathname).toBe("/calendar");
+  });
+
+  it("retains a requested category when Settings mounts in StrictMode", async () => {
+    window.history.replaceState(null, "", "/settings");
+    setSettingsTarget("Calendars");
+    render(<StrictMode><App /></StrictMode>);
+    expect(await screen.findByRole("heading", { name: "Calendars" })).toBeInTheDocument();
+  });
+
+  it("offers a way back to planner navigation when Settings is opened directly", async () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    expect(screen.getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(window.location.pathname).not.toBe("/settings");
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+  });
+
+  it("shows every Settings category while the sidebar is collapsed, whatever was typed to find one", async () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    const sidebar = within(screen.getByRole("navigation", { name: "Settings" }));
+    await userEvent.type(sidebar.getByRole("textbox", { name: "Find a setting" }), "xyz");
+    expect(sidebar.queryByRole("button", { name: "Tags" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(sidebar.getByRole("button", { name: "Tags" })).toBeInTheDocument();
   });
 
   it("starts with a skip link that moves focus to the content", async () => {
@@ -60,7 +119,7 @@ describe("phone tab bar and menu", () => {
     expect(within(tabs).queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  it("reaches Notifications, Projects and Settings from the round button in the Today header", async () => {
+  it("reaches Notifications, Assistant, Projects, Progress and Settings from the round button in the Today header", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     try {
       render(<App />);
@@ -68,7 +127,7 @@ describe("phone tab bar and menu", () => {
       expect(button).toHaveTextContent("SA");
       await userEvent.click(button);
       const sheet = screen.getByRole("dialog", { name: "Menu" });
-      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Projects", "Settings"]);
+      expect(within(sheet).getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications", "Assistant", "Projects", "Progress", "Settings"]);
       await userEvent.click(within(sheet).getByRole("link", { name: "Settings" }));
       expect(window.location.pathname).toBe("/settings");
       expect(screen.queryByRole("dialog", { name: "Menu" })).not.toBeInTheDocument();

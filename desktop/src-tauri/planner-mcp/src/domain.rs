@@ -8,6 +8,10 @@ struct Organization {}
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct Progress {}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Placement {
     project_id: String,
     section_id: Option<String>,
@@ -226,6 +230,10 @@ pub(super) fn tools() -> Vec<Tool> {
             "orbyn_planner_organization_get",
             "Read permitted lists, projects, sections, tags and revision.",
         ),
+        tool::<Progress>(
+            "orbyn_planner_progress_get",
+            "Read planned, done and left for today and the last seven days, with today's tasks. Counts only granted lists. Null counts mean no record of that day.",
+        ),
         tool::<Edit>(
             "orbyn_planner_task_edit",
             "Patch title, notes, priority, tags or placement. Move with list_id. Null clears placement or a nonrecurring due.",
@@ -275,6 +283,10 @@ pub(super) fn checked(name: &str, args: &Value) -> Result<&'static str, &'static
         "orbyn_planner_organization_get" => {
             let _: Organization = serde_json::from_value(args.clone()).map_err(|_| INVALID)?;
             "organization.get"
+        }
+        "orbyn_planner_progress_get" => {
+            let _: Progress = serde_json::from_value(args.clone()).map_err(|_| INVALID)?;
+            "progress.get"
         }
         "orbyn_planner_task_edit" => {
             let _: Edit = serde_json::from_value(args.clone()).map_err(|_| INVALID)?;

@@ -205,6 +205,7 @@ async fn handle(
                 | "reminder.snooze"
                 | "reminder.dismiss"
                 | "organization.get"
+                | "progress.get"
                 | "task.edit"
                 | "task.complete"
                 | "task.duplicate"

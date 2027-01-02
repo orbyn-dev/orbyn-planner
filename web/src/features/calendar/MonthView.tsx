@@ -3,7 +3,7 @@ import { useUi } from "../../ui/product/UiProvider";
 import { addDays, dateKey, dateOf, WEEKDAYS, weekOrder, type WeekStart } from "../../core/planner/dates";
 import { touchesDay } from "../../core/planner/wall";
 import { usePlannerSelector } from "../../state/store";
-import type { Occurrence } from "../../core/planner/occurrences";
+import { occurrenceKey, sourceDate, type Occurrence } from "../../core/planner/occurrences";
 import { colourOf } from "./presentation";
 import { useContentFlags } from "../../lib/contentWidth";
 
@@ -83,7 +83,7 @@ export function MonthView({ days, anchor, occurrences, today, weekStart, onDay }
                     here.length > 0 && (
                       <span className="dots" aria-hidden="true">
                         {here.slice(0, MAX_CHIPS).map((o) => (
-                          <i key={`${o.event.id}-${o.date}-${day}`} style={{ background: colourOf(calendars, o.event) }} />
+                          <i key={`${occurrenceKey(o)}-${day}`} style={{ background: colourOf(calendars, o.event) }} />
                         ))}
                         {here.length > MAX_CHIPS && <em>+{here.length - MAX_CHIPS}</em>}
                       </span>
@@ -91,7 +91,7 @@ export function MonthView({ days, anchor, occurrences, today, weekStart, onDay }
                   ) : (
                     <>
                     {here.slice(0, MAX_CHIPS).map((o) => (
-                      <button key={`${o.event.id}-${o.date}-${day}`} type="button" data-row-id={o.event.id} className="cv-mchip" onClick={() => ui.openEvent(o.event.id, o.date)}>
+                      <button key={`${occurrenceKey(o)}-${day}`} type="button" data-row-id={o.event.id} data-occurrence-key={occurrenceKey(o)} className="cv-mchip" onClick={() => ui.openEvent(o.event.id, o.date, sourceDate(o))}>
                         <span className="sw" style={{ background: colourOf(calendars, o.event) }} aria-hidden="true" />
                         <span className="cv-mtitle">{o.event.title}</span>
                       </button>

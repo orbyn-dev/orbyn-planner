@@ -1,5 +1,8 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react";
 import { VirtualList } from "../../ui/primitives/VirtualList";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests } from "../../state/shellRequests";
+import { usePageView } from "../../state/pageViews";
+import { hasMacShortcuts } from "../../state/shortcuts";
 import { useNow } from "../../state/clock";
 import { useUi } from "../../ui/product/UiProvider";
 import { EmptyState, PageHeader } from "../../ui/primitives/EmptyState";
@@ -65,7 +68,10 @@ function BoardCard({ task, index, of, onDragging }: { task: Task; index: number;
       <button type="button" className="tt tc-title link-btn" onClick={open}>{task.title}</button>
       <span className="m tc-meta">
         {list && <Swatch colour={list.colour} />}
-        {[list?.name, task.due && formatDue(task.due, now)].filter(Boolean).join(" · ")}
+        <span>
+          {list?.name}{list?.name && task.due && " · "}
+          {task.due && <span style={needsAction(task, now) ? { color: "var(--amber-text)" } : undefined}>{formatDue(task.due, now)}</span>}
+        </span>
       </span>
       {task.checklist.length > 0 && (
         // The card’s bar: the steps done out of all steps (work-board, under "Launch brief").
@@ -86,6 +92,25 @@ export function TasksPage() {
   const now = useNow();
   const phone = useMediaQuery(PHONE_QUERY);
   const [view, setView] = useState<View>("list");
+  usePageView(`tasks-${view}`);
+  // One clock tick for the whole board as dates enter the last hour.
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (view !== "board") return;
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, [view]);
+  const shell = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = !phone && hasMacShortcuts() && shell?.kind === "tasks-view" ? shell : null;
+  const [handled, setHandled] = useState<typeof request>(null);
+  if (request && request !== handled) {
+    setHandled(request);
+    setView(request.view);
+  }
+  useEffect(() => {
+    if (request) consumeShellRequest(request);
+  }, [request]);
+
   const [options, setOptions] = useState<ViewOptions>(loadViewOptions);
   const change = (next: ViewOptions) => {
     setOptions(next);

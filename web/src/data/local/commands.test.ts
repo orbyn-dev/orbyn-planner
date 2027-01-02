@@ -68,6 +68,29 @@ it("replays the original receipt after reopening and rejects changed arguments w
   expect(b.getState().outbox).toEqual([]);
 });
 
+it("fences confirmed bookings against other writers and keeps the original command receipt", async () => {
+  const a = await open();
+  const request = create();
+  const receipt = await a.commands.execute(request);
+  const b = await open();
+  const block = { title: "Slot", start: "2028-03-03T10:00", end: "2028-03-03T11:00" };
+  b.addTask({ title: "Concurrent" });
+  await b.flush();
+  const save = () => a.saveEvents(events => events.addEvent(block));
+  await expect(save()).rejects.toThrow("changed");
+  expect(a.getState().events).toEqual([]);
+  expect(a.getState().outbox.some(entry => entry.type === "event")).toBe(false);
+
+  a.addTask({ title: "Local" });
+  const pending = save();
+  expect(a.getState().events).toEqual([]);
+  const saved = await pending;
+  const reopened = await open();
+  expect(reopened.getState().events).toMatchObject([{ id: saved.id, ...block }]);
+  expect(await reopened.commands.execute(request)).toEqual(receipt);
+  expect(await rows("commands")).toEqual([{ digest: expect.any(String), receipt }]);
+});
+
 it("serializes simultaneous duplicate creates and isolates account profiles", async () => {
   const a = await open();
   const b = await open();

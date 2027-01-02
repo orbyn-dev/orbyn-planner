@@ -24,9 +24,9 @@ function settle(w: When): When {
 export const withStart = (w: When, time: string): When => settle({ ...w, startTime: time });
 export const withEnd = (w: When, time: string): When => settle({ ...w, endTime: time });
 
-/** All day on drops the times; off gives an hour from 09:00 to start from. */
+/** All day on drops the times, and an end at midnight was the day before; off gives an hour from 09:00 to start from. */
 export function withAllDay(w: When, allDay: boolean): When {
-  if (allDay) return { ...w, allDay, startTime: "", endTime: "" };
+  if (allDay) return { ...w, allDay, startTime: "", endTime: "", endDay: w.endTime === "00:00" && w.endDay > w.startDay ? shiftDay(w.endDay, -1) : w.endDay };
   return { ...w, allDay, startTime: "09:00", endTime: "10:00", endDay: w.endDay < w.startDay ? w.startDay : w.endDay };
 }
 
@@ -101,7 +101,7 @@ export function WhenBody({ kind, value, today, weekStart, onChange, onDone }: { 
  * words that cannot be read leave the value as it was, keep what was typed, and say so quietly. The calendar icon opens the popover; Escape
  * closes it and focus returns to the line. A task's line may be empty (no date).
  */
-export function WhenField({ label, kind, value, now, weekStart, onChange }: { label: string; kind: WhenKind; value: When | null; now: Date; weekStart: WeekStart; onChange: (w: When | null) => void }) {
+export function WhenField({ label, kind, value, now, weekStart, onChange, onInvalid }: { onInvalid?: (invalid: boolean) => void; label: string; kind: WhenKind; value: When | null; now: Date; weekStart: WeekStart; onChange: (w: When | null) => void }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -111,7 +111,7 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
 
   const shown = value ? formatWhen(value, now, kind) : "";
   const typed = draft?.trim() ?? "";
-  const parsed = draft !== null && typed !== "" ? parseWhen(draft, now, kind) : null;
+  const parsed = draft !== null && typed !== "" ? parseWhen(draft, now, kind, weekStart) : null;
   const unreadable = draft !== null && typed !== "" && parsed === null;
   const hint = parsed ? formatWhen(parsed, now, kind) : unreadable ? "Couldn’t read that" : "";
 
@@ -132,13 +132,14 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
             onChange={(e) => {
               setDraft(e.target.value);
               const text = e.target.value;
-              if (text.trim() === "") return kind === "task" ? onChange(null) : undefined;
-              const parsed = parseWhen(text, now, kind);
+              const parsed = text.trim() ? parseWhen(text, now, kind, weekStart) : null;
+              onInvalid?.(!parsed && (kind === "event" || text.trim() !== ""));
+              if (!text.trim() && kind === "task") return onChange(null);
               if (parsed) onChange(parsed);
             }}
             onBlur={() => {
               // What was read is now the value, shown as text; words that were not read stay as typed.
-              if (draft !== null && (draft.trim() === "" ? kind === "task" : parseWhen(draft, now, kind) !== null)) setDraft(null);
+              if (draft !== null && (draft.trim() === "" ? kind === "task" : parseWhen(draft, now, kind, weekStart) !== null)) setDraft(null);
             }}
           />
           <button type="button" className="icon-btn" aria-label={kind === "task" ? "Open the due calendar" : "Open the calendar"} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
@@ -158,6 +159,7 @@ export function WhenField({ label, kind, value, now, weekStart, onChange }: { la
               weekStart={weekStart}
               onChange={(w) => {
                 setDraft(null);
+                onInvalid?.(false);
                 onChange(w);
               }}
               onDone={() => {

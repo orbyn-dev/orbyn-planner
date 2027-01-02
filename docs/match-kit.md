@@ -27,6 +27,14 @@ Ours is 1160x700 (desktop) or 390x730 (phone). The design is cropped to the same
 2. Add the frame to `web/tools/match/frames.json`: `design` (section id), optional `designPage: "native"` for the focused native-feel gallery, `app` (which phone, when a section has several), `kind` (`desktop` or `phone`), `route`, `scenario`, and `steps` to click first (`{ "role": "radio", "name": "Day" }`). Use `id@n` as the key for the n-th frame of a section. A frame can also set `loading: true` (the store reports not ready), `protection: true` (the pretend account holds one verified protection setting and the frame marks its sequence changed, so Notifications draws the Account notice), `readReminder: "<task title>"` (marks that task's due reminder read before first paint), `task: "<task title>"` or `"missing"` (open the task panel at first paint; a title the scenario does not seed gives the panel error), `persist: "fail"` (storage cannot be opened, for the Today persistence error), `offline: true`, `health`, `account`, `preview` (currently only `"start-over"`, rendering that shipped auth card directly), `permission` (`"granted"` / `"denied"` for the Notifications frames), `deleted: true` (the deleted-account screen), `deviceData` (a scenario seeded into the device-only planner for the device-data offer), `pendingProtection: false` (verified protection without the change notice), and `feedHost` / `feed` for a subscribed calendar feed (`feed: "empty"` answers a healthy empty feed; `feed: "settings"` answers the healthy Public holidays feed only; otherwise the host answers 404). Steps understand `role`/`name`, `click`, `fill`, `select`, `eval`, `press`, `focus`, `time`, `type` and `wait`; `eval` is how a frame types a value no selector can reach (for example picking a list by its visible name).
 3. Run it for all three themes and look at each image.
 
+## Progress sample
+
+`web/tools/match/progress.ts` holds a made-up day for the Progress page: Tue 29 Dec 2026 at 16:40 with 8 planned, 5 done and 3 left, two pull requests merged outside the plan, the six days before it, and an Engineering snapshot with three linked and two unlinked projects. Run `npm run dev` in `web` and open
+
+`http://localhost:5173/tools/match/index.html?scenario=progress&route=/progress`
+
+Add `&engineering=closed` for the last known state, `&engineering=none` for no connection, and `&theme=dark` or `&theme=dim`. The page stands in for the desktop shell, because Progress reads Engineering only there. Day records are written under the pretend account, never the device planner.
+
 ## A frame's own window
 
 A frame can set `"window": { "width": 902, "height": 800, "side": 420 }`: ours is drawn in a window of that size with the sidebar at `side` px (180 to 420), and the design is cropped to the same size. The narrow-content frames use it (a 900 px window with the sidebar at 300 or 420 px leaves 600 or 480 px of page).

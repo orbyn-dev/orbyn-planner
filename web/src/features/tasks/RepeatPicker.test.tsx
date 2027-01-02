@@ -183,6 +183,16 @@ describe("repeat in the task panel and the new task dialog", () => {
     expect(store.getState().tasks[0]).toMatchObject({ due: "2026-11-09T07:00", completions: [] });
   });
 
+  it("Undo also puts a started repeating task back in progress", async () => {
+    const store = await openApp((s) => {
+      s.updateTask(s.addTask({ title: "Bins", due: "2026-11-09T07:00", repeat: repeatEvery("weekly") }).id, { status: "in_progress" });
+    });
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Complete Bins" }));
+    expect(store.getState().tasks[0]!.status).toBe("todo");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(store.getState().tasks[0]).toMatchObject({ due: "2026-11-09T07:00", status: "in_progress" });
+  });
+
   it("the new task dialog takes a repeat, a reminder and a project", async () => {
     const store = await openApp((s) => {
       const p = s.addProject({ name: "Home", colour: "c3" });

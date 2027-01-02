@@ -1,6 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeShellRequest, peekShellRequest, requestShell } from "../../state/shellRequests";
+import * as shortcuts from "../../state/shortcuts";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { LocalStore } from "../../data/local/LocalStore";
@@ -173,6 +175,65 @@ describe("Project page", () => {
     expect(store.getState().projects[0]!.sections.some((s) => s.id === kitchen.id)).toBe(false);
   });
 
+  const lane = (name: string) => screen.getByRole("region", { name });
+  const card = () => screen.getByRole("listitem", { name: /^Choose kitchen tiles,/ });
+  function startDrag() {
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: data.set.bind(data), getData: data.get.bind(data) };
+    fireEvent.dragStart(card(), { dataTransfer });
+    return { dataTransfer };
+  }
+
+  it("drags between sections and through Done, with Undo restoring the completed task", async () => {
+    const { store, kitchen, bath } = await openHome();
+    await userEvent.click(screen.getByRole("tab", { name: "Board" }));
+    const task = () => store.getState().tasks.find((t) => t.title === "Choose kitchen tiles")!;
+    const dragTo = (name: string) => {
+      const drag = startDrag();
+      fireEvent.dragOver(lane(name), drag);
+      fireEvent.drop(lane(name), drag);
+    };
+    dragTo("Bathroom");
+    expect(task()).toMatchObject({ sectionId: bath.id, done: false });
+    expect(card().draggable).toBe(true);
+    expect(lane("Bathroom")).not.toHaveClass("drop");
+    expect(screen.queryByText(/Drop to move/)).toBeNull();
+    dragTo("Done");
+    expect(task()).toMatchObject({ sectionId: bath.id, done: true });
+    const completed = task();
+    dragTo("Kitchen");
+    expect(task()).toMatchObject({ sectionId: kitchen.id, done: false, completedAt: null });
+    await userEvent.click(screen.getAllByRole("button", { name: "Undo" }).at(-1)!);
+    expect(task()).toEqual({ ...completed, status: completed.status ?? null });
+  });
+
+  it("clears drag feedback on cancel and ignores external and same-lane drops", async () => {
+    const { store, bath } = await openHome();
+    await userEvent.click(screen.getByRole("tab", { name: "Board" }));
+    const update = vi.spyOn(store, "updateTask");
+    const complete = vi.spyOn(store, "setDone");
+    const drag = startDrag();
+    fireEvent.dragOver(lane("Bathroom"), drag);
+    expect(lane("Bathroom")).toHaveClass("drop");
+    expect(screen.getByText("Drop to move to Bathroom")).toBeInTheDocument();
+    fireEvent.dragEnd(card(), drag);
+    expect(lane("Bathroom")).not.toHaveClass("drop");
+    expect(screen.queryByText(/Drop to move/)).toBeNull();
+    // Even a payload containing a real task id needs an active board drag.
+    fireEvent.drop(lane("Done"), drag);
+    const unrelated = startDrag();
+    unrelated.dataTransfer.setData("text/plain", "unrelated");
+    fireEvent.drop(lane("Done"), unrelated);
+    fireEvent.drop(lane("Kitchen"), startDrag());
+    expect(update).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
+
+    card().focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    expect(update).toHaveBeenCalledWith(expect.any(String), { sectionId: bath.id });
+    expect(card()).toHaveFocus();
+  });
+
   it("Board lanes are the sections, with a Done lane, and the … menu moves a card", async () => {
     const { store, bath } = await openHome();
     await userEvent.click(screen.getByRole("tab", { name: "Board" }));
@@ -286,4 +347,41 @@ it("keeps a project board unavailable until the full planner is ready", async ()
   expect(await screen.findByText("Loading page…")).toHaveAttribute("role", "status");
   expect(screen.queryByRole("tab", { name: "Board" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Home renovation" })).not.toBeInTheDocument();
+});
+
+
+describe("Mac shell requests", () => {
+  beforeEach(() => {
+    vi.spyOn(shortcuts, "hasMacShortcuts").mockReturnValue(true);
+  });
+  afterEach(() => {
+    const request = peekShellRequest();
+    if (request) consumeShellRequest(request);
+    vi.restoreAllMocks();
+  });
+
+  const radio = (name: string) => screen.getByRole("radio", { name });
+
+  it("opens Done projects and can switch back to Active", async () => {
+    requestShell({ kind: "projects-show", show: "done" });
+    await open();
+    expect(radio("Done")).toBeChecked();
+    expect(peekShellRequest()).toBeNull();
+    act(() => requestShell({ kind: "projects-show", show: "active" }));
+    expect(radio("Active")).toBeChecked();
+    expect(peekShellRequest()).toBeNull();
+  });
+
+  it("opens New project on arrival and again after dismissal", async () => {
+    requestShell({ kind: "new-project" });
+    await open();
+    const dialog = () => screen.queryByRole("dialog", { name: "New project" });
+    expect(dialog()).toBeInTheDocument();
+    expect(peekShellRequest()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(dialog()).toBeNull();
+    act(() => requestShell({ kind: "new-project" }));
+    expect(dialog()).toBeInTheDocument();
+    expect(peekShellRequest()).toBeNull();
+  });
 });

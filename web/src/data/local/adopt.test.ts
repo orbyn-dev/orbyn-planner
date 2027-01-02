@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hasPlannerData } from "./deviceData";
 import { LocalStore } from "./LocalStore";
 import { MemoryPersistence } from "./persistence";
@@ -34,7 +34,7 @@ describe("taking in another planner", () => {
     const account = await make();
     await account.flush();
     const waiting = account.getState().outbox.length;
-    expect(account.adopt(device.getState())).toBe(3);
+    expect(await account.adopt(device.getState())).toBe(3);
     await account.flush();
     expect(account.getState().tasks.map((t) => t.id)).toEqual([task.id]);
     expect(account.getState().lists.map((l) => l.id)).toContain(list.id);
@@ -49,8 +49,32 @@ describe("taking in another planner", () => {
     const device = await make();
     device.addTask({ title: "Once" });
     const account = await make();
-    expect(account.adopt(device.getState())).toBe(1);
-    expect(account.adopt(device.getState())).toBe(0);
+    expect(await account.adopt(device.getState())).toBe(1);
+    expect(await account.adopt(device.getState())).toBe(0);
     expect(account.getState().tasks).toHaveLength(1);
+  });
+
+  it("refuses a destination that cannot keep the records", async () => {
+    const device = await make();
+    device.addTask({ title: "Local" });
+    const account = new LocalStore({ persistence: new MemoryPersistence({ volatile: true }), broadcast: false });
+    await account.ready;
+    await expect(account.adopt(device.getState())).rejects.toThrow();
+    expect(account.getState().tasks).toEqual([]);
+  });
+
+  it("never treats an unsaved account edit as an adopted record or clears its failure", async () => {
+    const device = await make();
+    const task = device.addTask({ title: "Local" });
+    const persistence = new MemoryPersistence();
+    const account = new LocalStore({ persistence, broadcast: false, newId: () => task.id });
+    await account.ready;
+    await account.flush();
+    vi.spyOn(persistence, "apply").mockRejectedValueOnce(new DOMException("full", "QuotaExceededError"));
+    account.addTask({ title: "Unsaved" });
+    await expect(account.adopt(device.getState())).rejects.toThrow("out of storage");
+    account.clearAdoptionFailure();
+    expect(account.getState().persistence.status).toBe("failed");
+    expect((await persistence.load()).tasks).toEqual([]);
   });
 });

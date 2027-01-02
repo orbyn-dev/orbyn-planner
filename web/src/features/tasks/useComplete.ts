@@ -24,7 +24,8 @@ export function useComplete() {
       ui.showToast("Marked done.", () => store.setDone(task.id, false), { focusRowOnUndo: task.id, ms: MARKED_DONE_TOAST_MS });
       return;
     }
-    const before = { due: task.due, completions: task.completions ?? [], checklist: task.checklist };
+    // The next occurrence starts as To do, so a status that was set comes back with the date.
+    const before = { due: task.due, completions: task.completions ?? [], checklist: task.checklist, ...(task.status ? { status: task.status } : {}) };
     store.setDone(task.id, true);
     const after = store.getState().tasks.find((t) => t.id === task.id);
     if (!after) return;
@@ -33,7 +34,7 @@ export function useComplete() {
     const ahead = !after.done && after.due && after.due.slice(0, 10) < today ? nextUpcoming(after, today) : null;
     const undo = () => {
       if (after.done) store.setDone(task.id, false);
-      store.updateTask(task.id, { due: before.due, completions: before.completions, checklist: before.checklist });
+      store.updateTask(task.id, before);
     };
     ui.showToast(
       after.done ? "Done. That was the last one." : `Done. Next: ${formatDue(after.due!, now)}`,

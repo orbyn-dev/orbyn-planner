@@ -261,6 +261,25 @@ function walk(series: Series, visit: (date: string) => boolean, plan: Plan = { s
   }
 }
 
+/** Month lengths and leap days repeat every 400 years. Compare offsets over one cycle,
+ * including dates later hidden by skips, without the range query's 1,000-result cap. */
+export function sameCalendarSpacing(before: Series, after: Series): boolean {
+  const offsets = (series: Series) => {
+    const first = toDays(series.start);
+    const days: number[] = [];
+    walk(series, date => {
+      const offset = toDays(date) - first;
+      if (offset >= 146097 * series.repeat.interval) return false;
+      days.push(offset);
+      return true;
+    });
+    return days;
+  };
+  const a = offsets(before);
+  const b = offsets(after);
+  return a.length === b.length && a.every((day, i) => day === b[i]);
+}
+
 const isSkipped = (series: Series, date: string) => series.skipped.includes(date);
 
 /** Every occurrence from `from` to `to`, both included, skipping removed dates, at most MAX_OCCURRENCES. */

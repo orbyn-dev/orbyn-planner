@@ -6,7 +6,7 @@ import { Modal } from "../../ui/primitives/Modal";
 import { VirtualList } from "../../ui/primitives/VirtualList";
 import { addDays, dateKey, dateOf, formatTime, isoWeek, MONTHS, parseDue, WEEKDAYS, weekLead, weekOrder } from "../../core/planner/dates";
 import { usePlannerSelector } from "../../state/store";
-import { expandEvents, type Occurrence } from "../../core/planner/occurrences";
+import { occurrenceKey, sourceDate, expandEvents, type Occurrence } from "../../core/planner/occurrences";
 import type { Task } from "../../core/planner/types";
 import { Check, useTaskActions } from "../tasks";
 import { useSyncController, useSyncState } from "../../state/sync";
@@ -170,12 +170,12 @@ export function PhoneCalendar({ today }: { today: string }) {
         {items.length === 0 ? (
           <p className="p-cal-empty t3">Nothing planned</p>
         ) : (
-          <VirtualList className="p-cal-rows" items={items} getKey={(item) => item.kind === "event" ? `event:${item.o.event.id}:${item.o.date}` : `task:${item.t.id}`} getRowId={(item) => item.kind === "event" ? item.o.event.id : item.t.id}>
+          <VirtualList className="p-cal-rows" items={items} getKey={(item) => item.kind === "event" ? occurrenceKey(item.o) : `task:${item.t.id}`} getRowId={(item) => item.kind === "event" ? item.o.event.id : item.t.id}>
             {(item) => item.kind === "event" ? (
-                <li className="p-cal-row" data-row-id={item.o.event.id}>
+                <li className="p-cal-row" data-row-id={item.o.event.id} data-occurrence-key={occurrenceKey(item.o)}>
                   <span className="time">{item.o.allDay ? "All day" : formatTime(parseDue(item.o.start).date)}</span>
                   <span className="sw" style={{ background: colourOf(calendars, item.o.event) }} aria-hidden="true" />
-                  <button type="button" className="what link-btn" onClick={() => ui.openEvent(item.o.event.id, item.o.date)}>{item.o.event.title}</button>
+                  <button type="button" className="what link-btn" onClick={() => ui.openEvent(item.o.event.id, item.o.date, sourceDate(item.o))}>{item.o.event.title}</button>
                   <span className="meta">{phoneEventMeta(item.o)}</span>
                 </li>
               ) : (

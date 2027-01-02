@@ -89,11 +89,12 @@ Deep pass (Today, calendar, tasks) was complete at the first run; the refresh ab
 | `p-today-overnight` Today · Events across midnight | `features/today/TodayPage.tsx:87-109` | partial | `p-today-overnight-{light,dark,dim}-side.png` (+ -1440) | layout and "Until 06:00" / "Started yesterday 22:00" rows agree; the frame's Today 8 and Coming up 11 are not derivable from its rows (frame data; ours 7 and 12) |
 | `p-today-overnight-long` Today · Events across several days | `features/today/TodayPage.tsx:87-109` | partial | `p-today-overnight-long-{light,dark,dim}-side.png` (+ -1440) | the all-day row reads "Conference: Lisbon · day 3 of 5" with "Work" where the frame reads "Conference: Lisbon" with "Thu 5 Nov – Mon 9 Nov"; the frame lists 4 days in "Next 7 days" and no Progress block; counts come from rows the frame does not draw |
 | `p-today-no-name` Today · No name | `features/today/TodayPage.tsx:150` | matched | `p-today-no-name-{light,dark,dim}-side.png` (+ -1440) | agrees in all three themes at both widths, including "Good morning" and the "On this device" pill |
-| `tf-today`, `tf-today-medium`, `tf-today-narrow`, `tf-today-phone` Projects in focus | `features/today/ProjectFocus.tsx, TodayPage.tsx` | not checked yet | – | only the Projects in focus section is built from these frames; the current task stays beside the day on a wide sheet, so the section comes before it |
+| `tf-today`, `tf-today-medium`, `tf-today-narrow`, `tf-today-phone` Focus now, current task and Projects in focus | `features/today/FocusNow.tsx, CurrentTask.tsx, ProjectFocus.tsx, TodayPage.tsx` | not checked yet | – | the number tiles stay above; the week's names and the fold of old overdue tasks are not built yet |
+| `tf-focus-states` Focus now with one task, and with none | `features/today/FocusNow.tsx` | not checked yet | – | built from the frame's values |
 | `tf-project-states` Project card states | `features/today/ProjectFocus.tsx, ProjectChart.tsx` | not checked yet | – | built from the frame's values |
 | `tf-projects-empty` No projects chosen, and no projects | `features/today/ProjectFocus.tsx` | not checked yet | – | built from the frame's values; also shown before any choice when no goal is in the next 30 days |
 | `tf-choose`, `tf-choose-full` Choose projects | `features/today/ChooseProjects.tsx` | not checked yet | – | built from the frame's values |
-| `tf-loading` Loading projects | `features/today/ProjectFocus.tsx` | not checked yet | – | as many placeholders as cards to come once the projects are known, three before that; bars after 400 ms |
+| `tf-loading` Loading Focus now and projects | `features/today/FocusNow.tsx, ProjectFocus.tsx, TodayPage.tsx` | not checked yet | – | three rows and the current task's box; as many project placeholders as cards to come once the projects are known, three before that; bars after 400 ms |
 
 ### Tasks
 
@@ -234,6 +235,8 @@ Deep pass (Today, calendar, tasks) was complete at the first run; the refresh ab
 | `empty-error` Empty, loading and error states | `ui/primitives/EmptyState.tsx:4` | not checked yet | – |  |
 
 ### Settings
+
+Settings shell update: Planner Designs settings-in-sidebar `155a9b9`, frames `settings-account`, `add-device`, `p-narrow-settings-480` and `-list`. The original sidebar now contains Back, Find a setting and all seven icon categories including Tags; no second category column. The shell keeps its native titlebar and sidebar pin preference. A page under 560 px keeps the main menu and shows the Category row, as does phone navigation. Back returns to the preceding in-app route, direct Settings to Today. Account and Privacy keep the current Orbyn Account handoffs. Original Planning/theme controls and all data/sync actions are retained. The comparisons below predate this shell port; no new screenshot or native qualification is claimed here.
 
 | Frame | Component (web/src) | Status | Shots | Differs / note |
 | --- | --- | --- | --- | --- |
@@ -542,3 +545,6 @@ Only demos whose app title is Orbyn Planner or Orbyn Account are listed (21 of 8
 | `collapse` Planner · Narrow window | drawer slides from -100%; scrim fades | slow 300ms, exit 210ms · out, exit io | under 768px the sidebar becomes a tab bar plus a "More" sheet (`app/App.tsx:88`, `styles/app.css:151-159`), no drawer at 900px and no slide | differs |
 | `reduced` (row 1) Planner · Today | opacity only, 150ms | base 200ms, exit 140ms normally; 150ms under reduced motion | `styles/tokens.css:130-135` forces colour and opacity transitions at `--m-fast`; spinner stands still (`styles/app.css:92`) | matched (code read, not filmed) |
 | `reduced` (row 2) Planner · Today | opacity only, 150ms | same as row 1 | same as row 1 | matched (code read, not filmed) |
+## Calendar interaction approval
+
+The user-approved calendar prototype in the implementation chat adds release-to-create, Ctrl/Cmd block collection, description/profile/event color, timed dragging, and calendar context Copy/Paste/Duplicate with shortcuts. It extends the existing calendar and New event patterns; production implementation preserves token owners and recurrence/read-only rules. The prototype is approval evidence for this interaction change, not a replacement design source for unrelated screens.

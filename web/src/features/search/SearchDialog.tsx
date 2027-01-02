@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { usePrefs } from "../../state/prefs";
 import { useNow } from "../../state/clock";
 import { useRouter } from "../../state/router";
 import { useUi } from "../../ui/product/UiProvider";
@@ -45,20 +46,24 @@ export function SearchDialog() {
   const ui = useUi();
   const router = useRouter();
   const now = useNow();
+  const { prefs } = usePrefs();
   const ref = useRef<HTMLDivElement>(null);
   useDialog(ref, ui.closeSearch);
 
   const [query, setQuery] = useState("");
+  const draftId = useRef<string>(undefined);
+  const saving = ui.searchSaving;
+  const [saveFailed, setSaveFailed] = useState(false);
   const [active, setActive] = useState(0);
   const q = query.trim();
 
   // What was written in plain words: the date, list and priority come out, and the title is what is left. When something came out, the title
   // starts with a capital ("dentist friday 3pm" adds "Dentist"); typed words with nothing in them stay as typed (Planner Designs `search`, `p-search-none`).
   const parsed = useMemo(() => {
-    const p = parseQuickAdd(q, now, lists);
+    const p = parseQuickAdd(q, now, lists, prefs.weekStart);
     const read = p.due !== null || p.listId !== null || p.repeat !== null || p.priority !== "none";
     return read ? { ...p, title: p.title.charAt(0).toUpperCase() + p.title.slice(1) } : p;
-  }, [q, now, lists]);
+  }, [q, now, lists, prefs.weekStart]);
 
   const { sections, found } = useMemo(() => {
     if (!ready || !q) return { sections: [] as Section[], found: false };
@@ -100,24 +105,35 @@ export function SearchDialog() {
   const flat = sections.flatMap((s) => s.items);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
 
-  const pick = (item: Item | undefined) => {
-    if (!ready || !item) return;
+  const pick = async (item: Item | undefined) => {
+    if (!ready || !item || saving) return;
     if (item.kind === "add-task") {
       const added = store.commands.ui.create({ title: parsed.title, due: parsed.due, listId: parsed.listId ?? undefined, priority: parsed.priority, repeat: parsed.repeat });
       ui.closeSearch();
       void added.then(task => { if (task) ui.showToast(`Added “${task.title}”`); });
     } else if (item.kind === "add-event") {
-      ui.closeSearch();
       if (parsed.due) {
         const day = parsed.due.slice(0, 10);
         const timed = parseDue(parsed.due).hasTime;
         const start = parsed.due;
         // An hour long, which may run past midnight.
         const end = timed ? makeDue(new Date(parseDue(parsed.due).date.getTime() + 3_600_000), true) : day;
-        const event = store.addEvent({ title: parsed.title, allDay: !timed, start, end });
-        ui.showToast(`Added “${event.title}”`);
+        ui.setSearch("saving");
+        try {
+          const event = await store.saveEvents(events => {
+            const added = events.addEvent({ title: parsed.title, allDay: !timed, start, end }, draftId.current);
+            draftId.current = added.id;
+            return added;
+          });
+          ui.setSearch(null);
+          ui.showToast(`Added “${event.title}”`);
+        } catch {
+          ui.setSearch("open");
+          setSaveFailed(true);
+        }
       } else {
         // No day or time was written: the New event card asks, with the title already in.
+        ui.closeSearch();
         ui.openNewEvent(dateKey(now), undefined, parsed.title);
       }
     } else if (item.kind === "task") {
@@ -167,14 +183,17 @@ export function SearchDialog() {
             aria-activedescendant={activeItem?.id}
             aria-autocomplete="list"
             placeholder="Search tasks and lists, or add: Call Sam tomorrow 3pm #work !high"
+            readOnly={saving}
             value={query}
             onChange={(e) => {
+              setSaveFailed(false);
               setQuery(e.target.value);
               setActive(0);
             }}
           />
           {(activeItem?.kind === "add-task" || activeItem?.kind === "add-event") && <span className="t3 hint-right">Enter to add</span>}
         </div>
+        {saveFailed && <p className="err" role="alert">Couldn’t add the event. Your draft is still here.</p>}
         <div id="search-results" role="listbox" aria-label="Results">
           {sections.map((section) => (
             <div key={section.title} role="group" aria-label={section.title}>

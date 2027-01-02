@@ -2,6 +2,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { firstRunDoneForTests } from "../../test-setup";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeShellRequest, peekShellRequest, requestShell } from "../../state/shellRequests";
+import * as shortcuts from "../../state/shortcuts";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
 import { formatDue } from "../../core/planner/dates";
@@ -369,4 +371,38 @@ it("disables completing a recurring board task while hydration is partial", asyn
   await userEvent.click(screen.getByRole("menuitem", { name: "Move to" }));
   expect(screen.getByRole("menuitemradio", { name: "Done" })).toBeDisabled();
   expect(store.getState().tasks.find((t) => t.id === task.id)?.done).toBe(false);
+});
+
+
+describe("Mac shell requests", () => {
+  beforeEach(() => {
+    vi.spyOn(shortcuts, "hasMacShortcuts").mockReturnValue(true);
+  });
+  afterEach(() => {
+    const request = peekShellRequest();
+    if (request) consumeShellRequest(request);
+    vi.restoreAllMocks();
+  });
+
+  const radio = (name: string) => screen.getByRole("radio", { name });
+
+  it("opens Tasks as Board and accepts the same choice again after switching to List", async () => {
+    requestShell({ kind: "tasks-view", view: "board" });
+    await openTasks();
+    expect(radio("Board")).toBeChecked();
+    expect(peekShellRequest()).toBeNull();
+    await userEvent.click(radio("List"));
+    expect(radio("List")).toBeChecked();
+    act(() => requestShell({ kind: "tasks-view", view: "board" }));
+    expect(radio("Board")).toBeChecked();
+    expect(peekShellRequest()).toBeNull();
+  });
+
+  it("ignores desktop requests in the browser", async () => {
+    vi.spyOn(shortcuts, "hasMacShortcuts").mockReturnValue(false);
+    requestShell({ kind: "tasks-view", view: "board" });
+    await openTasks();
+    expect(radio("List")).toBeChecked();
+    expect(peekShellRequest()?.kind).toBe("tasks-view");
+  });
 });

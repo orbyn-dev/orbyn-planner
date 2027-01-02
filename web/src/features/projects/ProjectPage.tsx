@@ -132,34 +132,31 @@ function TasksTab({ project }: { project: Project }) {
   );
 }
 
-/** A card of the project board: the "…" menu, the Alt+arrow keys and the screen reader label, over the same moves as "Move to". */
-function ProjectCard({ task, lanes, laneKey, index, of }: { task: Task; lanes: { key: string; label: string }[]; laneKey: string; index: number; of: number }) {
-  const store = useStore();
-  const ui = useUi();
-  const { openTask: open } = ui;
+function ProjectCard({ task, lanes, laneKey, index, of, move, onDragging }: {
+  task: Task;
+  lanes: { key: string; label: string }[];
+  laneKey: string;
+  index: number;
+  of: number;
+  move: (key: string) => void;
+  onDragging: (id: string | null) => void;
+}) {
+  const { openTask: open } = useUi();
   const now = useNow();
   const lane = lanes.find((l) => l.key === laneKey)!;
-  const move = (key: string) => {
-    if (key === laneKey) return;
-    const target = lanes.find((l) => l.key === key)!;
-    const { undo } = undoableTasks(store, () => {
-      if (key === "done") {
-        store.setDone(task.id, true);
-        return;
-      }
-      if (task.done) store.setDone(task.id, false);
-      store.updateTask(task.id, { sectionId: key === "none" ? null : key });
-    });
-    if (key === "done") ui.showToast("Marked done.", undo, { focusRowOnUndo: task.id, ms: 5_000, spoken: "Marked done" });
-    else if (task.done) ui.showToast(`Moved “${task.title}” to ${target.label}.`, undo, { focusRowOnUndo: task.id });
-    else ui.showToast(`Moved to ${target.label}.`, undo, { focusRowOnUndo: task.id, spoken: `Moved “${task.title}” to ${target.label}` });
-  };
   return (
     <li
       className={task.done ? "tcard done" : "tcard"}
       data-row-id={task.id}
       data-done={task.done}
       tabIndex={0}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", task.id);
+        e.dataTransfer.effectAllowed = "move";
+        onDragging(task.id);
+      }}
+      onDragEnd={() => onDragging(null)}
       aria-label={cardLabel(task.title, lane.label, index, of)}
       onKeyDown={(e) => {
         const to = laneForKey(e, lanes, laneKey);
@@ -177,6 +174,14 @@ function ProjectCard({ task, lanes, laneKey, index, of }: { task: Task; lanes: {
 }
 
 function BoardTab({ project }: { project: Project }) {
+  const store = useStore();
+  const ui = useUi();
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const onDragging = (id: string | null) => {
+    setDragging(id);
+    setOver(null);
+  };
   const tasks = usePlannerSelector((state) => state.tasks);
   const lanes = groupBySection(project, tasks).map((l) => ({ ...l, tasks: l.tasks.filter((t) => !t.done) }));
   const visible = lanes.filter((l) => l.sectionId !== null || l.tasks.length > 0 || lanes.length === 1);
@@ -186,15 +191,56 @@ function BoardTab({ project }: { project: Project }) {
     { key: "done", name: "Done", tasks: finished, done: true },
   ];
   const laneChoices = all.map((l) => ({ key: l.key, label: l.name }));
+  const move = (task: Task, key: string) => {
+    const target = all.find((l) => l.key === key)!;
+    if (target.tasks.includes(task)) return;
+    const { undo } = undoableTasks(store, () => {
+      if (key === "done") {
+        store.setDone(task.id, true);
+        return;
+      }
+      if (task.done) store.setDone(task.id, false);
+      store.updateTask(task.id, { sectionId: key === "none" ? null : key });
+    });
+    if (key === "done") ui.showToast("Marked done.", undo, { focusRowOnUndo: task.id, ms: 5_000, spoken: "Marked done" });
+    else if (task.done) ui.showToast(`Moved “${task.title}” to ${target.name}.`, undo, { focusRowOnUndo: task.id });
+    else ui.showToast(`Moved to ${target.name}.`, undo, { focusRowOnUndo: task.id, spoken: `Moved “${task.title}” to ${target.name}` });
+  };
   return (
     <>
     <div className="pp-board board" style={{ gridTemplateColumns: `repeat(${all.length}, minmax(0, 1fr))` }}>
       {all.map((lane) => (
-        <section key={lane.key} className="lane" aria-label={lane.name}>
+        <section
+          key={lane.key}
+          className={over === lane.key ? "lane drop" : "lane"}
+          aria-label={lane.name}
+          onDragOver={(e) => {
+            if (dragging === null) return;
+            e.preventDefault();
+            setOver(lane.key);
+          }}
+          onDragLeave={(e) => {
+            if (over === lane.key && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+          }}
+          onDrop={(e) => {
+            if (dragging === null) return;
+            e.preventDefault();
+            onDragging(null);
+            if (e.dataTransfer.getData("text/plain") !== dragging) return;
+            const task = tasks.find((t) => t.id === dragging && t.projectId === project.id && !t.deletedAt);
+            if (task) move(task, lane.key);
+          }}
+        >
           <h2 className="lane-h">{lane.name}<span>{lane.tasks.length}</span></h2>
-          <VirtualList totalCount={tasks.length} className="cards" items={lane.tasks} getKey={(t) => t.id}>
-            {(t, i) => <ProjectCard task={t} lanes={laneChoices} laneKey={lane.key} index={i} of={lane.tasks.length} />}
+          <VirtualList totalCount={tasks.length} className="cards" items={lane.tasks} getKey={(t) => t.id} pinnedKeys={dragging ? [dragging] : []}>
+            {(t, i) => (
+              <ProjectCard
+                task={t} lanes={laneChoices} laneKey={lane.key} index={i} of={lane.tasks.length}
+                move={(key) => move(t, key)} onDragging={onDragging}
+              />
+            )}
           </VirtualList>
+          {over === lane.key && <p className="t3 drop-hint">Drop to move to {lane.name}</p>}
         </section>
       ))}
     </div>

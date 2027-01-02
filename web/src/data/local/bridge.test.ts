@@ -179,3 +179,68 @@ it("continues after an idle poll but stops when the desktop mailbox is unavailab
   expect(invoke).toHaveBeenCalledTimes(2);
   expect(dispatch).not.toHaveBeenCalled();
 });
+
+it("reports progress for granted lists only", async () => {
+  const now = new Date(2026, 11, 29, 16, 40);
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 28, 9) });
+  const s = await open();
+  const work = s.addList("Work", "c1");
+  const shared = s.addTask({ title: "Shared", due: "2026-12-29" });
+  const open1 = s.addTask({ title: "Left", due: "2026-12-29" });
+  const secret = s.addTask({ title: "Private", due: "2026-12-29", listId: work.id });
+  const dropped = s.addTask({ title: "Dropped", due: "2026-12-29" });
+  // A task made and dropped on the same day was never planned, so this one is a day old.
+  vi.setSystemTime(now);
+  s.setDone(shared.id, true);
+  s.setDone(secret.id, true);
+  s.deleteTask(dropped.id);
+  await s.flush();
+  const item = (t: { id: string; title: string }) => ({ taskId: t.id, title: t.title, projectId: null, addedAt: now.toISOString() });
+  const days = [
+    { day: "2026-12-29", items: [item(dropped), item(secret)], closed: null },
+    { day: "2026-12-28", items: [item(shared), item(secret)], counted: [secret.id], closed: { planned: 2, done: 1 } },
+    { day: "2026-12-27", items: [item(shared), item(secret)], closed: { planned: 2, done: 2 } },
+    { day: "2026-12-26", items: [], closed: { planned: 0, done: 0 } },
+  ];
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "orbyn-planner.day-plan.local" ? JSON.stringify(days) : null });
+  try {
+    await run(s, pair(false));
+    const reply = await run(s, envelope("progress.get")) as Record<string, unknown>;
+    expect(reply).toMatchObject({
+      today: { day: "2026-12-29", planned: 3, done: 1, left: 2, done_outside_plan: [] },
+      week: [
+        { day: "2026-12-29", planned: 3, done: 1, left: 2 },
+        { day: "2026-12-28", planned: 1, done: 0, left: 1 },
+        { day: "2026-12-27", planned: null, done: null, left: null },
+        { day: "2026-12-26", planned: 0, done: 0, left: 0 },
+        { day: "2026-12-25", planned: null }, { day: "2026-12-24" }, { day: "2026-12-23" },
+      ],
+    });
+    expect((reply.today as { tasks: unknown[] }).tasks).toMatchObject([
+      { task_id: open1.id, state: "open" }, { task_id: dropped.id, state: "dropped" }, { task_id: shared.id, state: "done" }]);
+    expect(JSON.stringify(reply)).not.toContain("Private");
+    expect(JSON.stringify(reply)).not.toContain(secret.id);
+    await expect(run(s, envelope("progress.get", { day: "2026-12-28" }))).rejects.toMatchObject({ code: "invalid_input" });
+    await run(s, envelope("revoke"));
+    await expect(run(s, envelope("progress.get"))).rejects.toMatchObject({ code: "grant_revoked" });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("stops on an answer that is not a job, and an instant empty answer leaves the page responsive", async () => {
+  const dispatch = vi.fn();
+  for (const reply of [undefined, { version: 1 }]) {
+    const invoke = vi.fn().mockResolvedValue(reply);
+    const failed = vi.fn();
+    mountPlannerBridge({ dispatch }, { invoke }, failed);
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+    expect(invoke).toHaveBeenCalledOnce();
+  }
+  const invoke = vi.fn().mockResolvedValue(null);
+  const stop = mountPlannerBridge({ dispatch }, { invoke })!;
+  await new Promise(resolve => setTimeout(resolve, 20)); // never returns if the poll only queues microtasks
+  stop();
+  expect(dispatch).not.toHaveBeenCalled();
+});

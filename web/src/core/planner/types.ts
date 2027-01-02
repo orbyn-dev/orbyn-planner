@@ -120,6 +120,8 @@ export interface CalendarEvent {
   end: string;
   place: string;
   notes: string;
+  profile?: string;
+  colour?: ListColour | null;
   people: Person[];
   /** Minutes before the start, or null for no reminder. */
   reminder: number | null;
@@ -234,6 +236,8 @@ export interface NewEvent {
   end: string;
   place?: string;
   notes?: string;
+  profile?: string;
+  colour?: ListColour | null;
   people?: Person[];
   reminder?: number | null;
   /** A rule; the series starts on the event's first day. */
@@ -245,7 +249,7 @@ export interface NewEvent {
 }
 
 export type EventPatch = Partial<
-  Pick<CalendarEvent, "title" | "calendarId" | "allDay" | "start" | "end" | "place" | "notes" | "people" | "reminder" | "repeat" | "overrideOf">
+  Pick<CalendarEvent, "title" | "calendarId" | "allDay" | "start" | "end" | "place" | "notes" | "profile" | "colour" | "people" | "reminder" | "repeat" | "overrideOf">
 >;
 
 /** One event read from a subscribed calendar's feed. */
@@ -276,6 +280,11 @@ export type TagPatch = Partial<Pick<Tag, "name" | "colour">>;
 export type ListPatch = Partial<Pick<TaskList, "name" | "colour">>;
 
 export const RESTORE_DAYS = 30;
+
+/** A synchronous view of one calendar operation. Its writes are staged until the operation returns. */
+export type EventWriter = Pick<PlannerStore, "getState" | "updateEvent" | "deleteEvent" | "restoreEvent"> & {
+  addEvent(input: NewEvent, retryId?: string): CalendarEvent;
+};
 
 /** Accepted mutation envelopes for the retryable v1 command surface. */
 export type PlannerMutation = {
@@ -356,6 +365,7 @@ export interface PlannerStore {
   addTask(input: NewTask): Task;
   updateTask(id: string, patch: TaskPatch): void;
   setDone(id: string, done: boolean): void;
+  applyMerge?(id: string, receipt: string, completedAt: string): Promise<void>;
   /** Soft delete: the task moves to Deleted and can be restored. */
   deleteTask(id: string): void;
   restoreTask(id: string): void;
@@ -381,6 +391,8 @@ export interface PlannerStore {
   /** Removes the section; its tasks go to "No section". */
   deleteSection(projectId: string, sectionId: string): void;
 
+  /** One record-and-outbox transaction. Rejects before publishing any failed changes. */
+  saveEvents<T>(stage: (events: EventWriter) => T): Promise<T>;
   addEvent(input: NewEvent): CalendarEvent;
   updateEvent(id: string, patch: EventPatch): void;
   /** Soft delete, like a task: it can be put back for 30 days. */

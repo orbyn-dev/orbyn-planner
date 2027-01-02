@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { resolve, join, extname, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { navigatePage } from "./navigation.mjs";
 
 const { values } = parseArgs({ options: { dist: { type: "string" }, browser: { type: "string" }, out: { type: "string" } } });
 if (!values.dist || !values.browser || !values.out) throw new Error("Pass --dist build/directory --browser existing/chromium --out result.json");
@@ -59,7 +60,55 @@ try {
     if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
     return result.result.value;
   };
-  for (const mode of ["windows", "mac", "browser"]) for (const width of [900, 1280]) for (const pinned of [true, false]) for (const theme of ["light", "dark", "dim"]) {
+  // Navigate through the real shell so the page action and compact calendar match the available width.
+  const macLayout = async (sessionId, page, width, pinned) => {
+    const layout = await evaluate(sessionId, `(async () => {
+      const page = ${JSON.stringify(page)};
+      document.querySelector('.shell-tab[href="/' + page + '"]').click();
+      const deadline = Date.now() + 5000;
+      const selector = { today: ".today-head", tasks: ".tasks-head", calendar: ".cv-head", projects: ".pg-head" }[page];
+      const frame = () => new Promise(requestAnimationFrame);
+      while (!document.querySelector(selector) || (page !== "today" && !document.querySelector(".view-pills"))) {
+        if (Date.now() > deadline) throw Error("Missing page controls on " + page);
+        await frame();
+      }
+      await document.fonts.ready;
+      await frame();
+      await frame();
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const heading = box(selector + " h1");
+      const tabs = box(".shell-tabs"), brand = box(".shell-brand"), tools = box(".bar-main");
+      const selected = document.querySelector(".view-pills [aria-checked=true]");
+      return {
+        headerHeight: box(".topbar").height, tabsHeight: tabs.height, tabLeft: tabs.left, titleLeft: heading.left,
+        labels: [...document.querySelectorAll(".shell-tab .lbl")].filter(el => el.getBoundingClientRect().width > 0).length,
+        icons: [...document.querySelectorAll(".shell-tab .ic")].filter(el => el.getBoundingClientRect().width === 14).length,
+        brandVisible: brand.width > 0, fits: tabs.right <= (brand.width ? brand.left : tools.left)
+          && brand.right <= tools.left && tools.right <= innerWidth && box(".bar-controls").right <= tabs.left,
+        titleSize: getComputedStyle(document.querySelector(selector + " h1")).fontSize,
+        rowHeight: box(selector).height, titleTop: heading.top,
+        switchHeight: selected?.getBoundingClientRect().height,
+        sameSelection: !selected || getComputedStyle(selected).backgroundColor === getComputedStyle(document.querySelector(".shell-tab[aria-current]")).backgroundColor,
+        actionHeight: document.querySelector(".bar-main .ghost")?.getBoundingClientRect().height,
+      };
+    })()`);
+    const context = JSON.stringify({ page, width, pinned, layout });
+    assert.equal(layout.headerHeight, 44, context);
+    assert.equal(layout.tabsHeight, 28, context);
+    assert.equal(layout.labels, 4, context);
+    assert.equal(layout.icons, 4, context);
+    assert.equal(layout.brandVisible, width >= 1100, context);
+    assert.ok(layout.fits, context);
+    assert.equal(layout.titleSize, "17px", context);
+    assert.equal(layout.rowHeight, 48, context);
+    assert.equal(layout.titleTop, 57, context);
+    if (pinned) assert.ok(Math.abs(layout.tabLeft - layout.titleLeft) <= 4, context);
+    if (page !== "today") assert.equal(layout.switchHeight, 24, context);
+    assert.ok(layout.sameSelection, context);
+    if (page === "calendar" || page === "projects") assert.equal(layout.actionHeight, 28, context);
+    return layout;
+  };
+  for (const mode of ["windows", "mac", "browser"]) for (const width of mode === "mac" ? [900, 1100, 1280] : [900, 1280]) for (const pinned of [true, false]) for (const theme of ["light", "dark", "dim"]) {
     const { browserContextId } = await send("Target.createBrowserContext");
     try {
       const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
@@ -67,12 +116,7 @@ try {
       await send("Page.enable", {}, sessionId);
       await send("Emulation.setDeviceMetricsOverride", { width, height: 820, deviceScaleFactor: 1, mobile: false }, sessionId);
       await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem('orbyn-planner.local-only','1');localStorage.setItem('orbyn-planner.first-run.local','done');localStorage.setItem('orbyn-planner.sidebar',${JSON.stringify(pinned ? "expanded" : "collapsed")});${mode === "browser" ? "" : `window.__TAURI_INTERNALS__={invoke:async()=>false};Object.defineProperty(navigator,'platform',{value:${JSON.stringify(mode === "mac" ? "MacIntel" : "Win32")}});Object.defineProperty(navigator,'userAgent',{value:${JSON.stringify(mode === "mac" ? "Mozilla/5.0 (Macintosh; Intel Mac OS X)" : "Mozilla/5.0 (Windows NT 10.0)")}});`}` }, sessionId);
-      const loaded = new Promise((done, reject) => {
-        const timer = setTimeout(() => { events.delete(handler); reject(new Error("Page load timed out")); }, 15000);
-        const handler = message => { if (message.sessionId === sessionId && message.method === "Page.loadEventFired") { clearTimeout(timer); events.delete(handler); done(); } };
-        events.add(handler);
-      });
-      await Promise.all([loaded, send("Page.navigate", { url: `${origin}/today` }, sessionId)]);
+      await navigatePage(send, events, socket, sessionId, `${origin}/today`);
       await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('.app .side .side-new')||document.getElementById('boot')){if(Date.now()>deadline)throw Error('Workspace did not become visible: '+document.body.innerText);await new Promise(requestAnimationFrame);}})()`);
       const themeScripts = { light: "document.documentElement.dataset.theme = 'light'", dark: "document.documentElement.dataset.theme = 'dark'", dim: "document.documentElement.dataset.theme = 'dim'" };
       await evaluate(sessionId, themeScripts[theme]);
@@ -83,7 +127,12 @@ try {
       assert.ok(metrics.app.bottom <= metrics.viewport + 1, `Workspace exceeds viewport: ${JSON.stringify(results.at(-1))}`);
       assert.ok(metrics.scrollHeight <= metrics.viewport + 1, `Window chrome introduced document scrolling: ${JSON.stringify(results.at(-1))}`);
       if (mode === "windows") assert.ok(metrics.newTask.top >= top && (!metrics.heading || metrics.heading.top >= top), "First sidebar/content controls overlap the Windows header");
-      if (mode === "mac") assert.equal(metrics.app.top, 0, "Mac chrome must retain its overlay layout");
+      if (mode === "mac") {
+        assert.equal(metrics.app.top, 0, "Mac chrome must retain its overlay layout");
+        const pages = {};
+        for (const page of ["today", "tasks", "calendar", "projects"]) pages[page] = await macLayout(sessionId, page, width, pinned);
+        results.at(-1).pages = pages;
+      }
       if (mode === "windows" && width === 1280 && pinned && theme === "light") {
         const shot = await send("Page.captureScreenshot", { format: "png" }, sessionId);
         await writeFile(output.replace(/\.json$/, ".png"), Buffer.from(shot.data, "base64"));
@@ -96,14 +145,7 @@ try {
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     await send("Page.enable", {}, sessionId);
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, sessionId);
-    let timer, handler;
-    const loaded = new Promise((done, reject) => {
-      timer = setTimeout(() => reject(new Error("Account fixture navigation timed out")), 15000);
-      handler = message => { if (message.sessionId === sessionId && message.method === "Page.loadEventFired") done(); };
-      events.add(handler);
-    });
-    try { await Promise.all([loaded, send("Page.navigate", { url: `${origin}/__public` }, sessionId)]); }
-    finally { clearTimeout(timer); events.delete(handler); }
+    await navigatePage(send, events, socket, sessionId, `${origin}/__public`);
     const account = await evaluate(sessionId, `(async()=>{const deadline=Date.now()+5000;while(document.readyState!=='complete'||!document.querySelector('.public-page')){if(Date.now()>deadline)throw Error('Account fixture did not load');await new Promise(requestAnimationFrame);}return{bodyPadding:getComputedStyle(document.body).paddingTop,pagePadding:getComputedStyle(document.querySelector('.public-page')).paddingTop,top:document.querySelector('.public-page').getBoundingClientRect().top};})()`);
     // The account page is a desktop viewport: 24 px page padding plus the 44 px Windows titlebar.
     assert.equal(account.bodyPadding, "0px"); assert.equal(account.pagePadding, "68px"); assert.equal(account.top, 0);

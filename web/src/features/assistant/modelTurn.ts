@@ -1,0 +1,64 @@
+import { dateKey } from "../../core/planner/dates";
+import type { ChatAnswer, ChatMessage } from "../../state/assistantChats";
+import { channel, failure, reply, send, stop, type Provider } from "../../state/assistantModel";
+import { UNKNOWN_ANSWER } from "./answers";
+import { bytes, runTool, type PlannerView } from "./modelTools";
+
+export type TextAnswer = Extract<ChatAnswer, { kind: "text" }>;
+
+export function shouldAskModel(ask: string, connected: boolean) {
+  return connected && !/^\s*(?:\/|(?:remind\s+me|add)\b)/i.test(ask)
+    && !UNKNOWN_ANSWER.prompts.some(p => p.toLowerCase() === ask.trim().toLowerCase());
+}
+
+export function contextFor(history: ChatMessage[], now: Date) {
+  const today = dateKey(now);
+  const messages = history.slice(-20).flatMap(({ ask, answer }) => {
+    const items = [{ role: "user", text: ask }];
+    if (answer?.kind === "text" && answer.text) items.push({ role: "assistant", text: answer.text });
+    return items;
+  }).slice(-20);
+  let context = JSON.stringify({ today, messages });
+  while (bytes(context) >= 256 * 1024) {
+    messages.shift();
+    context = JSON.stringify({ today, messages, trimmed: true });
+  }
+  return context;
+}
+
+export function startTurn(message: string, history: ChatMessage[], now: Date, planner: PlannerView,
+  provider: Provider, update: (answer: TextAnswer, finished: boolean) => void) {
+  const turn = crypto.randomUUID();
+  let answer: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
+  let ended = false;
+  function finish(end: TextAnswer["end"], error?: string, settings = false) {
+    if (ended) return;
+    ended = true;
+    events.close();
+    update({ ...answer, end, error, settings }, true);
+  }
+  function cancel() {
+    if (ended) return;
+    finish("stopped");
+    void stop(turn).catch(() => {});
+  }
+  const events = channel(event => {
+    switch (event.type) {
+      case "done": case "stopped": return finish(event.type);
+      case "failed": return finish("failed", failure(provider, event.reason), ["Key", "Model", "Store"].includes(event.reason));
+      case "text": answer = { ...answer, text: answer.text + event.delta }; break;
+      case "tool": {
+        const { content, step, proposal } = runTool(event.name, event.arguments, planner, now);
+        if (step) answer = { ...answer, steps: [...answer.steps, step] };
+        if (proposal) answer = { ...answer, proposal: { value: proposal, state: "open" } };
+        void reply(turn, event.callId, content).catch(cancel);
+        break;
+      }
+    }
+    update(answer, false);
+  });
+  void send(turn, contextFor(history, now), message, events).catch(reason => {
+    finish("failed", reason === "Other" ? "Another answer is in progress. Try again when it finishes." : failure(provider, reason));
+  });
+  return cancel;
+}

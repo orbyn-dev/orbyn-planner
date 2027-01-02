@@ -1,19 +1,23 @@
-import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
-import { ProtectionSettings } from "../account";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { applyChoice, chooseTheme, currentChoice, readDarkTheme, setDarkTheme, subscribeTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
+import { ModelSettings } from "../assistant";
+import { ConnectedApps } from "./ConnectedApps";
+import { usePlannerAccountId } from "../../state/account";
 import { useOwnerAccount } from "../../state/store";
+import { deleteAllChats, useChats } from "../../state/assistantChats";
+import { Modal } from "../../ui/primitives/Modal";
+import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
+import { ShortcutsSettings } from "./ShortcutsSettings";
+import { ProtectionSettings } from "../account";
+import { useState, useSyncExternalStore } from "react";
+import { applyChoice, chooseTheme, currentChoice, readDarkTheme, setDarkTheme, subscribeTheme, type DarkTheme, type ThemeChoice } from "../../ui/theme";
 import { usePrefs } from "../../state/prefs";
 import { InstallHint } from "../../ui/product/InstallHint";
 import { Icon } from "../../ui/primitives/Icon";
-import type { IconName } from "../../ui/primitives/icons";
 import { CalendarForms, CalendarList, UnsupportedRepeats } from "../calendar";
 import { AccountSettings } from "../account";
 import { NotificationsSettings } from "../notifications";
 import { DeleteAccountRow } from "../account";
 import { ExportSettings } from "../export";
 import { TagsSettings } from "../tasks";
-import { useContentFlags } from "../../lib/contentWidth";
 import { PHONE_QUERY, useMediaQuery } from "../../ui/primitives/useMediaQuery";
 import { OptionMenu, type MenuOption } from "../../ui/primitives/OptionMenu";
 import { PopoverRow } from "../../ui/primitives/PopoverRow";
@@ -28,36 +32,27 @@ const THEME_OPTIONS: readonly MenuOption<ThemeChoice>[] = THEME_ROWS.map(([value
 const DARK_OPTIONS: readonly MenuOption<DarkTheme>[] = DARK_ROWS.map(([value, label]) => ({ value, label }));
 /** The Theme row says Dark for either dark theme; the Dark theme row says which one (Planner Designs settings). */
 const themeValue = (choice: ThemeChoice) => (choice === "dark" || choice === "dim" ? "Dark" : choice === "light" ? "Light" : "System");
-const CATEGORIES = ["Account", "Planning", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
-/** The category column icons (nf-settings-*): user, clock, bell, link, calendar, tag, shield. */
-const CATEGORY_ICON: Record<(typeof CATEGORIES)[number], IconName> = { Account: "user", Planning: "clock", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield" };
 /** A settings row is the design's 44px row with a divider under it (Planner Designs settings). */
 const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var(--line)" } as const;
 
 export function SettingsPage() {
-  const wanted = useSyncExternalStore(subscribeSettingsTarget, peekSettingsTarget);
+  const { category, setCategory, inSidebar, wanted } = useSettingsNav();
   const openOwnerAccount = useOwnerAccount();
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>(() => CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
-  useEffect(() => consumeSettingsTarget(wanted), [wanted]);
   const [find, setFind] = useState("");
   const choice = useSyncExternalStore(subscribeTheme, currentChoice);
   const pickedDark = useSyncExternalStore(subscribeTheme, readDarkTheme);
   // The profile menu can pick Dark or Dim while this page is open.
   const darkTheme = choice === "dark" || choice === "dim" ? choice : pickedDark;
   const { prefs, setPrefs } = usePrefs();
-  const shown = CATEGORIES.filter((c) => c.toLowerCase().includes(find.trim().toLowerCase()));
-  // Under 560 px the category column becomes one "Category" row above the page, and the row opens the list (Planner Designs v69 p-narrow-settings-480).
-  const flags = useContentFlags();
-  // On a phone the category column becomes the list (nf-phone-settings), opened by the Category row for a detail page.
+  const shown = filterCategories(find);
   const phone = useMediaQuery(PHONE_QUERY);
-  const tight = flags.tight || phone;
+  const tight = !inSidebar || phone;
   const [listOpen, setListOpen] = useState(() => phone && !wanted.category);
 
   // The profile menu can request Account without navigating away from this page.
   const [handled, setHandled] = useState(wanted);
   if (wanted.category && wanted !== handled) {
     setHandled(wanted);
-    setCategory(CATEGORIES.find((c) => c === wanted.category) ?? "Planning");
     setFind("");
     setListOpen(false);
   }
@@ -85,7 +80,7 @@ export function SettingsPage() {
                   setListOpen(false);
                 }}
               >
-                <Icon name={CATEGORY_ICON[c]} small />
+                <Icon name={SETTINGS_ICONS[c]} small />
                 <span className="lbl">{c}</span>
                 <Icon name="right" small />
               </button>
@@ -98,19 +93,7 @@ export function SettingsPage() {
 
   return (
     <div className="pg">
-      <div className={tight ? "st-split tight" : "st-split"}>
-      {!tight && <div className="l st-nav">
-        <label className="search st-search">
-          <Icon name="search" small />
-          <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(e) => setFind(e.target.value)} />
-        </label>
-        {shown.map((c) => (
-          <button key={c} type="button" className={c === category ? "nav st-navitem on" : "nav st-navitem"} aria-current={c === category ? "true" : undefined} onClick={() => c === "Account" && openOwnerAccount ? openOwnerAccount() : setCategory(c)}>
-            <Icon name={CATEGORY_ICON[c]} />
-            <span className="lbl">{c}</span>
-          </button>
-        ))}
-      </div>}
+      <div className="st-split tight">
       <div className={tight ? "r st-main tight" : "r st-main"}>
         <h1 className="sr-only">Settings</h1>
         <div className="ph st-ph">
@@ -188,8 +171,14 @@ export function SettingsPage() {
               </div>
               <InstallHint />
             </>
+          ) : category === "Assistant" ? (
+            <><ModelSettings /><ChatSettings /></>
+          ) : category === "Shortcuts" ? (
+            <ShortcutsSettings />
           ) : category === "Account" ? (
             <AccountSettings />
+          ) : category === "Connected apps" ? (
+            <ConnectedApps />
           ) : category === "Notifications" ? (
             <NotificationsSettings />
           ) : category === "Calendars" ? (
@@ -200,13 +189,10 @@ export function SettingsPage() {
               </div>
               <CalendarForms />
               <UnsupportedRepeats />
-              <span className="t3" style={{ fontSize: "var(--fs-12-5)" }}>
-                Subscribed calendars are read from their link in this browser, once an hour while Orbyn Planner is open. Some servers don’t allow that yet.
-              </span>
             </>
           ) : category === "Privacy" ? (
             <>
-              <ProtectionSettings onReviewDevices={() => openOwnerAccount ? openOwnerAccount() : setCategory("Account")} />
+              <ProtectionSettings onReviewDevices={() => setCategory("Account")} />
               <ExportSettings>
                 <DeleteAccountRow />
               </ExportSettings>
@@ -220,5 +206,37 @@ export function SettingsPage() {
       </div>
       </div>
     </div>
+  );
+}
+
+function ChatSettings() {
+  const account = usePlannerAccountId();
+  const { chats, ready, saved } = useChats(account);
+  const [confirm, setConfirm] = useState(false);
+  const [failure, setFailure] = useState(false);
+  const count = chats.length;
+  return (
+    <>
+      <div className="bh"><b>Chats</b></div>
+      <div className="card">
+        <div className="ap-line"><span>Saved chats <small>Kept on this device</small></span>{ready && count}</div>
+        <div className="ap-line">
+          <span>Delete all chats</span>
+          <button className="ghost red" aria-label="Delete all chats" disabled={!count} onClick={() => setConfirm(true)}>Delete</button>
+        </div>
+        {(!saved || failure) && <p className="red-text" role="alert">{failure ? "Couldn’t delete chats." : "This chat isn’t saved on this device."}</p>}
+      </div>
+      {confirm && <Modal label="Delete all chats" onClose={() => setConfirm(false)}>
+        <p>Delete all {count} {count === 1 ? "chat" : "chats"}? This cannot be undone.</p>
+        <div className="ap-actions">
+          <button className="ghost" onClick={() => setConfirm(false)}>Cancel</button>
+          <button className="danger" onClick={async () => {
+            setConfirm(false);
+            setFailure(false);
+            try { await deleteAllChats(account); } catch { setFailure(true); }
+          }}>Delete</button>
+        </div>
+      </Modal>}
+    </>
   );
 }

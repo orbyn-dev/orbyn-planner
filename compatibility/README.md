@@ -26,9 +26,9 @@ Run `npm test -- --pool=threads --maxWorkers=2 src/app/nativeReminders.test.ts s
 
 ## Engineering boundary
 
-The runner uses the adjacent Engineering registry, declaration renderer and pure ACP result filter. Its build script extracts those functions and fails on unrecognized source boundaries. With the local connector present it also compiles the connector's name and mutation checks and compares all 24 input schemas against the adapter catalog. Registration means the host recognizes a name. Only an enabled, authorized session can actually list or use a tool.
+The runner uses the adjacent Engineering registry, declaration renderer and pure ACP result filter. Its build script extracts those functions and fails on unrecognized source boundaries. With the local connector present it also compiles the connector's name and mutation checks and compares all 25 input schemas against the adapter catalog. Registration means the host recognizes a name. Only an enabled, authorized session can actually list or use a tool.
 
-Engineering e9507b2a1 without the connector recognizes no Planner names and leaves 15 partial input declarations. With the connector, the harness expects five reads, 19 effects and no unknown input fields. It checks the source order of crew restrictions, live-session checks, approval and dispatch. Run Engineering's Planner tests to exercise the actual approval service. A remembered allow or model argument cannot supply personal consent.
+Engineering e9507b2a1 without the connector recognizes no Planner names and leaves 15 partial input declarations. With the connector, the harness expects six reads, 19 effects and no unknown input fields. It checks the source order of crew restrictions, live-session checks, approval and dispatch. Run Engineering's Planner tests to exercise the actual approval service. A remembered allow or model argument cannot supply personal consent.
 
 The host text formatter clips replies over 256 KiB even for requests below the 512 KiB input limit. The fixture demonstrates invalid JSON after clipping. Planner measures the complete JSON response in UTF-8 before storing a preview token and refuses oversized results. Never apply from truncated content.
 

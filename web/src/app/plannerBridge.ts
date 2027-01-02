@@ -36,9 +36,14 @@ export function mountPlannerBridge(
   };
   const poll = async () => {
     while (!stopped) {
-      const job = await send({ kind: "next" }) as Job | { shutdown: true } | null | false;
-      if (job === null) continue;
-      if (job === false || "shutdown" in job) { onFailure?.(); return; }
+      const job = await send({ kind: "next" }) as Job | { shutdown: true } | null | false | undefined;
+      if (job === null) {
+        // The shell holds an empty poll open. One that answers at once must not starve the page.
+        await new Promise(resolve => setTimeout(resolve));
+        continue;
+      }
+      // Shutdown, no mailbox, or an answer that is not a job.
+      if (!job || !("call" in job)) { onFailure?.(); return; }
       const result = stopped ? { error: "planner_unavailable" } : await process(job);
       await send({ kind: "finish", id: job.id, result });
     }

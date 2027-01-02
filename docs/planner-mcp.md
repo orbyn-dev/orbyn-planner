@@ -40,6 +40,7 @@ All tool names start with `orbyn_planner_`. Unknown properties are refused at th
 | `reminder_snooze` | `task_id`, `occurrence_id`, fresh `operation_id` and integer `minutes` from 1 through 1440. |
 | `reminder_dismiss` | `task_id`, `occurrence_id` and fresh `operation_id`. |
 | `organization_get` | No arguments. Read granted lists, projects with ordered sections, live tags and revision. |
+| `progress_get` | No arguments. Read `today` (planned, done and left, its tasks, and work done outside the plan) and `week`, the last seven days newest first. |
 | `task_edit` | `task_id` and nonempty `changes`. Accepts `title`, `notes`, `priority`, `list_id`, `due`, `placement` and `tags`. Use null to clear due or placement. |
 | `task_complete` | `task_id` and boolean `done`. Completing a repeat advances the current occurrence and resets steps until the final occurrence closes the task. False reopens a completed task. |
 | `task_duplicate` | `task_id` and destination `list_id`. Returns the new task ID. |
@@ -63,6 +64,10 @@ All mutations from `task_edit` through `section_edit` also require a fresh UUID 
 - Repeat scope `occurrence` reschedules only the current date, creating a one-off copy and skipping the original date. `following` starts from the current occurrence with the remaining count. `series` shifts the entire series and its live copies. Start or stop a rule with series scope. A rule change is allowed for series or following. For example, `{"frequency":"weekly","interval":1,"weekdays":["mon"],"end":{"type":"count","value":5}}`. Other frequencies are daily, monthly and yearly, with an empty weekdays array. The end can also be `{"type":"never"}` or `{"type":"until","value":"2029-03-01"}`. Stop repeating before clearing a due date.
 
 See [task commands](planner-commands.md) for dates, revision conflicts and durable receipts. Responses use structured content and a text equivalent. Failures use `isError` and an `error` code. Examples include `invalid_input`, `invalid_date`, `scope_denied`, `wrong_profile`, `grant_revoked`, `grant_expired`, `stale_revision`, `operation_conflict`, `persistence_failed`, and `planner_unavailable`. Closing Planner or losing the connection is never a save receipt. Cancellation drops the connection and the webview checks for disconnects during execution. Retry an uncertain mutation with exactly the same operation ID and arguments.
+
+## Progress
+
+`progress_get` returns the same counts as the [Progress page](architecture.md#day-record-and-progress). Planned always equals done plus left, and each of today's tasks is `done`, `open`, `moved` or `dropped`. Only tasks in granted lists count, so a grant for some lists can report smaller numbers than the page. Counts are null for a day Planner kept no record of. A zero means nothing was planned. Project IDs appear only for granted projects. The reply has no Engineering threads or pull requests: a merged pull request counts once Planner has ticked its task.
 
 ## Calendar times
 
@@ -117,13 +122,13 @@ The [experimental package](owner-package.md) binds the adapter to its sibling de
 
 ## Host integration
 
-The catalog advertises `readOnlyHint` for task search, task inspection, event inspection, reminder status and organization inspection. All other tools have effects, including plan preview, which writes pending approval state. These hints describe behavior. A host must independently allowlist names, require personal-data consent and check the selected scope. It must gate effects before calling Planner and tie apply approval to the exact preview. An agent supplying `approved: true` cannot establish user consent by itself.
+The catalog advertises `readOnlyHint` for task search, task inspection, event inspection, reminder status, organization inspection and progress. All other tools have effects, including plan preview, which writes pending approval state. These hints describe behavior. A host must independently allowlist names, require personal-data consent and check the selected scope. It must gate effects before calling Planner and tie apply approval to the exact preview. An agent supplying `approved: true` cannot establish user consent by itself.
 
 The catalog expands plain local schema references under properties and array items. Preserve the canonical JSON Schema including nullability, alternatives, constants, required keys and closed objects. A declaration renderer that understands only primitive types loses information. Reject unsupported input before dispatch. Preserve structured errors even when a client removes a duplicate text representation. See the [executable compatibility checks](../compatibility/README.md) for current coverage and limitations.
 
 ## Verification
 
-Install locked web dependencies in `web` and use Node 22.15 or newer for the integration fixture. Run `cargo test --workspace --locked` from `desktop/src-tauri`. The stdio test launches the actual executable with malformed arguments. The integration tests exercise all 24 tools using the SDK over a duplex stream, the authenticated frame exchange over disposable local IPC and in-memory streams, and a Node peer running the actual Planner command facade with fake IndexedDB. They use neither a desktop profile nor an OS credential. The tests in `web/src/data/local/bridge.test.ts` and `web/src/data/local/domain.test.ts` also exercise profile switching, expiry, cancellation, revocation, read-only grants, generation changes and concurrent moves. `web/src/data/local/schedule.test.ts` covers event scopes, DST, calendar permissions, preview binding, competing applies, abort and reopen. Native credential and packaged webview testing requires a separate disposable OS user.
+Install locked web dependencies in `web` and use Node 22.15 or newer for the integration fixture. Run `cargo test --workspace --locked` from `desktop/src-tauri`. The stdio test launches the actual executable with malformed arguments. The integration tests exercise all 25 tools using the SDK over a duplex stream, the authenticated frame exchange over disposable local IPC and in-memory streams, and a Node peer running the actual Planner command facade with fake IndexedDB. They use neither a desktop profile nor an OS credential. The tests in `web/src/data/local/bridge.test.ts` and `web/src/data/local/domain.test.ts` also exercise profile switching, expiry, cancellation, revocation, read-only grants, generation changes and concurrent moves. `web/src/data/local/schedule.test.ts` covers event scopes, DST, calendar permissions, preview binding, competing applies, abort and reopen. Native credential and packaged webview testing requires a separate disposable OS user.
 
 ### Cross-application fixture
 

@@ -1,10 +1,9 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Status } from "../../core/planner/taskStatus";
-import { LocalStore } from "../../data/local/LocalStore";
-import { MemoryPersistence } from "../../data/local/persistence";
+import type { LocalStore } from "../../data/local/LocalStore";
 import { followedKey, readFollowed, writeFollowed } from "../../state/followedChoice";
-import { NOW, openToday, showToday } from "../../testing/openToday";
+import { NOW, openLoading, openToday, resizable, showToday } from "../../testing/openToday";
 import { projectProgress } from "../projects";
 import { goalDetail } from "./followed";
 
@@ -37,45 +36,6 @@ function task(s: LocalStore, projectId: string, title: string, due: string | nul
   return added;
 }
 
-/** A window that can be made phone-sized and wide again. */
-function resizable() {
-  let phone = false;
-  const listeners = new Set<(e: { matches: boolean }) => void>();
-  vi.stubGlobal("matchMedia", (media: string) => ({
-    get matches() { return phone; },
-    media,
-    addEventListener: (_: string, f: () => void) => listeners.add(f),
-    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
-  }));
-  return (to: "phone" | "wide") => act(() => {
-    phone = to === "phone";
-    listeners.forEach((f) => f({ matches: phone }));
-  });
-}
-
-/** Today over a planner that is still loading: `load` moves it on. */
-async function openLoading(seed: (s: LocalStore) => void) {
-  const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => NOW, broadcast: false });
-  await store.ready;
-  seed(store);
-  const full = store.getState();
-  const steps = {
-    nothing: { ...full, ready: false, projects: [], tasks: [], coverage: { ...full.coverage!, phase: "loading" as const, metadata: false, openTasks: false } },
-    day: { ...full, ready: false, coverage: { ...full.coverage!, phase: "partial" as const, metadata: true, today: { start: "2026-11-07", end: "2026-11-13" } } },
-    all: full,
-  };
-  let state: typeof full = steps.nothing;
-  const listeners = new Set<() => void>();
-  showToday(Object.assign(Object.create(store) as LocalStore, {
-    getState: () => state,
-    subscribe: (f: () => void) => { listeners.add(f); return () => listeners.delete(f); },
-  }));
-  return (step: keyof typeof steps) => act(() => {
-    state = steps[step];
-    listeners.forEach((f) => f());
-  });
-}
-
 describe("a project card", () => {
   it("shows the name, status, tasks done, goal and chart, and opens the project", async () => {
     await openToday((s) => {
@@ -89,9 +49,20 @@ describe("a project card", () => {
     expect(garden.getByText("33%")).toBeVisible();
     expect(garden.getByText("1 of 3 tasks · goal Friday")).toBeVisible();
     expect(garden.getByRole("slider", { name: "Garden progress by day" })).toBeVisible();
-    expect(screen.queryByText("Progress")).toBeNull(); // the old list in the week column
+    // Only the title tab, never the old list in the week column.
+    expect(screen.getByText("Progress").closest("a")).toBe(screen.getByRole("link", { name: "Progress" }));
     click(garden.getByRole("button", { name: "Garden" }));
     expect(window.location.pathname).toMatch(/^\/projects\/.+/);
+  });
+
+  it("names the same next task as Focus now: of two due the same day, the higher priority", async () => {
+    await openToday((s) => {
+      const p = project(s, "Garden");
+      task(s, p.id, "A low", "2026-11-09");
+      s.updateTask(task(s, p.id, "Z high", "2026-11-09").id, { priority: "high" });
+    });
+    expect(rows("Garden").slice(2)).toEqual(["Next", "Z high"]);
+    expect(within(screen.getByRole("list", { name: "Focus now" })).getAllByRole("button")[0]).toHaveTextContent("Z high Next in Garden");
   });
 
   it("says what is in progress, next and blocked, earliest due first", async () => {
@@ -413,7 +384,7 @@ describe("the section on the page", () => {
     built.mockClear();
     now = new Date(2026, 10, 7, 10, 5);
     act(() => void store.addTask({ title: "Elsewhere", due: "2026-11-07" }));
-    expect(screen.getByRole("button", { name: "Elsewhere" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Elsewhere/ })).toBeVisible();
     expect(built).not.toHaveBeenCalled();
     act(() => store.setDone(mine, true));
     expect(built).toHaveBeenCalledTimes(1);

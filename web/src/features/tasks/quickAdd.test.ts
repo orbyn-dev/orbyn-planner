@@ -8,9 +8,20 @@ const LISTS = [
   { id: "err", name: "Errands" },
   { id: "hp", name: "Home projects" },
 ];
-const parse = (text: string, now = NOW) => parseQuickAdd(text, now, LISTS);
+const parse = (text: string, now = NOW) => parseQuickAdd(text, now, LISTS, "mon");
 
 describe("parseQuickAdd", () => {
+  it.each([
+    ["sun", "next week", "2026-11-15"],
+    ["sun", "next monday", "2026-11-16"],
+    ["sat", "next week", "2026-11-14"],
+    ["sat", "next friday", "2026-11-20"],
+    ["sat", "friday", "2026-11-13"],
+  ] as const)("with a %s start, reads %s from Sunday", (first, phrase, day) => {
+    const sunday = new Date(2026, 10, 8, 10);
+    expect(parseQuickAdd(`Review ${phrase}`, sunday, LISTS, first).due).toBe(day);
+  });
+
   it("reads the full example", () => {
     expect(parse("dentist friday 3pm #errands !high")).toEqual({
       title: "dentist",
@@ -41,7 +52,7 @@ describe("parseQuickAdd", () => {
       expect(parse("gym on friday").title).toBe("gym");
     });
 
-    it("next week is next Monday; next friday is in the following week", () => {
+    it("with a Monday start, next week is next Monday; next friday is in the following week", () => {
       expect(parse("review next week").due).toBe("2026-11-09");
       expect(parse("review next week").title).toBe("review");
       expect(parse("dinner next friday").due).toBe("2026-11-13");

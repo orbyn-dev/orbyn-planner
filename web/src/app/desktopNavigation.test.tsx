@@ -61,3 +61,18 @@ it("connects the Windows header to the actual sidebar, route history and workspa
   expect(header.getByRole("button", { name: /sidebar$/ })).toBeDisabled();
   expect(header.getByRole("button", { name: "Back" })).toBeDisabled();
 });
+
+
+it("keeps the Windows sidebar pin state when Settings replaces navigation", async () => {
+  render(<><DesktopTitlebar /><App /></>);
+  const header = within(screen.getByRole("banner", { name: "Window" }));
+  const toggle = header.getByRole("button", { name: "Collapse sidebar" });
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+  expect(screen.getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+});

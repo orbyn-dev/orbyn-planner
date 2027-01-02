@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { ClockProvider } from "../../state/clock";
+import { requestShell } from "../../state/shellRequests";
 import { LocalStore } from "../../data/local/LocalStore";
 import { MemoryPersistence } from "../../data/local/persistence";
 import { ListError } from "./ListsPage";
@@ -27,6 +28,34 @@ async function open(path: string) {
 beforeEach(() => vi.unstubAllGlobals());
 
 describe("Lists page", () => {
+  it.each(["Inbox", "Home"])("ends a Mac rename when %s is selected before blur", async (target) => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke: vi.fn(() => Promise.resolve(false)) });
+    try {
+      const store = await open("/lists");
+      act(() => {
+        const work = store.addList("Work", "c1");
+        store.addList("Home", "c2");
+        requestShell({ kind: "rename-list", id: work.id });
+      });
+      const name = await screen.findByRole("textbox", { name: "List name" });
+      expect(name).toHaveValue("Work");
+      await userEvent.clear(name);
+      await userEvent.type(name, "Draft");
+
+      // Select without moving focus first, as a Mac button can do.
+      const nav = within(screen.getByRole("navigation", { name: "Your lists" }));
+      fireEvent.click(nav.getByRole("button", { name: target }));
+      await userEvent.tab();
+      expect(store.getState().lists.map((list) => list.name)).toEqual(["Inbox", "Work", "Home"]);
+      expect(screen.getByRole("region", { name: target })).toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: "List name" })).toBeNull();
+    } finally {
+      platform.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows Inbox first with open counts, and creates, renames and recolours a list", async () => {
     const store = await open("/lists");
     const inbox = store.getState().lists[0]!;
@@ -150,12 +179,12 @@ describe("Lists states (Planner Designs p-lists-empty, p-lists-loading, p-lists-
     }
   });
 
-  it("a finished row fades but its tick box stays full (the frames draw a white box in dark)", async () => {
+  it("a finished row goes quiet by colour, never opacity, so its text stays readable and its tick box full", async () => {
     const nodeFs = "node:fs";
     const fs = (await import(/* @vite-ignore */ nodeFs)) as { readFileSync(path: string, encoding: "utf8"): string };
     const css = fs.readFileSync(`${(globalThis as { process?: { cwd(): string } }).process!.cwd()}/src/styles/app.css`, "utf8");
-    expect(css).not.toMatch(/\.tbl \.tr\.done \{ opacity/); // the whole row is not faded
-    expect(css).toMatch(/\.tbl \.tr\.done > :not\(:first-child\) \{ opacity: \.55; \}/);
+    expect(css).not.toMatch(/\.tr\.done[^{}]*\{[^}]*opacity: \.\d/);
+    expect(css).toMatch(/\.tbl \.tr\.done :is\([^)]*\.due[^)]*\) \{ color: var\(--t3\); \}/);
   });
 
   it("online, rows and the sub line say nothing about syncing", async () => {

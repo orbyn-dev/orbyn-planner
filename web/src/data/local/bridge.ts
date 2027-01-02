@@ -1,5 +1,7 @@
 import { compilePlan, inspectEvent } from "../../core/planner/schedule";
 import { object, permitCalendar } from "../../core/planner/domain";
+import { progressFor, progressReply } from "../../core/planner/progressView";
+import { storedDays } from "./dayRecords";
 import { changeJob, jobKey, reconcile } from "./reminderJobs";
 import { CommandError, due, operationId, validText } from "../../core/planner/commands";
 import { inOrder } from "../../core/planner/order";
@@ -262,6 +264,25 @@ export async function bridgeRead(db: IDBDatabase, call: BridgeCall, signal: Abor
           return;
         }
         const tasks = tx.objectStore("tasks");
+        if (action === "progress.get") {
+          object(args, []);
+          const rows: Task[] = [];
+          const cursor = tasks.openCursor();
+          cursor.onsuccess = () => {
+            try {
+              if (cursor.result) {
+                const t = cursor.result.value as Task;
+                if (scope.lists.includes(t.listId)) rows.push(viewOf("task", t) as Task);
+                cursor.result.continue();
+                return;
+              }
+              const days = storedDays(profile === "device" ? null : profile);
+              result = { revision, ...progressReply(progressFor(days, rows, new Date()), scope.projects ?? []) };
+              if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 256 * 1024) throw new CommandError("message_too_large");
+            } catch (error) { fail(error); }
+          };
+          return;
+        }
         if (action === "task.get" && validText(args.task_id)) {
           object(args, ["task_id"]);
           const request = tasks.get(args.task_id);

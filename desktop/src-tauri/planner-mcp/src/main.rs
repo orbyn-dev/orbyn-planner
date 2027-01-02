@@ -158,6 +158,7 @@ fn tool<T: JsonSchema>(name: &'static str, description: &'static str) -> Tool {
             | "orbyn_planner_reminder_status"
             | "orbyn_planner_event_get"
             | "orbyn_planner_organization_get"
+            | "orbyn_planner_progress_get"
     );
     Tool::new(name, description, input)
         .with_annotations(ToolAnnotations::new().read_only(read_only))

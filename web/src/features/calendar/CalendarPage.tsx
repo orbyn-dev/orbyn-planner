@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { consumeCalendarDay, peekCalendarDay, subscribeCalendarDay } from "../../state/calendarTarget";
+import { consumeShellRequest, peekShellRequest, subscribeShellRequests } from "../../state/shellRequests";
+import { usePageView } from "../../state/pageViews";
+import { hasMacShortcuts } from "../../state/shortcuts";
+import { useAuth } from "../../state/account";
+import { popoverOpen } from "../../ui/primitives/usePopover";
 import { useNow } from "../../state/clock";
 import { usePrefs } from "../../state/prefs";
 import { useUi } from "../../ui/product/UiProvider";
@@ -114,11 +119,25 @@ function CalendarGrid() {
   const calendars = usePlannerSelector((state) => state.calendars);
   const now = useNow();
   const ui = useUi();
+  const overlay = useAuth()?.overlay;
   const { prefs } = usePrefs();
   // A day picked in the sidebar's month opens as that day, on arrival or while the page is already open.
   const asked = useSyncExternalStore(subscribeCalendarDay, peekCalendarDay);
   const [view, setView] = useState<View>("week");
+  usePageView(`calendar-${view}`);
   const [anchor, setAnchor] = useState(() => dateKey(now));
+  const shell = useSyncExternalStore(subscribeShellRequests, peekShellRequest);
+  const request = hasMacShortcuts() && (shell?.kind === "calendar-view" || shell?.kind === "calendar-today") ? shell : null;
+  const [handled, setHandled] = useState<typeof request>(null);
+  if (request && request !== handled) {
+    setHandled(request);
+    if (request.kind === "calendar-view") setView(request.view);
+    else setAnchor(dateKey(now));
+  }
+  useEffect(() => {
+    if (request) consumeShellRequest(request);
+  }, [request]);
+
   const [answered, setAnswered] = useState<typeof asked>(null);
   if (asked && asked !== answered) {
     setAnswered(asked);
@@ -170,9 +189,10 @@ function CalendarGrid() {
 
   // The left and right arrow keys step a week when nothing else has focus (and no dialog is open).
   useEffect(() => {
-    if (view !== "week") return;
+    if (view !== "week" || overlay) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (popoverOpen()) return;
       const active = document.activeElement;
       if (active && active !== document.body) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
@@ -180,7 +200,7 @@ function CalendarGrid() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [view, threeDays]);
+  }, [view, threeDays, overlay]);
 
   const views = (small: boolean) => (
     <div role="radiogroup" aria-label="View" className="pills view-pills">

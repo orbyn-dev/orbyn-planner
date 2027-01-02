@@ -2,7 +2,7 @@
 // UTC-4 in summer) so the conversions have known answers.
 (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = "America/New_York";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalStore } from "../../data/local/LocalStore";
 import { expandEvents } from "./occurrences";
 import { MemoryPersistence } from "../../data/local/persistence";
@@ -122,6 +122,36 @@ describe("a repeat in a source zone, shown in the viewer's", () => {
     const sub = store.addSubscription("UTC", "c1", "https://example.com/t.ics");
     store.replaceFeedEvents(sub.id, parseIcs(feed("DTSTART:20260302T140000Z", "DTEND:20260302T150000Z", "RRULE:FREQ=WEEKLY")));
     expect(starts(store, "2026-03-01", "2026-03-16")).toEqual(["2026-03-02T09:00", "2026-03-09T10:00", "2026-03-16T10:00"]);
+  });
+});
+
+describe("zoned subscription occurrences", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function subscribed(...props: string[]) {
+    const store = new LocalStore({ persistence: new MemoryPersistence(), now: () => new Date(2026, 2, 1, 12), broadcast: false });
+    await store.ready;
+    const sub = store.addSubscription("Team", "c1", "https://example.test/team.ics");
+    store.replaceFeedEvents(sub.id, parseIcs(feed("UID:fixture", ...props)));
+    const { events } = store.getState();
+    expect(events).toMatchObject([{ readOnly: true, zone: "America/New_York" }]);
+    return events;
+  }
+
+  it("finds a long monthly occurrence on a day well after its start", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const events = await subscribed("DTSTART;TZID=America/New_York:20261101T090000", "DTEND;TZID=America/New_York:20261106T100000", "RRULE:FREQ=MONTHLY");
+    const week = expandEvents(events, "2026-11-01", "2026-11-06");
+    expect(week).toMatchObject([{ start: "2026-11-01T06:00", end: "2026-11-06T07:00" }]);
+    expect(expandEvents(events, "2026-11-05", "2026-11-05")).toEqual(week);
+  });
+
+  it("keeps the written hour when a skipped start moves onto the end", async () => {
+    vi.stubEnv("TZ", "UTC");
+    const events = await subscribed("DTSTART;TZID=America/New_York:20260308T023000", "DTEND;TZID=America/New_York:20260308T033000");
+    expect(expandEvents(events, "2026-03-08", "2026-03-08")).toMatchObject([{ start: "2026-03-08T07:30", end: "2026-03-08T08:30" }]);
   });
 });
 

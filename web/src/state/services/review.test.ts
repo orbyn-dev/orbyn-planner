@@ -350,7 +350,7 @@ describe("a device-only planner added to the account", () => {
     const trip = device.addList("Trip", "c3");
     device.addTask({ title: "Passport", listId: trip.id });
     device.addTask({ title: "Charger" });
-    r.a.store.adopt(device.getState());
+    await r.a.store.adopt(device.getState());
     await sync(r.a);
     await sync(r.b);
     expect(titles(r.b)).toEqual(["Charger", "Passport"]);

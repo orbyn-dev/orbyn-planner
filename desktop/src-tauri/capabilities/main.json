@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The local main window can open http(s) links and save exports with the person's chosen path. desktop_shell operates only the calling main Windows window: mounted-titlebar readiness, native-frame recovery, maximized state, the existing native menu, minimize, maximize/restore, close and drag. The page may show its own window after parsing the splash. The macOS strip may start dragging and toggle maximization. No plugin commands, remote origins or filesystem paths are granted.",
+  "description": "The local main window can open http(s) links and save exports with the person's chosen path. desktop_shell operates only the calling main Windows window: mounted-titlebar readiness, native-frame recovery, maximized state, the existing native menu, minimize, maximize/restore, close and drag. The page may show its own window after parsing the splash. The macOS strip may start dragging and toggle maximization. The Assistant can connect a provider and run a chat turn. No plugin commands, remote origins or filesystem paths are granted.",
   "windows": [
     "main"
   ],
@@ -13,6 +13,17 @@
     "allow-desktop-shell",
     "core:window:allow-start-dragging",
     "allow-show-window",
+    "allow-engineering-connect",
+    "allow-engineering-snapshot",
+    "allow-engineering-disconnect",
+    "allow-assistant-status",
+    "allow-assistant-connect",
+    "allow-assistant-models",
+    "allow-assistant-choose-model",
+    "allow-assistant-disconnect",
+    "allow-assistant-send",
+    "allow-assistant-tool-result",
+    "allow-assistant-stop",
     "core:window:allow-internal-toggle-maximize"
   ]
 }

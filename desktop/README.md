@@ -1,6 +1,6 @@
 # Orbyn Planner desktop
 
-A thin Tauri 2 shell around the web app in `../web`: one window, the standard menus, and the window's size and position remembered. Its local main page can open a link (`open_link`), save an export through the system dialog (`save_export`), reveal its window after parsing the splash (`show_window`), and operate the narrow Windows title-bar controls (`desktop_shell`). The page talks to the engine itself. A local main-window mailbox serves the [optional Planner MCP adapter](../docs/planner-mcp.md) over authenticated private IPC.
+A thin Tauri 2 shell around the web app in `../web`: one window, the standard menus, and the window's size and position remembered. Its local main page can open a link (`open_link`), save an export through the system dialog (`save_export`), reveal its window after parsing the splash (`show_window`), and operate the narrow Windows title-bar controls (`desktop_shell`). The page talks to the planner engine itself. For optional Assistant chat the shell contacts only the selected provider and keeps the API key in the system credential store on this computer (service `dev.orbyn.planner.assistant.v1`). A loopback server needs no key. On Linux the credential store uses Secret Service over D-Bus, so a Linux build also needs the D-Bus development package (`libdbus-1-dev` on Debian and Ubuntu). A local main-window mailbox serves the [optional Planner MCP adapter](../docs/planner-mcp.md) over authenticated private IPC.
 
 ## Needs
 
@@ -18,7 +18,7 @@ The engine address is set in `config.json` (`engineUrl`). `scripts/tauri.mjs` wr
 
 ## Icons
 
-`app-icon.svg` is the source. After changing it, run `npm run icons` and commit `src-tauri/icons/`.
+`app-icon.svg` is the source for Windows and Linux. `app-icon-macos.svg` is the source for macOS, with the margin the Dock expects. After changing either, run `npm run icons` and commit `src-tauri/icons/`.
 
 ## Checks
 
