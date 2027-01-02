@@ -23,6 +23,7 @@ pub enum Request {
     Permission { ask: bool },
     Pull { healthy: bool },
     Reset,
+    Prepare,
     Show { ticket: String, epoch: String },
     Ack { ticket: String },
     Cancel { ticket: String },
@@ -228,12 +229,19 @@ impl Channel {
                     inbox.lock()?.cancel(&ticket);
                     handles.cancel(&ticket)?;
                 }
-                Request::Show { ticket, epoch } if valid(&ticket) && valid(&epoch) => {
-                    if handles.0.contains_key(&ticket) {
-                        return Err(());
-                    }
+                Request::Prepare => {
                     for id in handles.make_room() {
                         inbox.lock()?.cancel(&id);
+                    }
+                    // Only this owner arms tickets. A click transfers a slot to
+                    // the pending queue, so a free slot stays free until Show.
+                    if inbox.lock()?.full() {
+                        return Ok(json!("full"));
+                    }
+                }
+                Request::Show { ticket, epoch } if valid(&ticket) && valid(&epoch) => {
+                    if handles.0.len() >= CAPACITY || handles.0.contains_key(&ticket) {
+                        return Err(());
                     }
                     inbox.lock()?.arm(&ticket, &epoch)?;
                     match platform::show(&ticket) {
@@ -321,6 +329,13 @@ mod tests {
             .unwrap();
         action(ticket, "snooze");
         action(ticket, "dismiss");
+        // A click still occupies a slot even after the notification is gone.
+        for i in 1..CAPACITY {
+            let id = format!("00000000-0000-4000-8000-{i:012x}");
+            let mut queue = ACTIONS.get().unwrap().lock().unwrap();
+            queue.arm(&id, epoch).unwrap();
+        }
+        assert_eq!(owner(Request::Prepare).await.unwrap(), "full");
         let ack = || Request::Ack {
             ticket: ticket.into(),
         };
@@ -333,6 +348,7 @@ mod tests {
         );
         assert!(channel.handle("main", true, false, ack()).await.is_err());
         owner(Request::Reset).await.unwrap();
+        assert_eq!(owner(Request::Prepare).await.unwrap(), Value::Null);
         assert!(owner(ack()).await.is_err());
         assert_eq!(owner(pull()).await.unwrap(), head);
         owner(ack()).await.unwrap();

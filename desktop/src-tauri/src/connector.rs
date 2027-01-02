@@ -116,6 +116,7 @@ pub async fn planner_bridge(
                     window.set_skip_taskbar(false).map_err(|_| ())?;
                     window.show().map_err(|_| ())?;
                     window.set_focus().map_err(|_| ())?;
+                    mailbox.editor.prompted.store(true, Ordering::Release);
                 }
                 Some(false) => {
                     window.hide().map_err(|_| ())?;

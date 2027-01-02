@@ -112,10 +112,14 @@ impl Queue {
         self.offered = false;
     }
 
+    pub fn full(&self) -> bool {
+        self.armed.len() + self.pending.len() >= LIMIT
+    }
+
     pub fn arm(&mut self, ticket: &str, epoch: &str) -> Result<(), ()> {
         if !valid(ticket)
             || !valid(epoch)
-            || self.armed.len() + self.pending.len() >= LIMIT
+            || self.full()
             || self.armed.contains_key(ticket)
             || self.pending.iter().any(|e| e.ticket == ticket)
         {

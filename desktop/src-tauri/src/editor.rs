@@ -46,6 +46,7 @@ pub struct Channel {
     pub ready: AtomicBool,
     pub reopen: AtomicBool,
     pub account: AtomicBool,
+    pub prompted: AtomicBool,
     manage: AtomicBool,
 }
 
@@ -72,6 +73,7 @@ impl Channel {
             ready: AtomicBool::new(false),
             reopen: AtomicBool::new(false),
             account: AtomicBool::new(false),
+            prompted: AtomicBool::new(false),
             manage: AtomicBool::new(false),
         }
     }
@@ -241,12 +243,18 @@ impl Lifecycle {
             channel.reopen.swap(false, Ordering::AcqRel) || action == Some(Action::Show);
         self.disabling |= action == Some(Action::Disable);
         let ready = channel.ready.load(Ordering::Acquire);
-        self.attached |= ready;
         // Keep a request made while the owner starts: its launcher was told it arrived.
         // After that, not ready means account management is already open.
         self.managing |= (channel.manage.swap(false, Ordering::AcqRel)
             || action == Some(Action::Account))
             && (ready || !self.attached);
+        if ready && !self.attached {
+            self.attached = true;
+            // Sign-in can already have served the launch before the first binding.
+            if channel.prompted.load(Ordering::Acquire) {
+                self.managing = false;
+            }
+        }
         if self.managing && ready && !self.disabling {
             if present {
                 channel.closing.store(true, Ordering::Release);
@@ -316,6 +324,20 @@ mod tests {
         channel.ready.store(true, Ordering::Release);
         assert_eq!(lifecycle.tick(&channel, None, false), Step::Open);
         assert!(!channel.account.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn the_first_sign_in_prompt_serves_pending_account_launches() {
+        let mut lifecycle = Lifecycle::new();
+        let channel = Channel::new();
+        lifecycle.tick(&channel, Some(Action::Account), false);
+        channel.prompted.store(true, Ordering::Release);
+        lifecycle.tick(&channel, Some(Action::Account), false);
+        channel.ready.store(true, Ordering::Release);
+        assert_eq!(lifecycle.tick(&channel, None, false), Step::Open);
+        assert!(!channel.account.load(Ordering::Acquire));
+        lifecycle.tick(&channel, Some(Action::Account), false);
+        assert!(channel.account.load(Ordering::Acquire));
     }
 
     #[test]

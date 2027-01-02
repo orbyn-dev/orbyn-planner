@@ -16,6 +16,7 @@ export async function serveReminders(owner: Owner, invoke: Invoke) {
     async handoff(key) {
       key = shownPrefix(owner.binding.profile) + key;
       if ((await loadShown()).has(key)) return false;
+      if (await send("prepare") === "full") return "full";
       await rememberShown(key);
       return true;
     },

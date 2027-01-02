@@ -1,5 +1,5 @@
 import { GRACE_MS, inQuietHours, type QuietHours } from "../../core/planner/reminderSchedule";
-import { changeJob, reconcile, type Delivery } from "../../data/local/reminderJobs";
+import { changeJob, reconcile, type Delivery, type Job } from "../../data/local/reminderJobs";
 import type { Owner } from "./plannerOwner";
 
 export type { Delivery };
@@ -9,7 +9,7 @@ interface Adapter {
   prefs(): { reminders: boolean; quiet: QuietHours };
   show(ticket: string): Promise<Delivery>;
   cancel(ticket: string): Promise<void>;
-  handoff?(key: string): Promise<boolean>;
+  handoff?(key: string): Promise<boolean | "full">;
 }
 
 /** One claim at a time. Never hold an IDB transaction across the OS handoff. */
@@ -33,7 +33,7 @@ export function reminderWorker(owner: Owner, adapter: Adapter) {
             }
           }
           const live = new Set<string>();
-          let claim: { id: string; ticket: string; key: string } | undefined;
+          let claim: { id: string; ticket: string; key: string; previous: Job } | undefined;
           for (const [id, old] of jobs) {
             if (old.state === "claimed") old.state = "uncertain";
             // A queued OS callback can outlive the final delivery write. It
@@ -61,7 +61,7 @@ export function reminderWorker(owner: Owner, adapter: Adapter) {
             else if (inQuietHours(new Date(job.at), quiet) || inQuietHours(new Date(now), quiet)) job.state = "quiet";
             else if (!claim) {
               const ticket = crypto.randomUUID();
-              claim = { id, ticket, key: id + "|" + job.at };
+              claim = { id, ticket, key: id + "|" + job.at, previous: { ...job } };
               Object.assign(job, { state: "claimed", ticket, epoch, scope: owner.reminderScope });
             }
           }
@@ -81,7 +81,15 @@ export function reminderWorker(owner: Owner, adapter: Adapter) {
         const { ticket, key, id } = claim;
         let delivery: Delivery = "uncertain";
         try {
-          if (!adapter.handoff || await adapter.handoff(key)) {
+          const ready = adapter.handoff ? await adapter.handoff(key) : true;
+          if (ready === "full") {
+            // Nothing was handed off. Drain queued actions before trying again.
+            await db.reminderJobs(jobs => {
+              if (jobs.get(id)?.ticket === ticket) jobs.set(id, claim.previous);
+            });
+            return false;
+          }
+          if (ready) {
             if (owner.signal.aborted) return false;
             active.add(ticket);
             delivery = await adapter.show(ticket);
