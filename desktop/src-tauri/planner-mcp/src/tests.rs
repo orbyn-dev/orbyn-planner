@@ -120,6 +120,11 @@ async fn run(native: bool) {
     let catalog = c.rpc(2, "tools/list", json!({})).await;
     let tools = catalog["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 25);
+    // A dash or quote lost to a bad encoding shows up as a question mark or a non-ASCII character.
+    assert!(tools.iter().all(|t| {
+        let text = t["description"].as_str().unwrap();
+        text.is_ascii() && !text.contains('?')
+    }));
     assert!(
         tools
             .iter()

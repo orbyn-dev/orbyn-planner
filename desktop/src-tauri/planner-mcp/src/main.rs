@@ -187,7 +187,7 @@ fn tools() -> Vec<Tool> {
         ),
         tool::<Snooze>(
             "orbyn_planner_reminder_snooze",
-            "Postpone this device's current occurrence from status by 1?1440 minutes from its scheduled time or now, whichever is later. Use a fresh operation UUID.",
+            "Postpone this device's current occurrence from status by 1 to 1440 minutes from its scheduled time or now, whichever is later. Use a fresh operation UUID.",
         ),
         tool::<Dismiss>(
             "orbyn_planner_reminder_dismiss",
