@@ -4,6 +4,7 @@ import { createMemoryKeyStore } from "../data/account/keyStore";
 import { createAuthServices } from "../state/services/auth";
 import { LocalStore } from "../data/local/LocalStore";
 import { MemoryPersistence } from "../data/local/persistence";
+import { PREFS_KEY } from "../state/prefs";
 import { ClockProvider } from "../state/clock";
 import { resetShortcuts, setShortcut } from "../state/shortcuts";
 import { currentChoice } from "../ui/theme";
@@ -33,7 +34,17 @@ async function open() {
 
 const top = () => within(screen.getByRole("banner", { name: "Window" }));
 const side = () => within(screen.getByRole("complementary", { name: "" }));
-const tab = (name: string) => top().getByRole("link", { name });
+const tab = (name: string) => (name === "Projects" ? side() : top()).getByRole("link", { name });
+
+it("keeps the shortcut and context menu when Tasks moves to the sidebar", async () => {
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: ["/tasks"] }));
+  await open();
+  const tasks = side().getByRole("link", { name: "Tasks" });
+  expect(tasks).toHaveAttribute("title", "Tasks (⌘2)");
+  fireEvent.contextMenu(tasks);
+  choose("Open Tasks");
+  expect(location.pathname).toBe("/tasks");
+});
 const button = (name: string) => side().getByRole("button", { name });
 const choose = (label: string) => fireEvent.click(screen.getByText(label, { selector: ".context-label" }));
 

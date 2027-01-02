@@ -21,7 +21,7 @@ import { useExternalLinks } from "../lib/links";
 import { UiProvider, useUi } from "../ui/product/UiProvider";
 import { AuthProvider, useAuth, usePlannerAccountId } from "../state/account";
 import type { AuthServices } from "../state/services/auth";
-import { PrefsProvider } from "../state/prefs";
+import { PrefsProvider, usePrefs } from "../state/prefs";
 import { useReminders } from "../state/reminders";
 import { useRecordDay } from "../state/dayPlan";
 import { useSubscriptionRefresh } from "../state/subscriptions";
@@ -173,7 +173,8 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
   const { openSearch } = useUi();
   const auth = useAuth();
   const now = useNow();
-  const due = usePlannerSelector((state) => dueCount(state.tasks, now));
+  const { prefs } = usePrefs();
+  const due = usePlannerSelector((state) => prefs.sidebarPages.includes("/tasks") ? 0 : dueCount(state.tasks, now));
   const unread = useUnreadNotifications();
   const pending = usePlannerSelector((state) => state.outbox.length);
   const persistence = usePlannerSelector((state) => state.persistence);
@@ -186,7 +187,7 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
   const signIn = useMemo(() => (openAuth ? () => openAuth("signin") : null), [openAuth]);
   const chrome: ShellChromeSnapshot = {
     sync: { status: withPersistence(status, persistence), retry, waiting },
-    action, path, navigate, due, unread, openSearch, signIn,
+    sidebarPages: prefs.sidebarPages, action, path, navigate, due, unread, openSearch, signIn,
     account: auth?.session ? { name: auth.session.name, email: auth.session.email } : null,
   };
   const published = useRef<ReturnType<typeof registerShellChrome> | null>(null);

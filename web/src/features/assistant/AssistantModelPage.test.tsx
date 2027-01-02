@@ -76,7 +76,8 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "test" } });
   click("Save");
   await screen.findByText("Saved on this computer");
-  go("Assistant");
+  click("Back to the main navigation");
+  expect(screen.getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByText(hint);
   enter(question);
   await log().findByText(UNKNOWN_ANSWER.text);
@@ -85,13 +86,13 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   await screen.findByText("m");
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "m" } });
   await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("m"));
-  go("Assistant");
+  click("Back to the main navigation");
   await screen.findByPlaceholderText(prompt);
   go("Settings");
   click("Assistant");
   fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
   await screen.findByText("Choose");
-  go("Assistant");
+  click("Back to the main navigation");
   await screen.findByPlaceholderText("Ask about your day, or type /");
   await screen.findByText(hint);
 });

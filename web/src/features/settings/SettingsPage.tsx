@@ -1,3 +1,4 @@
+import { NavigationSettings } from "./NavigationSettings";
 import { ModelSettings } from "../assistant";
 import { ConnectedApps } from "./ConnectedApps";
 import { usePlannerAccountId } from "../../state/account";
@@ -169,6 +170,7 @@ export function SettingsPage() {
                   )}
                 </PopoverRow>
               </div>
+              {!phone && <NavigationSettings />}
               <InstallHint />
             </>
           ) : category === "Assistant" ? (

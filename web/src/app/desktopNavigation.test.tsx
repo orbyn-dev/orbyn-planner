@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { PREFS_KEY } from "../state/prefs";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 import { getShellNavigation } from "./desktopShell";
 import { getSidebarSnapshot } from "./sidebarControls";
@@ -37,6 +38,7 @@ it("uses the Windows header toggle as the one sidebar control and stays collapse
 });
 
 it("connects the Windows header to the actual sidebar, route history and workspace lifecycle", async () => {
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: [] }));
   function Preview() {
     const [mounted, setMounted] = useState(true);
     return <><DesktopTitlebar /><div id="root">{mounted && <App />}</div>
@@ -60,6 +62,18 @@ it("connects the Windows header to the actual sidebar, route history and workspa
   expect(getSidebarSnapshot()).toBeNull();
   expect(header.getByRole("button", { name: /sidebar$/ })).toBeDisabled();
   expect(header.getByRole("button", { name: "Back" })).toBeDisabled();
+});
+
+it("updates the Windows title row immediately when placement changes", async () => {
+  window.history.replaceState(null, "", "/settings");
+  render(<><DesktopTitlebar /><App /></>);
+  const header = within(screen.getByRole("banner", { name: "Window" }));
+  expect(header.getByRole("link", { name: "Tasks" })).toBeInTheDocument();
+  const group = within(await screen.findByRole("radiogroup", { name: "Where Tasks appears" }));
+  await userEvent.click(group.getByRole("radio", { name: "Sidebar" }));
+  expect(header.queryByRole("link", { name: "Tasks" })).toBeNull();
+  await userEvent.click(group.getByRole("radio", { name: "Top bar" }));
+  expect(header.getByRole("link", { name: "Tasks" })).toBeInTheDocument();
 });
 
 

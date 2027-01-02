@@ -3,6 +3,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { PREFS_KEY } from "../state/prefs";
+import { LocalStore } from "../data/local/LocalStore";
+import { MemoryPersistence } from "../data/local/persistence";
 import { initialsOf } from "../lib/initials";
 import { setSettingsTarget } from "../state/settingsTarget";
 
@@ -32,6 +35,7 @@ describe("navigation", () => {
   });
 
   it("keeps the main pages as tabs in the top row, Lists in the sidebar and Settings at its foot", () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: [] }));
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
@@ -39,6 +43,7 @@ describe("navigation", () => {
     ]);
     expect(nav.closest(".topbar")).not.toBeNull();
     const side = within(screen.getByRole("complementary"));
+    expect(side.queryByRole("navigation", { name: "Pages" })).toBeNull();
     expect(side.getByRole("navigation", { name: "Lists" })).toBeInTheDocument();
     expect(side.getByRole("link", { name: "Settings" })).toBeInTheDocument();
   });
@@ -107,6 +112,105 @@ describe("navigation", () => {
     expect(skip).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(screen.getByRole("main")).toHaveFocus();
+  });
+});
+
+describe("desktop page placement", () => {
+  const names = ["Today", "Assistant", "Tasks", "Calendar", "Projects", "Progress"];
+  const pages = () => screen.getByRole("navigation", { name: "Pages" });
+  const top = () => screen.getByRole("navigation", { name: "Primary" });
+  const labels = (nav: HTMLElement) => within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label"));
+  const tasks = () => within(screen.getByRole("radiogroup", { name: "Where Tasks appears" }));
+
+  it("puts Assistant and Projects under New task by default", () => {
+    render(<App />);
+    expect(labels(top())).toEqual(["Today", "Tasks", "Calendar", "Progress"]);
+    expect(labels(pages())).toEqual(["Assistant", "Projects"]);
+    expect(pages().previousElementSibling).toHaveAccessibleName("New task");
+    expect(pages().nextElementSibling).toHaveClass("side-scroll");
+  });
+
+  it("moves Tasks with its due count and keeps it after reload", async () => {
+    const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+    await store.ready;
+    for (const title of ["One", "Two", "Three"]) store.addTask({ title, due: "2020-01-01" });
+    const app = render(<App store={store} />);
+    expect(labels(top())).toContain("Tasks, 3 due");
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await screen.findByRole("heading", { name: "Planning" });
+    await userEvent.click(tasks().getByRole("radio", { name: "Sidebar" }));
+    expect(labels(top())).toEqual(["Today", "Calendar", "Progress"]);
+    expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(labels(pages())).toEqual(["Assistant", "Tasks, 3 due", "Projects"]);
+    app.unmount();
+    render(<App store={store} />);
+    expect(labels(top())).toEqual(["Today", "Calendar", "Progress"]);
+    expect(within(pages()).getByRole("link", { name: "Tasks, 3 due" })).toHaveTextContent("3");
+  });
+
+  it("opens every page from the sidebar without an empty Primary landmark", async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: names.map((name) => "/" + name.toLowerCase()) }));
+    render(<App />);
+    expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+    expect(labels(pages())).toEqual(names);
+    for (const name of names) {
+      const link = within(pages()).getByRole("link", { name });
+      await userEvent.click(link);
+      expect(location.pathname).toBe("/" + name.toLowerCase());
+      expect(link).toHaveAttribute("aria-current", "page");
+    }
+  });
+
+  it("removes the Pages landmark when every page moves to the top bar", async () => {
+    render(<App />);
+    expect(labels(pages())).toEqual(["Assistant", "Projects"]);
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await screen.findByRole("heading", { name: "Planning" });
+    for (const name of ["Assistant", "Projects"]) {
+      const group = within(screen.getByRole("radiogroup", { name: "Where " + name + " appears" }));
+      await userEvent.click(group.getByRole("radio", { name: "Top bar" }));
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
+    expect(labels(top())).toEqual(names);
+    expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  });
+
+  it("keeps moved pages reachable by name on the collapsed rail", async () => {
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    for (const name of ["Assistant", "Projects"]) {
+      const link = within(pages()).getByRole("link", { name });
+      expect(link.title).toContain(name);
+      await userEvent.click(link);
+      expect(link).toHaveAttribute("aria-current", "page");
+    }
+  });
+
+  it("disables Reset at the default and restores all six choices", async () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    const reset = await screen.findByRole("button", { name: "Reset to default" });
+    expect(reset).toHaveAttribute("aria-disabled", "true");
+    for (const group of screen.getAllByRole("radiogroup", { name: /^Where / })) {
+      await userEvent.click(within(group).getByRole("radio", { checked: false }));
+    }
+    expect(labels(top())).toEqual(["Assistant", "Projects"]);
+    await userEvent.click(reset);
+    expect(reset).toHaveFocus();
+    expect(reset).toHaveAttribute("aria-disabled", "true");
+    expect(labels(top())).toEqual(["Today", "Tasks", "Calendar", "Progress"]);
+  });
+
+  it("moves the radio selection and focus with arrows", async () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    await screen.findByRole("heading", { name: "Planning" });
+    tasks().getByRole("radio", { name: "Top bar", checked: true }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(tasks().getByRole("radio", { name: "Sidebar", checked: true })).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(tasks().getByRole("radio", { name: "Top bar", checked: true })).toHaveFocus();
   });
 });
 

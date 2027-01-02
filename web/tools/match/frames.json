@@ -1,4 +1,66 @@
 {
+  "p-nav-sidebar": {
+    "design": "p-nav-sidebar",
+    "kind": "desktop",
+    "route": "/assistant",
+    "scenario": "today",
+    "window": {
+      "width": 1280,
+      "height": 760
+    },
+    "showTitlebar": true
+  },
+  "p-nav-collapsed": {
+    "design": "p-nav-collapsed",
+    "kind": "desktop",
+    "route": "/assistant",
+    "scenario": "today",
+    "window": {
+      "width": 1280,
+      "height": 760
+    },
+    "showTitlebar": true,
+    "steps": [
+      {
+        "role": "button",
+        "name": "Collapse sidebar"
+      }
+    ]
+  },
+  "p-nav-compact": {
+    "design": "p-nav-compact",
+    "kind": "desktop",
+    "route": "/assistant",
+    "scenario": "today",
+    "window": {
+      "width": 900,
+      "height": 640
+    },
+    "showTitlebar": true
+  },
+  "p-nav-tasks-side": {
+    "design": "p-nav-tasks-side",
+    "kind": "desktop",
+    "route": "/tasks",
+    "scenario": "today",
+    "window": {
+      "width": 1280,
+      "height": 760
+    },
+    "showTitlebar": true,
+    "init": "localStorage.setItem('orbyn-planner.prefs', JSON.stringify({sidebarPages:['/assistant','/tasks','/projects']}))"
+  },
+  "p-nav-settings": {
+    "design": "p-nav-settings",
+    "kind": "desktop",
+    "route": "/settings",
+    "scenario": "settings",
+    "window": {
+      "width": 1280,
+      "height": 760
+    },
+    "showTitlebar": true
+  },
   "nf-today": {
     "design": "nf-today",
     "designPage": "native",
