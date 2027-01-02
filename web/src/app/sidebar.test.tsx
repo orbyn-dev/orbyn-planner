@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadSettingsPage } from "../features/settings";
 import { App } from "./App";
 import { holdMemoryOnly } from "../lib/browserStorage";
 import { getSidebarSnapshot } from "./sidebarControls";
@@ -37,6 +38,23 @@ async function collapse() {
 }
 
 describe("desktop shell: top-row toggle and 48 px rail", () => {
+  it("hides Navigation on phones and keeps the phone tabs and menu independent", async () => {
+    await loadSettingsPage();
+    window.history.replaceState(null, "", "/settings");
+    render(<App />);
+    await userEvent.click(within(await screen.findByRole("radiogroup", { name: "Where Today appears" })).getByRole("radio", { name: "Sidebar" }));
+    act(() => setDesktop(false));
+    expect(screen.queryByText("Navigation")).toBeNull();
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    const tabs = within(screen.getByRole("navigation", { name: "Tabs" }));
+    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Today", "Tasks", "Calendar", "Lists"]);
+    expect(tabs.getByRole("button", { name: "Search" })).toBeInTheDocument();
+    await userEvent.click(tabs.getByRole("link", { name: "Today" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
+    const menu = within(screen.getByRole("dialog", { name: "Menu" }));
+    expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["Notifications", "Assistant", "Projects", "Progress", "Settings"]);
+  });
+
   it("moves the sidebar toggle out of the sidebar into the top row and collapses persistently", async () => {
     render(<App />);
     const header = screen.getByRole("banner", { name: "Window" });
