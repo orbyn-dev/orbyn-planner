@@ -111,10 +111,17 @@ button { cursor: pointer; }
 .pm-seg button { height: var(--sp-24); padding: 0 var(--sp-8); border: 0; border-radius: var(--r-6); background: transparent; color: var(--t3); font-size: var(--fs-12); }
 .pm-seg button:hover { color: var(--t1); }
 .pm-seg button[aria-checked="true"] { background: var(--sel); color: var(--t1); font-weight: var(--fw-medium); }
-/* Compact: only the current tab keeps its name. The window's smallest width is 900 px, where the mark gives way to the controls. */
+.shell-tabs[data-compact] .shell-tab:not([aria-current]) .lbl { display: none; }
+.shell-tabs[data-compact] .shell-tab:not([aria-current]) { padding-inline: var(--sp-9); }
+:is(.desktop-titlebar, .topbar):has(.shell-tabs[data-dense]) .ghost:has(.ic) { font-size: 0; gap: 0; padding: 0; width: var(--sp-28); }
+:is(.desktop-titlebar, .topbar):has(.shell-tabs[data-dense]) .shell-brand { padding: 0; }
+:is(.desktop-titlebar, .topbar) .shell-tabs[data-dense] .shell-tab { padding-inline: var(--sp-3); gap: var(--sp-3); }
+
+/* Keep four names unless a warning or page action needs their space. */
 @media (max-width: 1239px) {
-  .shell-tab:not([aria-current]) { padding: 0 var(--sp-9); }
-  .shell-tab:not([aria-current]) .lbl, .shell-profile .lbl { display: none; }
+  .shell-profile .lbl { display: none; }
+  :where(.shell-tabs:has(> :nth-child(5))) .shell-tab:not([aria-current]) { padding-inline: var(--sp-9); }
+  :where(.shell-tabs:has(> :nth-child(5))) .shell-tab:not([aria-current]) .lbl { display: none; }
 }
 @media (max-width: 980px) {
   .shell-brand { display: none; }
@@ -135,6 +142,16 @@ button { cursor: pointer; }
 .side[data-expanded="false"] { padding: var(--sp-8) var(--sp-6) var(--sp-10); }
 .side-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0 calc(var(--sp-10) * -1); padding: 0 var(--sp-10) var(--sp-8); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
 .side .side-new { font-size: var(--fs-14); justify-content: flex-start; flex: none; gap: var(--sp-9); width: 100%; height: var(--sp-32); padding: 0 var(--sp-8); border-radius: var(--r-8); }
+.side-pages { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); }
+.side[data-expanded="true"] .side-pages { padding-top: var(--sp-6); }
+.side-pages .nav { position: relative; }
+.side-pages .nav:focus-visible { outline-offset: calc(-1 * var(--sp-2)); }
+.side .side-pages .nav[aria-current] { color: var(--t1); background: var(--sel); }
+.side .side-pages .nav[aria-current] .ic { color: var(--t1); }
+.side[data-expanded="false"] .side-pages .n {
+  position: absolute; top: var(--sp-1); right: var(--sp-1); min-width: var(--sp-15); height: var(--sp-15); padding: 0 var(--sp-3);
+  border-radius: var(--r-8); background: var(--bg); font-size: var(--fs-11); line-height: var(--sp-15); text-align: center;
+}
 .side-new kbd { margin-left: auto; font-family: var(--mono); font-size: var(--fs-12); opacity: .7; }
 .side-group { display: flex; flex-direction: column; gap: var(--sp-2); }
 .side-group .grp { font-size: var(--fs-13); padding: var(--sp-16) var(--sp-8) var(--sp-6); }
@@ -2274,6 +2291,21 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .st-pad { padding: 0; }
 /* Section headings, cards and rows inside Settings */
 .st-main .bh { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); padding: var(--sp-12) 0 var(--sp-6); font-size: var(--fs-14); font-weight: var(--fw-medium); line-height: 18px; color: var(--t1); }
+.st-main .navigation-heading { align-items: center; }
+.navigation-heading button { height: var(--sp-28); padding: 0 var(--sp-10); border: 0; border-radius: var(--r-pill); background: transparent; font-size: var(--fs-13); font-weight: var(--fw-regular); color: var(--t2); }
+.navigation-heading button:hover { background: var(--raise); color: var(--t1); }
+.navigation-heading button[aria-disabled="true"] { background: transparent; color: var(--t3); cursor: default; }
+.navigation-label { display: flex; align-items: center; gap: var(--sp-10); }
+.navigation-label .ic { color: var(--t3); }
+.navigation-choice { display: flex; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--r-8); background: var(--raise); }
+.navigation-choice label {
+  position: relative; display: flex; align-items: center; height: var(--sp-26); padding: 0 var(--sp-10); border-radius: var(--r-6); color: var(--t3);
+  font-size: var(--fs-13); white-space: nowrap; transition: background-color var(--m-fast) var(--m-io), color var(--m-fast) var(--m-io);
+}
+.navigation-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.navigation-choice label:hover { color: var(--t1); }
+.navigation-choice label:has(:checked) { background: var(--sel); color: var(--t1); font-weight: var(--fw-medium); box-shadow: inset 0 0 0 var(--bw) var(--line2); }
+.navigation-choice label:has(:focus-visible) { outline: var(--bw-2) solid var(--t1); outline-offset: var(--sp-2); }
 .st-main .bh > span { font-size: var(--fs-13); font-weight: var(--fw-regular); color: var(--t3); }
 .st-main .bh b { font-weight: var(--fw-medium); font-size: var(--fs-14); }
 .st-main .card { background: var(--raise); border: 0; border-radius: var(--r-12); padding: 0 var(--sp-14); gap: 0; }
@@ -2943,7 +2975,8 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-body { display: flex; min-height: 0; flex: 1; position: relative; }
 .ap-chat, .ap-thread, .ap-center { min-width: 0; min-height: 0; display: flex; flex: 1; flex-direction: column; }
 .ap-chat { padding: var(--sp-16) var(--sp-24); gap: var(--sp-12); }
-.ap-thread { position: relative; overflow: auto; line-height: 1.5; overflow-wrap: anywhere; }
+/* The scroll bar sits in the chat's side padding, clear of right-aligned numbers. */
+.ap-thread { position: relative; overflow: auto; margin-right: calc(var(--sp-24) * -1); padding-right: var(--sp-24); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; line-height: 1.5; overflow-wrap: anywhere; }
 .ap-thread > :not(.ap-center) { flex: none; }
 .ap-center { align-items: center; justify-content: safe center; gap: var(--sp-12); min-height: min-content; }
 .ap-center .ghost { min-height: var(--sp-36); padding: 0 var(--sp-16); }
@@ -3037,6 +3070,7 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
   .assistant :is(button, .ap-reminder, input:not(.check)) { min-height: var(--sp-44); min-width: var(--sp-44); }
   .ap-summary { min-height: var(--sp-44); }
   .ap-chat { padding: var(--sp-8) var(--sp-12); }
+  .ap-thread { margin-right: calc(var(--sp-12) * -1); padding-right: var(--sp-12); }
   .ap-plan, .ap-card footer { flex-wrap: wrap; }
   .ap-actions { gap: var(--sp-4); }
   .ap-review .ledger-row { row-gap: 0; }

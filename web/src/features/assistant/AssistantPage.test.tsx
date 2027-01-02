@@ -403,7 +403,8 @@ it("deletes all chats only after asking", async () => {
   fireEvent.click(remove);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(remove).toBeDisabled());
-  navigate("Assistant");
+  fireEvent.click(button("Back to the main navigation"));
+  expect(screen.getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByPlaceholderText(prompt);
   menu();
   expect(chats().getByText("No chats yet.")).toBeVisible();

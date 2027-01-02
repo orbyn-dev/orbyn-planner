@@ -39,7 +39,7 @@ function registerApp() {
 function publish(over: Partial<ShellChromeSnapshot> = {}) {
   const snapshot: ShellChromeSnapshot = {
     sync: { status: { kind: "local" }, retry: vi.fn(), waiting: [] }, action: null, path: "/today", navigate: vi.fn(), due: 0, unread: 0,
-    openSearch: vi.fn(), account: null, signIn: vi.fn(), ...over,
+    openSearch: vi.fn(), account: null, signIn: vi.fn(), sidebarPages: [], ...over,
   };
   const entry = registerShellChrome(snapshot);
   cleanups.push(entry.unregister);

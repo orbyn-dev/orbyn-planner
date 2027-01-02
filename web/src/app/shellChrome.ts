@@ -1,3 +1,4 @@
+import type { MovablePage } from "../core/navigation";
 import type { SyncStatus, WaitingChange } from "../features/sync";
 import type { PageAction } from "../ui/product/PageAction";
 
@@ -12,6 +13,7 @@ export interface ShellChromeSync {
 export interface ShellChromeSnapshot {
   sync: ShellChromeSync;
   action: PageAction | null;
+  sidebarPages: readonly MovablePage[];
   path: string;
   navigate: (to: string) => void;
   /** Tasks due today or earlier, beside the Tasks tab. */
@@ -39,7 +41,8 @@ function sameSync(a: ShellChromeSync, b: ShellChromeSync): boolean {
 }
 
 const same = (a: ShellChromeSnapshot, b: ShellChromeSnapshot): boolean =>
-  sameSync(a.sync, b.sync) && a.action === b.action && a.path === b.path && a.navigate === b.navigate && a.due === b.due && a.unread === b.unread
+  a.sidebarPages.length === b.sidebarPages.length && a.sidebarPages.every((page, i) => page === b.sidebarPages[i])
+  && sameSync(a.sync, b.sync) && a.action === b.action && a.path === b.path && a.navigate === b.navigate && a.due === b.due && a.unread === b.unread
   && a.openSearch === b.openSearch && a.signIn === b.signIn && a.account?.name === b.account?.name && a.account?.email === b.account?.email;
 
 let owner: symbol | null = null;
