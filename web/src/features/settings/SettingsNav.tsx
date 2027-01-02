@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { hasMacShortcuts } from "../../state/shortcuts";
+import { useOwnerAccount } from "../../state/store";
 import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
 import { Icon } from "../../ui/primitives/Icon";
 import type { IconName } from "../../ui/primitives/icons";
@@ -47,7 +48,10 @@ export function useSettingsNav(): SettingsNavState {
   const [wanted] = useState(peekSettingsTarget);
   const [category, setCategory] = useState<SettingsCategory>(() => openingCategory(wanted));
   useEffect(() => { if (!shared) consumeSettingsTarget(wanted); }, [shared, wanted]);
-  return shared ?? { category, setCategory, inSidebar: false, wanted };
+  const nav = shared ?? { category, setCategory, inSidebar: false, wanted };
+  // The desktop owner keeps account management in its own window.
+  const openOwnerAccount = useOwnerAccount();
+  return openOwnerAccount ? { ...nav, setCategory: (name) => name === "Account" ? openOwnerAccount() : nav.setCategory(name) } : nav;
 }
 
 /** Planner Designs settings-in-sidebar: replaces the desktop sidebar while keeping the top tabs available. */

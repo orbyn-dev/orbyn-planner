@@ -82,12 +82,25 @@ describe("Tasks page", () => {
   it("drops a toast without Undo after four seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { field } = await openTasks();
-    await add(field, "short lived");
+    await act(async () => { await add(field, "short lived"); });
     expect(document.querySelector(".toast-live")).toHaveTextContent("Added");
     await act(async () => {
       vi.advanceTimersByTime(TOAST_MS + 300);
     });
     expect(screen.queryByText(/Added/)).not.toBeInTheDocument();
+  });
+
+  it("does not announce an optimistic task as added after a storage refusal", async () => {
+    const { field, store } = await openTasks();
+    await store.flush();
+    const refusal = vi.spyOn(MemoryPersistence.prototype, "apply").mockRejectedValueOnce(new DOMException("full", "QuotaExceededError"));
+    try {
+      await act(async () => { await add(field, "unsaved"); await store.flush(); });
+      expect(store.getState().persistence.status).toBe("failed");
+      expect(screen.queryByText(/Added/)).not.toBeInTheDocument();
+    } finally {
+      refusal.mockRestore();
+    }
   });
 
   it("filters by due date and by list", async () => {

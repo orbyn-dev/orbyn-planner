@@ -1,0 +1,20 @@
+[package]
+name = "orbyn-planner-mcp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[features]
+owner-package = ["planner-bridge/packaged"]
+
+[dev-dependencies]
+planner-bridge = { path = "../bridge", features = ["test-fixtures"] }
+
+[dependencies]
+planner-bridge = { path = "../bridge" }
+rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-io"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

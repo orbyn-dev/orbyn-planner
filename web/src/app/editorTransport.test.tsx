@@ -25,6 +25,7 @@ async function fixture() {
   let reply: ((value: unknown) => void) | undefined;
   let queued: unknown;
   let chunks = 0;
+  let releases = 0, refuseReleases = 0;
   const invoke: Invoke = async (_, { message }) => {
     const req = JSON.parse(JSON.stringify(message.request));
     switch (req.op) {
@@ -38,8 +39,12 @@ async function fixture() {
         return { session, binding };
       case "live": return !released && req.id === id;
       case "closing": return closing;
-      case "abort_open":
-      case "release": released = true; return;
+      case "release":
+        releases++;
+        if (refuseReleases > 0) { refuseReleases--; throw new Error("lost"); }
+        released = true;
+        return;
+      case "abort_open": released = true; return;
       case "call": {
         if (req.session !== session || released || reply) throw new Error("Invalid call");
         if (invalidate && req.body.method === "more") identity = "changed";
@@ -66,7 +71,8 @@ async function fixture() {
   });
   await call("pair", { lists: ["inbox"], calendars: [], write: true, expires: Date.now() + 60_000 });
   const open = async () => (await openEditor(invoke))!;
-  return { host, call, open, chunks: () => chunks, invalidateNextChunk: () => { invalidate = true; },
+  return { host, call, open, chunks: () => chunks, releases: () => releases, released: () => released,
+    loseRelease: () => { refuseReleases = 1; closing = true; }, invalidateNextChunk: () => { invalidate = true; },
     async close(editor: Awaited<ReturnType<typeof open>>) {
       closing = true;
       await editor.poll();
@@ -286,5 +292,21 @@ it("returns the committed booking even if the next delta read fails", async () =
     } finally { spy.mockRestore(); }
     expect(e.store.getState().events).toHaveLength(1);
     await f.close(e);
+  } finally { await f.stop(); }
+});
+
+it("asks to be released again when the first request is lost, without reopening the editor", async () => {
+  const f = await fixture();
+  try {
+    const e = await f.open();
+    e.store.addTask({ title: "Saved before closing" });
+    f.loseRelease();
+    await e.poll();
+    expect([f.releases(), f.released()]).toEqual([1, false]);
+    await vi.waitFor(() => expect(f.released()).toBe(true), { timeout: 5000 });
+    expect(f.releases()).toBe(2);
+    expect(await f.call("task.search", {})).toMatchObject({ tasks: [{ title: "Saved before closing" }] });
+    await new Promise(resolve => setTimeout(resolve, 700));
+    expect(f.releases()).toBe(2);
   } finally { await f.stop(); }
 });

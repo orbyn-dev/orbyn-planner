@@ -3,7 +3,7 @@ import { repeatFields } from "./eventRecord";
 import { inOrder, keyBetween } from "./order";
 import type { Patch } from "./outbox";
 import { MAX_TAGS_PER_TASK, sectionFields, storedOf, TAG_PREFIX } from "./records";
-import { DAYS, validate, type Repeat } from "./repeat";
+import { DAYS, isOccurrence, validate, type Repeat } from "./repeat";
 import { completeRepeating, editTaskRepeat } from "./taskRepeat";
 import { LIST_COLOURS, PRIORITIES, type BridgeCall, type CalendarEvent, type PlannerCalendar, type ListColour, type Project, type Task, type TaskList } from "./types";
 
@@ -274,6 +274,8 @@ export function planMutation(call: BridgeCall, rights: Rights, data: Inputs, at:
           const { repeat, ...fields } = patch;
           if (repeat) validate(repeat);
           if (fields.due) date(fields.due);
+          // A task due on a day its own rule skips could not be moved or skipped afterwards.
+          if (repeat && !fields.done) check(isOccurrence(repeat, String(fields.due ?? row.due).slice(0, 10)));
           if (repeat !== undefined) Object.assign(fields, repeatFields(row.repeat, repeat));
           change(row, fields);
         },

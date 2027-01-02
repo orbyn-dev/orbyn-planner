@@ -6,7 +6,7 @@ import { LocalStore } from "../data/local/LocalStore";
 import { bootOwner } from "./ownerRuntime";
 import type { Invoke } from "./plannerBridge";
 
-it("boots the real owner with both clients absent and hands off once across a restart", async () => {
+it.each([false, true])("boots the real owner with both clients absent and hands off once across a restart (queue full: %s)", async (initiallyFull) => {
   globalThis.indexedDB = new IDBFactory();
   const seed = new LocalStore({ broadcast: false });
   await seed.ready;
@@ -17,6 +17,7 @@ it("boots the real owner with both clients absent and hands off once across a re
   vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ reminders: true }) });
   vi.stubGlobal("BroadcastChannel", undefined);
   const messages: Record<string, unknown>[] = [];
+  let full = initiallyFull;
   try {
     for (let restart = 0; restart < 2; restart++) {
       const lifetime = new AbortController();
@@ -26,14 +27,19 @@ it("boots the real owner with both clients absent and hands off once across a re
         if (message.kind === "reminders") {
           const request = message.request as Record<string, unknown>;
           messages.push(request);
+          if (request.op === "prepare" && full) return "full";
           if (request.op === "show") return "accepted";
-          if (request.op === "pull") lifetime.abort();
+          if (request.op === "pull") {
+            if (full) { full = false; return null; }
+            lifetime.abort();
+          }
         }
         return null;
       };
       await bootOwner(invoke, { request: (name, _, run) => run({ name }) }, lifetime.signal);
     }
     expect(messages.filter(m => m.op === "show")).toHaveLength(1);
+    expect(messages.findIndex(m => m.op === "show") > messages.findIndex(m => m.op === "pull")).toBe(initiallyFull);
     expect(messages.filter(m => m.op === "reset")).toHaveLength(4);
     expect(JSON.stringify(messages)).not.toContain(task.title);
     expect(JSON.stringify(messages)).not.toContain(task.id);

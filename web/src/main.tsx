@@ -42,7 +42,7 @@ async function start() {
     return;
   }
   const { bootApp } = await import("./app/bootApp");
-  bootApp(root);
+  await bootApp(root);
 }
 
 /** These two pages are not the planner, so the account gate never runs and never ends the splash: they do it. */

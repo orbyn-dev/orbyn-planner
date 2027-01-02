@@ -7,13 +7,25 @@ rust-version = "1.90"
 publish = false
 license-file = "../../LICENSE"
 
-# Its own workspace: nothing else builds this, and it builds nothing else.
+[features]
+owner-probe = ["persistent-owner"]
+persistent-owner = []
+owner-package = ["persistent-owner", "planner-bridge/packaged"]
+
 [workspace]
+members = ["bridge", "planner-mcp"]
+resolver = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "UI_Notifications", "Foundation"] }
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rand = "0.9"
+planner-bridge = { path = "bridge" }
 async-trait = "0.1"
 keyring = { version = "=3.6.3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 # The chat turn loop, pinned to one commit of orbyn-engineering. It has no network code: `assistant/transport.rs` holds that.

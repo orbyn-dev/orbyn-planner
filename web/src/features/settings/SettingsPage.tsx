@@ -2,6 +2,7 @@ import { NavigationSettings } from "./NavigationSettings";
 import { ModelSettings } from "../assistant";
 import { ConnectedApps } from "./ConnectedApps";
 import { usePlannerAccountId } from "../../state/account";
+import { useOwnerAccount } from "../../state/store";
 import { deleteAllChats, useChats } from "../../state/assistantChats";
 import { Modal } from "../../ui/primitives/Modal";
 import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
@@ -37,6 +38,7 @@ const SETTING_ROW = { height: "var(--sp-44)", borderBottom: "var(--bw) solid var
 
 export function SettingsPage() {
   const { category, setCategory, inSidebar, wanted } = useSettingsNav();
+  const openOwnerAccount = useOwnerAccount();
   const [find, setFind] = useState("");
   const choice = useSyncExternalStore(subscribeTheme, currentChoice);
   const pickedDark = useSyncExternalStore(subscribeTheme, readDarkTheme);
@@ -73,6 +75,7 @@ export function SettingsPage() {
                 className={c === category ? "ps-cat on" : "ps-cat"}
                 aria-current={c === category ? "true" : undefined}
                 onClick={() => {
+                  if (c === "Account" && openOwnerAccount) return openOwnerAccount();
                   setCategory(c);
                   setFind("");
                   setListOpen(false);

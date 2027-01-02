@@ -193,3 +193,31 @@ it("uses current occurrence, following and series rules, with atomic override mo
   await repeat("series", { stop: true });
   expect((await open()).getState().tasks.find(t => t.id === task_id)?.repeat).toBeNull();
 });
+
+it("refuses a repeat rule that skips the task's own due date", async () => {
+  const s = await open();
+  const task_id = s.addTask({ title: "Monday", due: "2028-01-03" }).id;
+  await pair(s);
+  const weekly = (day: string) => ({ frequency: "weekly", interval: 1, weekdays: [day], end: { type: "never" } });
+  const repeat = (scope: string, change: Args) => edit(s, "task.repeat", { task_id, scope, ...change });
+  await expect(repeat("series", { rule: weekly("tue") })).rejects.toMatchObject({ code: "invalid_input" });
+  expect(s.getState().tasks.find(t => t.id === task_id)).toMatchObject({ due: "2028-01-03", repeat: null });
+  await repeat("series", { rule: weekly("mon") });
+  await expect(repeat("following", { rule: weekly("tue") })).rejects.toMatchObject({ code: "invalid_input" });
+  await repeat("following", { due: "2028-01-04", rule: weekly("tue") });
+  await repeat("occurrence", { due: "2028-01-05" });
+  expect(s.getState().tasks.find(t => t.id === task_id)?.due).toBe("2028-01-11");
+});
+
+it("rejects moving an advanced series past its end without replacing the rule", async () => {
+  const s = await open();
+  const task_id = s.addTask({ title: "Two days", due: "2028-01-03" }).id;
+  await pair(s);
+  const rule = { frequency: "daily", interval: 1, weekdays: [], end: { type: "until", value: "2028-01-04" } };
+  await edit(s, "task.repeat", { task_id, scope: "series", rule });
+  await edit(s, "task.complete", { task_id, done: true });
+  await expect(edit(s, "task.repeat", { task_id, scope: "series", due: "2028-01-05" }))
+    .rejects.toMatchObject({ code: "invalid_input" });
+  expect(s.getState().tasks.find(t => t.id === task_id)?.due).toBe("2028-01-04");
+  await edit(s, "task.repeat", { task_id, scope: "occurrence", due: "2028-01-05" });
+});

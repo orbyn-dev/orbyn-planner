@@ -30,8 +30,8 @@ export function QuickAddField({ listId, example = "Call Sam tomorrow 3pm #work !
       onSubmit={(event) => {
         event.preventDefault();
         if (!typed) return;
-        const task = store.addTask({ title: parsed.title, due: parsed.due, listId: parsed.listId ?? listId, priority: parsed.priority, repeat: parsed.repeat });
-        ui.showToast(`Added “${task.title}”`);
+        const added = store.commands.ui.create({ title: parsed.title, due: parsed.due, listId: parsed.listId ?? listId, priority: parsed.priority, repeat: parsed.repeat });
+        void added.then(task => { if (task) ui.showToast(`Added “${task.title}”`); });
         setText("");
       }}
     >

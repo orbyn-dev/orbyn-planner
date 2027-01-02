@@ -14,6 +14,9 @@ import { ACCOUNT, PINNED_NOW, seed, type Scenario } from "./fixture";
 import { deletedAccount } from "../../src/data/account/deletedAccount";
 import { plannerFor } from "../../src/data/local/planners";
 import { AuthProvider } from "../../src/state/account";
+import { PROGRESS_NOW, progressData } from "./progress";
+import { dayPlanKey } from "../../src/state/dayPlanStorage";
+import { engineeringKey } from "../../src/state/engineeringStorage";
 import { StartOver } from "../../src/features/account";
 
 export interface MatchOptions {
@@ -44,10 +47,14 @@ export interface MatchOptions {
   deviceData?: Scenario;
   /** Render a shipped auth component that needs an auth state the app cannot reach in one page load (nf-auth-start-over). */
   preview?: "start-over";
+  /** Progress only: "closed" answers as if Engineering is not running, "none" leaves it unconnected. */
+  engineering?: string;
 }
 
+const pinnedFor = (scenario: Scenario) => scenario === "progress" ? PROGRESS_NOW : PINNED_NOW;
+
 /** An in-memory planner with one scenario seeded and every change acknowledged, so the screen shows a settled planner. Nothing is stored or sent. */
-export async function seededStore(scenario: Scenario, pinned: string = PINNED_NOW, persistFail = false): Promise<LocalStore> {
+export async function seededStore(scenario: Scenario, pinned: string = pinnedFor(scenario), persistFail = false): Promise<LocalStore> {
   let n = 0;
   const memory = new MemoryPersistence();
   const store = new LocalStore({
@@ -68,7 +75,11 @@ export async function seededStore(scenario: Scenario, pinned: string = PINNED_NO
 }
 
 /** Renders the planner (no accounts, no engine) on a seeded store at the pinned time. */
-export async function mountMatch(root: Root, { scenario, route, theme, now = PINNED_NOW, account = true, loading = false, task, persist, protection = false, readReminder, permission, deleted = false, deviceData, pendingProtection, preview }: MatchOptions): Promise<void> {
+export async function mountMatch(root: Root, { scenario, route, theme, now = pinnedFor(scenario), account = true, loading = false, task, persist, protection = false, readReminder, permission, deleted = false, deviceData, pendingProtection, preview, engineering }: MatchOptions): Promise<void> {
+  // A device sample is written to this address's real device planner, so the made-up day may not be one or sit beside one.
+  if (deviceData === "progress" || (scenario === "progress" && (deviceData || account !== true))) {
+    throw new Error("The progress scenario runs only in memory, with the pretend account");
+  }
   const seeded = await seededStore(scenario, now, persist === "fail");
   const openTaskId = task === undefined ? null : task === "missing" ? "missing-task" : (seeded.getState().tasks.find((t) => t.title === task)?.id ?? "missing-task");
   // A loading frame shows the planner before its data is here: the same store, reporting that it is not ready (one object, so React sees a stable snapshot).
@@ -109,6 +120,24 @@ export async function mountMatch(root: Root, { scenario, route, theme, now = PIN
       const at = found ? reminderTime(found) : null;
       if (found && at) localStorage.setItem(readKey(accountId), JSON.stringify([`reminder:${found.id}|${at.getTime()}`]));
     }
+  }
+  if (scenario === "progress") {
+    if (!accountId) throw new Error("The pretend account is not signed in");
+    const data = progressData(seeded);
+    localStorage.setItem(dayPlanKey(accountId), JSON.stringify(data.days));
+    if (engineering === "none") localStorage.removeItem(engineeringKey(accountId));
+    else localStorage.setItem(engineeringKey(accountId), JSON.stringify(data.engineering));
+    // Progress reads Engineering only in the desktop app. This stands in for its shell and answers from the sample.
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {
+      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+      transformCallback: () => 0,
+      invoke: async (command: string) => {
+        if (command === "planner_bridge") return false; // no connector mailbox
+        if (command !== "engineering_snapshot") return null;
+        if (engineering === "closed") throw "closed";
+        return data.engineering.snapshot;
+      },
+    } });
   }
   if (deleted) {
     deletedAccount.set({ accountId: session?.accountId ?? "00000000-0000-4000-8000-0000000000a1", email: ACCOUNT.email, deletedAt: "2026-11-14T00:00:00.000Z", phase: "choose", hadCopy: true, file: null });

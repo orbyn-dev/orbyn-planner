@@ -1,8 +1,9 @@
 // @vitest-environment node
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mutation } from "./bridge";
+import { remove, write } from "./dayRecords";
 import { LocalStore } from "./LocalStore";
 import { mountPlannerBridge } from "../../app/plannerBridge";
 import type { BridgeCall } from "../../core/planner/types";
@@ -166,4 +167,167 @@ it("routes the mounted mailbox through durable commands and stops on teardown", 
   stop?.();
   expect(responses).toMatchObject([{ paired: true }, { local: "saved" }, { tasks: [{ title: "Release" }] }]);
   expect((await open()).getState().tasks).toHaveLength(1);
+});
+
+it("continues after an idle poll but stops when the desktop mailbox is unavailable", async () => {
+  const invoke = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(false)
+    .mockRejectedValue(new Error("unexpected extra poll"));
+  const dispatch = vi.fn();
+  const failed = vi.fn();
+  const stop = mountPlannerBridge({ dispatch }, { invoke }, failed);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  stop?.();
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it("reports progress for granted lists only", async () => {
+  const now = new Date(2026, 11, 29, 16, 40);
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 28, 9) });
+  const s = await open();
+  const work = s.addList("Work", "c1");
+  const shared = s.addTask({ title: "Shared", due: "2026-12-29" });
+  const open1 = s.addTask({ title: "Left", due: "2026-12-29" });
+  const secret = s.addTask({ title: "Private", due: "2026-12-29", listId: work.id });
+  const dropped = s.addTask({ title: "Dropped", due: "2026-12-29" });
+  // A task made and dropped on the same day was never planned, so this one is a day old.
+  vi.setSystemTime(now);
+  s.setDone(shared.id, true);
+  s.setDone(secret.id, true);
+  s.deleteTask(dropped.id);
+  await s.flush();
+  const item = (t: { id: string; title: string }) => ({ taskId: t.id, title: t.title, projectId: null, addedAt: now.toISOString() });
+  const days = [
+    { day: "2026-12-29", items: [item(dropped), item(secret)], closed: null },
+    { day: "2026-12-28", items: [item(shared), item(secret)], counted: [secret.id], closed: { planned: 2, done: 1 } },
+    { day: "2026-12-27", items: [item(shared), item(secret)], closed: { planned: 2, done: 2 } },
+    { day: "2026-12-26", items: [], closed: { planned: 0, done: 0 } },
+  ];
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "orbyn-planner.day-plan.local" ? JSON.stringify(days) : null });
+  try {
+    await run(s, pair(false));
+    const reply = await run(s, envelope("progress.get")) as Record<string, unknown>;
+    expect(reply).toMatchObject({
+      today: { day: "2026-12-29", planned: 3, done: 1, left: 2, done_outside_plan: [] },
+      week: [
+        { day: "2026-12-29", planned: 3, done: 1, left: 2 },
+        { day: "2026-12-28", planned: 1, done: 0, left: 1 },
+        { day: "2026-12-27", planned: null, done: null, left: null },
+        { day: "2026-12-26", planned: 0, done: 0, left: 0 },
+        { day: "2026-12-25", planned: null }, { day: "2026-12-24" }, { day: "2026-12-23" },
+      ],
+    });
+    expect((reply.today as { tasks: unknown[] }).tasks).toMatchObject([
+      { task_id: open1.id, state: "open" }, { task_id: dropped.id, state: "dropped" }, { task_id: shared.id, state: "done" }]);
+    expect(JSON.stringify(reply)).not.toContain("Private");
+    expect(JSON.stringify(reply)).not.toContain(secret.id);
+    await expect(run(s, envelope("progress.get", { day: "2026-12-28" }))).rejects.toMatchObject({ code: "invalid_input" });
+    await run(s, envelope("revoke"));
+    await expect(run(s, envelope("progress.get"))).rejects.toMatchObject({ code: "grant_revoked" });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("stops on an answer that is not a job, and an instant empty answer leaves the page responsive", async () => {
+  const dispatch = vi.fn();
+  for (const reply of [undefined, { version: 1 }]) {
+    const invoke = vi.fn().mockResolvedValue(reply);
+    const failed = vi.fn();
+    mountPlannerBridge({ dispatch }, { invoke }, failed);
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+    expect(invoke).toHaveBeenCalledOnce();
+  }
+  const invoke = vi.fn().mockResolvedValue(null);
+  const stop = mountPlannerBridge({ dispatch }, { invoke })!;
+  await new Promise(resolve => setTimeout(resolve, 20)); // never returns if the poll only queues microtasks
+  stop();
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+describe("progress history", () => {
+  const now = new Date(2026, 11, 29, 16, 40);
+  let kept: Map<string, string>;
+  let full: boolean;
+  const key = "orbyn-planner.day-plan.local";
+  const item = (t: { id: string; title: string }, listId?: string) =>
+    ({ taskId: t.id, title: t.title, projectId: null, addedAt: now.toISOString(), ...(listId ? { listId } : {}) });
+  const progress = (s: LocalStore) => run(s, envelope("progress.get")) as Promise<{
+    today: { planned: number; left: number; tasks: unknown[] }; week: { planned: number | null; done: number | null }[] }>;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    kept = new Map();
+    full = false;
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => { if (full) throw new DOMException("full", "QuotaExceededError"); kept.set(k, v); },
+      removeItem: (k: string) => kept.delete(k),
+    });
+  });
+  afterEach(() => {
+    remove(key);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it.each(["with its list", "from before lists were kept"])("never shares a title recorded in a private list, %s", async (kind) => {
+    // A task created and deleted today disappears even without the list filter.
+    vi.setSystemTime(new Date(2026, 11, 28, 16, 40));
+    const s = await open();
+    const work = s.addList("Work", "c1");
+    const task = s.addTask({ title: "Confidential acquisition", due: "2026-12-29", listId: work.id });
+    vi.setSystemTime(now);
+    kept.set(key, JSON.stringify([{ day: "2026-12-29", items: [item(task, kind === "with its list" ? work.id : undefined)], closed: null }]));
+    s.updateTask(task.id, { title: "Follow up", listId: "inbox" });
+    s.deleteTask(task.id);
+    await s.flush();
+    await run(s, pair(false));
+    const reply = await progress(s);
+    expect(JSON.stringify(reply)).not.toContain("Confidential");
+    expect(reply.today.tasks).toEqual(kind === "with its list" ? [] : [
+      expect.objectContaining({ title: "Follow up", state: "dropped" }),
+    ]);
+  });
+
+  it("keeps a granted day after its tasks are removed for good, and tells other grants nothing", async () => {
+    const s = await open();
+    const work = s.addList("Work", "c1");
+    await s.flush();
+    const gone = { id: "gone", title: "Purged" };
+    kept.set(key, JSON.stringify([
+      { day: "2026-12-29", items: [item(gone, work.id)], closed: null },
+      { day: "2026-12-28", items: [item(gone, work.id)], counted: ["gone"], closed: { planned: 1, done: 1 } }]));
+    await run(s, { ...pair(false), args: { ...pair(false).args, lists: ["inbox", work.id] } });
+    const all = await progress(s);
+    expect(all.today).toMatchObject({ planned: 1, left: 1, tasks: [{ title: "Purged", state: "dropped" }] });
+    expect(all.week[1]).toMatchObject({ planned: 1, done: 1 });
+    await run(s, pair(false));
+    const some = await progress(s);
+    expect(some.today).toMatchObject({ planned: 0, tasks: [] });
+    expect(some.week[1]).toMatchObject({ planned: 0, done: 0 });
+    expect(JSON.stringify(some)).not.toMatch(/Purged|gone/);
+  });
+
+  it("counts a record the page could not save", async () => {
+    const s = await open();
+    const task = s.addTask({ title: "Moved", due: "2026-12-29" });
+    full = true;
+    write(key, JSON.stringify([{ day: "2026-12-29", items: [item(task, "inbox")], closed: null }]));
+    s.updateTask(task.id, { due: "2026-12-30" });
+    await s.flush();
+    await run(s, pair(false));
+    expect((await progress(s)).today).toMatchObject({ planned: 1, left: 1, tasks: [{ state: "moved" }] });
+  });
+
+  it("does not change when only a private list changes", async () => {
+    const s = await open();
+    const work = s.addList("Work", "c1");
+    await s.flush();
+    await run(s, pair(false));
+    const before = JSON.stringify(await progress(s));
+    s.addTask({ title: "Private", due: "2026-12-29", listId: work.id });
+    await s.flush();
+    expect(JSON.stringify(await progress(s))).toBe(before);
+  });
 });

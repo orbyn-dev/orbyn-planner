@@ -174,7 +174,7 @@ function Panel({ task }: { task: Task }) {
         }} />
         <PriorityRow value={task.priority} onChange={(priority) => store.updateTask(task.id, { priority })} />
         <RepeatRow rule={task.repeat?.repeat ?? null} start={dayValue || today} onChange={(rule) => edit({ repeat: rule })} />
-        <ReminderRow value={task.reminder} onChange={(reminder) => store.updateTask(task.id, { reminder })} />
+        <ReminderRow value={task.reminder} onChange={(reminder) => store.commands.ui.setReminder(task.id, reminder)} />
         <StatusRow task={task} onChange={(status) => store.updateTask(task.id, { status })} />
         {task.reminder !== null && !task.due && <p className="t3 hint">Set a due date to get this reminder.</p>}
         {projects.length > 0 && (
@@ -231,11 +231,7 @@ function Panel({ task }: { task: Task }) {
               className="check"
               checked={item.done}
               aria-label={item.title}
-              onChange={(e) =>
-                store.updateTask(task.id, {
-                  checklist: task.checklist.map((c) => (c.id === item.id ? { ...c, done: e.target.checked } : c)),
-                })
-              }
+              onChange={(e) => store.commands.ui.complete(task.id, item.id, e.target.checked)}
             />
             <span className="what">{item.title}</span>
             <button
@@ -340,10 +336,11 @@ export function TaskPanelState({ taskId, ready }: { taskId: string; ready: boole
 }
 
 export function TaskPanel() {
+  const { commands } = useStore();
   const tasks = usePlannerSelector((state) => state.tasks);
   const ready = usePlannerSelector((state) => state.ready);
   const { taskId } = useUi();
-  const task = tasks.find((t) => t.id === taskId && t.deletedAt === null);
+  const task = commands.ui.get(tasks, taskId);
   if (task && ready) return <Panel key={task.id} task={task} />;
   return taskId === null ? null : <TaskPanelState taskId={taskId} ready={ready} />;
 }

@@ -1,6 +1,7 @@
 // DEVELOPMENT AND TESTS ONLY. This folder is never imported by src/ and never reaches a production or staging build
 // (tools/match/guard.test.ts builds both and fails if anything here, or any sample string below, is in the output).
 // It never touches an account or the engine: it seeds an in-memory planner and nothing else. Read docs/match-kit.md.
+import { PROGRESS_PROJECTS, seedProgress } from "./progress";
 import type { ListColour, PlannerStore } from "../../src/core/planner/types";
 
 /** Sat 7 Nov 2026, 08:30 UTC: the day every design frame is drawn on. */
@@ -59,6 +60,7 @@ export const SCENARIOS = [
   "calendar-empty",
   "today-event-panel",
   "lists-groceries",
+  "progress",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -187,6 +189,7 @@ function homeRenovation(store: PlannerStore): string {
 export function seed(store: PlannerStore, scenario: Scenario): void {
   // A first launch has nothing in it: the Inbox and the Personal calendar every planner starts with.
   if (scenario === "first-run" || scenario === "projects-empty") return;
+  if (scenario === "progress") return seedProgress(store);
   if (scenario === "device-offer") {
     // The device-data offer sample: 3 tasks, 2 events and 1 project made on this device before signing in.
     store.addCalendar("Personal", "c3");
@@ -607,7 +610,8 @@ export function sampleStrings(store: PlannerStore): string[] {
     ...s.tasks.map((t) => t.title),
     ...s.events.map((e) => e.title),
     ...s.events.flatMap((e) => [e.place, ...e.people.map((p) => p.email)]),
-    ...s.projects.map((p) => p.name),
+    // The app names its own family of apps, so those project names prove nothing.
+    ...s.projects.map((p) => p.name).filter((name) => !PROGRESS_PROJECTS.includes(name)),
     ...Object.values(PEOPLE),
     ACCOUNT.name,
     ACCOUNT.password,

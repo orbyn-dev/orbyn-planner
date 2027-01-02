@@ -134,7 +134,7 @@ export class LocalStore implements PlannerStore {
         this.requireProfile(call.profile);
         if (call.profile !== "device" && !loginBinding) throw new CommandError("grant_revoked");
         if (!(this.persistence instanceof IdbPersistence)) throw new CommandError("unavailable");
-        if (["reminder.status", "reminder.snooze", "reminder.dismiss", "event.get", "plan.preview", "task.get", "task.search", "organization.get", "pair", "revoke"].includes(call.action)) {
+        if (["reminder.status", "reminder.snooze", "reminder.dismiss", "event.get", "plan.preview", "task.get", "task.search", "organization.get", "progress.get", "pair", "revoke"].includes(call.action)) {
           await this.flush();
           this.requireProfile(call.profile);
           const result = await this.persistence.bridge(call, signal, loginBinding);
