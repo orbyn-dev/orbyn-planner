@@ -1,12 +1,10 @@
 import type { DayRecord } from "../core/planner/dayLedger";
 import { addDays, dateKey } from "../core/planner/dates";
-import { dayPlanKey, parse } from "../data/local/dayRecords";
-import { browserStorage } from "../lib/browserStorage";
+import { dayPlanKey, load, parse, remove, write } from "../data/local/dayRecords";
 
-export { dayPlanKey, parse };
+export { dayPlanKey, load, parse };
 export const KEEP_DAYS = 35;
 
-const unsaved = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 export function subscribe(listener: () => void): () => void {
@@ -21,14 +19,6 @@ export function subscribe(listener: () => void): () => void {
   };
 }
 
-export function load(key: string): string | null {
-  try {
-    return unsaved.get(key) ?? browserStorage.get(key);
-  } catch {
-    return null;
-  }
-}
-
 export function recent(records: DayRecord[], now: Date): DayRecord[] {
   const oldest = dateKey(addDays(now, 1 - KEEP_DAYS));
   return records.filter((record) => record.day >= oldest).sort((a, b) => b.day.localeCompare(a.day)).slice(0, KEEP_DAYS);
@@ -37,23 +27,12 @@ export function recent(records: DayRecord[], now: Date): DayRecord[] {
 export function save(key: string, records: DayRecord[], previous: string | null): void {
   const value = JSON.stringify(records);
   if (value === previous) return;
-  try {
-    browserStorage.set(key, value);
-    unsaved.delete(key);
-  } catch {
-    unsaved.set(key, value);
-  }
+  write(key, value);
   listeners.forEach((listener) => listener());
 }
 
 export function forgetDayPlan(accountId: string | null): void {
-  const key = dayPlanKey(accountId);
-  unsaved.delete(key);
-  try {
-    browserStorage.remove(key);
-  } catch {
-    // Storage is unavailable.
-  }
+  remove(dayPlanKey(accountId));
   listeners.forEach((listener) => listener());
 }
 

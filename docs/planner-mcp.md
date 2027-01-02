@@ -46,7 +46,7 @@ All tool names start with `orbyn_planner_`. Unknown properties are refused at th
 | `task_duplicate` | `task_id` and destination `list_id`. Returns the new task ID. |
 | `task_trash` | `task_id`. Moves a live task to trash and detaches its live occurrence copies. |
 | `task_restore` | Known trashed `task_id`. Restores at project root if the section is gone. |
-| `task_repeat` | `task_id`, `scope` and a new `due`, `rule` or `stop: true`. |
+| `task_repeat` | `task_id`, `scope` and a new `due`, `rule` or `stop: true`. A new rule must include the task's due date. |
 | `checklist_change` | `task_id` and `change` with kind `add`, `move` or `remove`. |
 | `list_save` | `list_id` and a new `name` or `colour`. Inbox is protected. Omit ID and supply both fields to create. |
 | `project_save` | `project_id` and any of `name`, `colour`, `goal` (day or null), `archived`. Omit ID and supply name and colour to create. |
@@ -67,7 +67,7 @@ See [task commands](planner-commands.md) for dates, revision conflicts and durab
 
 ## Progress
 
-`progress_get` returns the same counts as the [Progress page](architecture.md#day-record-and-progress). Planned always equals done plus left, and each of today's tasks is `done`, `open`, `moved` or `dropped`. Only tasks in granted lists count, so a grant for some lists can report smaller numbers than the page. Counts are null for a day Planner kept no record of. A zero means nothing was planned. Project IDs appear only for granted projects. The reply has no Engineering threads or pull requests: a merged pull request counts once Planner has ticked its task.
+`progress_get` returns the same counts as the [Progress page](architecture.md#day-record-and-progress). Planned always equals done plus left, and each of today's tasks is `done`, `open`, `moved` or `dropped`. Only tasks in granted lists count, both now and when the day was recorded, so a grant for some lists can report smaller numbers than the page. Counts are null for a day Planner kept no record of. A zero means nothing was planned. Project IDs appear only for granted projects. The reply has no Engineering threads or pull requests: a merged pull request counts once Planner has ticked its task.
 
 ## Calendar times
 

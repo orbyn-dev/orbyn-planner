@@ -5,7 +5,8 @@ import type { Task } from "./types";
 
 export interface DayRecord {
   day: string;
-  items: { taskId: string; title: string; projectId: string | null; addedAt: string }[];
+  /** `listId` is where the task was when it was recorded, so its title is shared only with readers of that list. Older records lack it. */
+  items: { taskId: string; title: string; projectId: string | null; listId?: string; addedAt: string }[];
   /** Preserve earlier ticks when Engineering first reports a merge after midnight. */
   counted?: string[];
   closed: { planned: number; done: number } | null;
@@ -51,7 +52,7 @@ export function recordDay(prev: DayRecord | null, tasks: readonly Task[], now: D
     }
     if (!task.due || dueDayKey(task.due) !== day || items.has(task.id)) continue;
     if (task.completedAt && localDay(task.completedAt) < day) continue;
-    items.set(task.id, { taskId: task.id, title: task.title, projectId: task.projectId, addedAt });
+    items.set(task.id, { taskId: task.id, title: task.title, projectId: task.projectId, listId: task.listId, addedAt });
   }
   return { day, items: [...items.values()], closed: null };
 }

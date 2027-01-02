@@ -271,13 +271,13 @@ export async function bridgeRead(db: IDBDatabase, call: BridgeCall, signal: Abor
           cursor.onsuccess = () => {
             try {
               if (cursor.result) {
-                const t = cursor.result.value as Task;
-                if (scope.lists.includes(t.listId)) rows.push(viewOf("task", t) as Task);
+                rows.push(viewOf("task", cursor.result.value) as Task);
                 cursor.result.continue();
                 return;
               }
               const days = storedDays(profile === "device" ? null : profile);
-              result = { revision, ...progressReply(progressFor(days, rows, new Date()), scope.projects ?? []) };
+              // No revision: it moves with changes in lists this grant cannot see.
+              result = progressReply(progressFor(days, rows, scope.lists, new Date()), scope.projects ?? []);
               if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 256 * 1024) throw new CommandError("message_too_large");
             } catch (error) { fail(error); }
           };

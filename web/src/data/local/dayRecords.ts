@@ -7,7 +7,8 @@ export const dayPlanKey = (accountId: string | null) => `orbyn-planner.day-plan.
 function valid(record: DayRecord): boolean {
   return record && typeof record.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.day)
     && Array.isArray(record.items) && record.items.every((item) => item && typeof item.taskId === "string"
-      && typeof item.title === "string" && typeof item.addedAt === "string" && (item.projectId === null || typeof item.projectId === "string"))
+      && typeof item.title === "string" && typeof item.addedAt === "string" && (item.projectId === null || typeof item.projectId === "string")
+      && (item.listId === undefined || typeof item.listId === "string"))
     && (record.closed === null || (Number.isInteger(record.closed?.planned) && Number.isInteger(record.closed?.done)));
 }
 
@@ -20,11 +21,34 @@ export function parse(raw: string | null): DayRecord[] {
   }
 }
 
+/** Records this page could not save. Every reader in the page must see them, or the page and the connector disagree. */
+const unsaved = new Map<string, string>();
+
 /** An unreadable store means no history, never a failed read. */
-export function storedDays(accountId: string | null): DayRecord[] {
+export function load(key: string): string | null {
   try {
-    return parse(browserStorage.get(dayPlanKey(accountId)));
+    return unsaved.get(key) ?? browserStorage.get(key);
   } catch {
-    return [];
+    return null;
   }
 }
+
+export function write(key: string, value: string): void {
+  try {
+    browserStorage.set(key, value);
+    unsaved.delete(key);
+  } catch {
+    unsaved.set(key, value);
+  }
+}
+
+export function remove(key: string): void {
+  unsaved.delete(key);
+  try {
+    browserStorage.remove(key);
+  } catch {
+    // Storage is unavailable.
+  }
+}
+
+export const storedDays = (accountId: string | null): DayRecord[] => parse(load(dayPlanKey(accountId)));

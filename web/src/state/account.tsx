@@ -12,6 +12,7 @@ import { forgetFollowed } from "./followedChoice";
 import { forgetEngineering } from "./engineeringStorage";
 import { forgetDayPlan } from "./dayPlanStorage";
 import { forgetProtectionNotice } from "./protectionNotice";
+import { useHostedAccountId } from "./store";
 import type { AuthServices } from "./services/auth";
 import { cryptoLoad } from "./crypto";
 
@@ -261,5 +262,6 @@ export function useAuth(): AuthApiValue | null {
 /** Whose planner is open: the account's while a trusted device is signed in to it, otherwise null for this device's own. */
 export function usePlannerAccountId(): string | null {
   const auth = useAuth();
-  return auth?.status === "signedIn" && auth.session ? auth.session.accountId : null;
+  const hosted = useHostedAccountId();
+  return auth?.status === "signedIn" && auth.session ? auth.session.accountId : hosted;
 }
