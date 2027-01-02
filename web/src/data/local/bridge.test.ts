@@ -272,15 +272,22 @@ describe("progress history", () => {
   });
 
   it.each(["with its list", "from before lists were kept"])("never shares a title recorded in a private list, %s", async (kind) => {
+    // A task created and deleted today disappears even without the list filter.
+    vi.setSystemTime(new Date(2026, 11, 28, 16, 40));
     const s = await open();
     const work = s.addList("Work", "c1");
     const task = s.addTask({ title: "Confidential acquisition", due: "2026-12-29", listId: work.id });
+    vi.setSystemTime(now);
     kept.set(key, JSON.stringify([{ day: "2026-12-29", items: [item(task, kind === "with its list" ? work.id : undefined)], closed: null }]));
     s.updateTask(task.id, { title: "Follow up", listId: "inbox" });
     s.deleteTask(task.id);
     await s.flush();
     await run(s, pair(false));
-    expect(JSON.stringify(await progress(s))).not.toContain("Confidential");
+    const reply = await progress(s);
+    expect(JSON.stringify(reply)).not.toContain("Confidential");
+    expect(reply.today.tasks).toEqual(kind === "with its list" ? [] : [
+      expect.objectContaining({ title: "Follow up", state: "dropped" }),
+    ]);
   });
 
   it("keeps a granted day after its tasks are removed for good, and tells other grants nothing", async () => {

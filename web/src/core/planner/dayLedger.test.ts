@@ -24,6 +24,12 @@ const change = (over: Partial<Task>) => {
 };
 
 describe("day ledger", () => {
+  it("keeps the list of the original title after a move", () => {
+    const first = recordDay(null, [task("one")], now);
+    const moved = recordDay(first, [task("one", { listId: "other", title: "New" })], now);
+    expect(moved.items).toMatchObject([{ listId: "l", title: "one" }]);
+  });
+
   it("counts planned, done and left", () => {
     const result = ledger(tasks);
     expect(result).toMatchObject(counts);

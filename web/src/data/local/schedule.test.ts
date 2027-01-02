@@ -67,7 +67,7 @@ it("moves an occurrence, shifts a series and reattaches later overrides on split
   const s = await open();
   await pair(s);
   const { event_id } = await create(s, { rule, exclusions: ["2028-03-16"], notes: "Keep" });
-  await s.applyRemote([{ type: "event", id: event_id, fields: { future: { x: 2 },
+  await s.applyRemote([{ type: "event", id: event_id, fields: { future: { x: 2 }, profile: "Sam", colour: "c3",
     repeat: { start: "2028-03-11", repeat: rule, extension: { opaque: 1 } }, people: [{ name: "Guest", extra: true }] } }]);
   const move = async (scope: string, occurrence: string, date: string) => call(s, "event.reschedule", await args(s, {
     scope, event_id, occurrence, calendar_id: "personal", start: date + "T12:00", end: date + "T13:00",
@@ -82,13 +82,16 @@ it("moves an occurrence, shifts a series and reattaches later overrides on split
   const b = await open();
   const rows = b.getState().events;
   expect(rows).toHaveLength(3);
-  for (const row of rows) expect(row).toMatchObject({ zone: event.zone, future: { x: 2 }, notes: "Keep", people: [{ extra: true }] });
+  for (const row of rows) expect(row).toMatchObject({ zone: event.zone, future: { x: 2 }, notes: "Keep", people: [{ extra: true }], profile: "Sam", colour: "c3" });
   for (const id of [event_id, next.event_id]) {
     expect(rows.find(e => e.id === id)?.repeat).toMatchObject({ extension: { opaque: 1 } });
   }
   expect(rows.find(e => e.id === one.event_id)).toMatchObject({ overrideOf: { id: next.event_id, date: "2028-03-17", extension: "keep" }, start: "2028-03-22T12:00" });
   expect(rows.find(e => e.id === next.event_id)?.repeat?.skipped).toEqual(["2028-03-17", "2028-03-18"]);
   expect(await call(b, "event.get", { event_id: next.event_id })).toMatchObject({ event: { zone: event.zone, start: "2028-03-15T12:00" } });
+  await pair(b, { calendar_access: false });
+  for (const row of rows) await expect(call(b, "event.get", { event_id: row.id })).rejects.toMatchObject(denied);
+  await expect(move("series", "2028-03-12", "2028-03-13")).rejects.toMatchObject(denied);
 });
 
 it("rejects missing or read-only calendars, older grants, unauthorized moves, narrowed replay and concurrent ownership changes", async () => {
