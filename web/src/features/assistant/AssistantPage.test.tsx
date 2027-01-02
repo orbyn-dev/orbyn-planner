@@ -823,6 +823,7 @@ it("stacks the 72 px face above the name and status in one profile button", asyn
   const css = fs.readFileSync("src/styles/app.css", "utf8");
   expect(css).toContain(".ap-who .ap-face { width: calc(var(--sp-64) + var(--sp-8)); }");
   expect(css).toMatch(/\.ap-who h1 \.ghost\s*\{[^}]*flex-direction: column/);
+  expect(css).toMatch(/@media \(max-height: 500px\) \{\s*\.ap-who \.ap-face \{ width: var\(--sp-44\); \}\s*\.ap-who h1 \.ghost \{ flex-direction: row/);
 });
 
 it("someone with earlier chats sees First open once, then all their chats", async () => {
