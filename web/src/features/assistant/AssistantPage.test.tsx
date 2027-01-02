@@ -401,7 +401,8 @@ it("deletes all chats only after asking", async () => {
   fireEvent.click(remove);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(remove).toBeDisabled());
-  navigate("Assistant");
+  fireEvent.click(button("Back to the main navigation"));
+  expect(screen.getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByPlaceholderText(prompt);
   expect(log().queryByText(/^Question/)).toBeNull();
   expect(log().getByText("Ask about your day")).toBeVisible();

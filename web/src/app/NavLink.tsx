@@ -1,7 +1,7 @@
 import { useShellMenu } from "./shellMenus";
 import { Icon } from "../ui/primitives/Icon";
 import { Link } from "../state/router";
-import type { NavItem } from "./nav";
+import type { NavItem } from "../ui/product/navigation";
 
 export function NavLink({ item, contextMenu, className = "nav", onNavigate, badge, collapsed = false }: { item: NavItem; contextMenu?: "lists" | "settings"; className?: string; onNavigate?: () => void; /** The unread count. */ badge?: string; collapsed?: boolean }) {
   const menu = useShellMenu();

@@ -1,4 +1,4 @@
-import { useShellMenu, type TabPath } from "./shellMenus";
+import { useShellMenu } from "./shellMenus";
 import type { ShortcutId } from "../core/shortcuts/actions";
 import type { MouseEvent } from "react";
 import { SyncLine } from "../features/sync";
@@ -7,7 +7,7 @@ import { ariaShortcut, shortcutTitle, shortcutHint } from "../lib/shortcuts";
 import { isCurrentPath } from "../state/router";
 import { Icon } from "../ui/primitives/Icon";
 import { PageActionButton } from "../ui/product/PageAction";
-import { TITLE_TABS } from "./nav";
+import { PAGE_ITEMS } from "../ui/product/navigation";
 import { ProfileMenu } from "./ProfileMenu";
 import type { ShellChromeSnapshot } from "./shellChrome";
 
@@ -17,7 +17,7 @@ import type { ShellChromeSnapshot } from "./shellChrome";
  */
 
 /** A link with a real address that also works where there is no router, and does nothing while a dialog holds the background. */
-function ShellLink({ to, chrome, disabled, children, ...rest }: { to: string; chrome: ShellChromeSnapshot; disabled: boolean } & Omit<React.ComponentProps<"a">, "href" | "onClick">) {
+function ShellLink({ to, chrome, disabled, children, ...rest }: { to: string; chrome: Pick<ShellChromeSnapshot, "path" | "navigate">; disabled: boolean } & Omit<React.ComponentProps<"a">, "href" | "onClick">) {
   const go = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -30,19 +30,45 @@ function ShellLink({ to, chrome, disabled, children, ...rest }: { to: string; ch
   );
 }
 
-export function ShellTabs({ chrome, disabled = false }: { chrome: ShellChromeSnapshot; disabled?: boolean }) {
+/** Try the normal layout first whenever the row or its contents resize. The packaged Mac has its own layout. */
+function fitTabs(tabs: HTMLElement | null) {
+  if (!tabs) return;
+  const bar = tabs.closest("header");
+  const tools = bar?.querySelector(".bar-main, .desktop-main");
+  if (!bar || !tools || bar.closest('[data-titlebar="overlay"]') || typeof ResizeObserver === "undefined") return;
+  const overflows = () => tools.getBoundingClientRect().right > bar.getBoundingClientRect().right;
+  const fit = () => {
+    tabs.removeAttribute("data-compact");
+    tabs.removeAttribute("data-dense");
+    if (!overflows()) return;
+    tabs.setAttribute("data-compact", "");
+    if (overflows()) tabs.setAttribute("data-dense", "");
+  };
+  fit();
+  const observer = new ResizeObserver(fit);
+  observer.observe(bar);
+  observer.observe(tabs);
+  observer.observe(tools);
+  return () => observer.disconnect();
+}
+
+type PageChrome = Pick<ShellChromeSnapshot, "path" | "navigate" | "sidebarPages" | "due">;
+
+export function ShellTabs({ chrome, disabled = false, sidebar = false }: { chrome: PageChrome; disabled?: boolean; sidebar?: boolean }) {
   const menu = useShellMenu();
   const shortcuts = useShortcuts();
+  const items = PAGE_ITEMS.filter(({ path }) => chrome.sidebarPages.includes(path) === sidebar);
+  if (!items.length) return null;
   return (
-    <nav id="primary-navigation" aria-label="Primary" className="shell-tabs">
-      {TITLE_TABS.map((item) => {
+    <nav ref={sidebar ? undefined : fitTabs} id={sidebar ? undefined : "primary-navigation"} aria-label={sidebar ? "Pages" : "Primary"} className={sidebar ? "side-pages" : "shell-tabs"}>
+      {items.map((item) => {
         const due = item.path === "/tasks" && chrome.due > 0 ? chrome.due : 0;
         const name = due ? `${item.label}, ${due} due` : item.label;
         return (
-          <ShellLink {...menu(item.label, item.path as TabPath)} key={item.path} to={item.path} chrome={chrome} disabled={disabled} className="shell-tab" aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
+          <ShellLink {...menu(item.label, item.path)} key={item.path} to={item.path} chrome={chrome} disabled={disabled} className={sidebar ? "nav" : "shell-tab"} aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
             <Icon name={item.icon} />
-            <span className="lbl">{item.label}</span>
-            {due > 0 && <span className="n">{due}</span>}
+            <span className="lbl side-label">{item.label}</span>
+            {due > 0 && <span className="n amber">{due}</span>}
           </ShellLink>
         );
       })}

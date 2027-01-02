@@ -331,7 +331,7 @@ describe("Project page", () => {
 
   it("keeps Projects selected in the sidebar on a project page", async () => {
     await openHome();
-    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+    expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
   });
 });
 

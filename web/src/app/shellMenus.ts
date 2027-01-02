@@ -1,3 +1,4 @@
+import type { MovablePage } from "../core/navigation";
 import { createContext, useContext, type KeyboardEventHandler, type MouseEventHandler } from "react";
 import { dateOf, MONTHS, shortDay } from "../core/planner/dates";
 import { LIST_COLOURS, type ListColour, type PlannerCalendar, type PlannerStore, type TaskList } from "../core/planner/types";
@@ -21,8 +22,7 @@ export function pickTheme(next: ThemeChoice) {
   chooseTheme(next);
 }
 
-export type TabPath = "/today" | "/assistant" | "/tasks" | "/calendar" | "/projects" | "/progress";
-type Target = TabPath | "back" | "forward" | "bell" | "new" | "lists" | "settings"
+type Target = MovablePage | "back" | "forward" | "bell" | "new" | "lists" | "settings"
   | { profile: ShellChromeSnapshot } | { day: string } | { list: TaskList } | { calendar: PlannerCalendar };
 type Handlers = { draggable?: false; onContextMenu?: MouseEventHandler<HTMLElement>; onKeyDown?: KeyboardEventHandler<HTMLElement> };
 export const ShellMenuContext = createContext<(label: string, target: Target, selected?: KeyboardEventHandler<HTMLElement>) => Handlers>(() => ({}));

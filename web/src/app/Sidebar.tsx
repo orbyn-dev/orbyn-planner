@@ -1,3 +1,8 @@
+import { dueCount } from "../features/tasks";
+import { useNow } from "../state/clock";
+import { usePrefs } from "../state/prefs";
+import { useRouter } from "../state/router";
+import { ShellTabs } from "./ShellBar";
 import { useShellMenu } from "./shellMenus";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SettingsSidebar } from "../features/settings";
@@ -25,9 +30,17 @@ function readSidebarPinned(): boolean {
   catch { return true; }
 }
 
+function SidebarPages() {
+  const { prefs: { sidebarPages } } = usePrefs();
+  const { path, navigate } = useRouter();
+  const now = useNow();
+  const due = usePlannerSelector((state) => sidebarPages.includes("/tasks") ? dueCount(state.tasks, now) : 0);
+  return <ShellTabs sidebar chrome={{ path, navigate, due, sidebarPages }} />;
+}
+
 /**
- * The desktop sidebar: New task, the month, lists and calendars, and Settings at the foot. The main pages are the tabs in the top row.
- * Collapsed, it is a 48 px rail with New task, Lists and Settings.
+ * The desktop sidebar: New task, the pages the person keeps here, the month, lists and calendars, and Settings at the foot.
+ * Collapsed, it is a 48 px rail with New task, the same pages, Lists and Settings.
  */
 export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSettingsBack?: () => void; width: number; onWidthChange: (width: number) => void; /** First run is on the page: there is nothing to add to yet. */ setup: boolean }) {
   const menu = useShellMenu();
@@ -86,6 +99,7 @@ export function Sidebar({ width, onWidthChange, setup, onSettingsBack }: { onSet
             <span className="side-label">New task</span>
             {hint && <kbd className="side-label">{hint}</kbd>}
           </button>
+          <SidebarPages />
           {pinned ? <div className="side-scroll"><SideMonth /><SideLists /><SideCalendars /></div> : <NavLink item={LISTS} contextMenu="lists" collapsed />}
         </>
       )}
