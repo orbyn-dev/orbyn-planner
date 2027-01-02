@@ -22,7 +22,9 @@ for (const [os, triple, bundle, bin] of [
     assert.deepEqual(p.config.bundle.externalBin, ["target/owner-sidecar/orbyn-planner-mcp"]);
     assert.equal(p.stage, p.config.bundle.externalBin[0] + "-" + triple + (os === "win32" ? ".exe" : ""));
     assert.ok(p.tauri.includes("owner-package"));
-    assert.equal(p.config.app.security.csp.includes("http://ipc.localhost"), os === "win32");
+    const directives = p.config.app.security.csp.split(";").map(part => part.trim().split(/\s+/));
+    const allowing = directives.filter(([, ...sources]) => sources.some(source => source === "http://ipc.localhost")).map(([name]) => name);
+    assert.deepEqual(allowing, os === "win32" ? ["connect-src"] : []);
     mkdirSync(target, { recursive: true });
     const root = mkdtempSync(join(target, "package-fixture-"));
     try {
