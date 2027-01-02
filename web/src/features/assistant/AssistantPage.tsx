@@ -79,7 +79,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   const start = selected ? messages.indexOf(selected.messages[0]!) : messages.length;
   const offset = Math.max(0, Math.min(messages.length - limit, start));
   const [active, setActive] = useState<{ message: string; plan: Plan }>();
-  const connection = useConnection();
+  const { connection, check } = useConnection();
   const connected = !!connection?.connected;
   const cancel = useRef<(() => void) | null>(null);
   const [stream, setStream] = useState<{ id: string; answer: TextAnswer; writing: boolean }>();
@@ -187,7 +187,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     }
   }
 
-  function send(ask: string, original?: ThreadMessage) {
+  async function send(ask: string, original?: ThreadMessage) {
     if (cancel.current) return;
     if (document.activeElement !== input.current?.nextElementSibling) input.current?.focus();
     setStream(undefined);
@@ -202,13 +202,16 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     // Keep consecutive questions in order even when the clock has not ticked.
     const next = new Date(last?.day === day ? Math.max(+now, Date.parse(last.at) + 1) : +now);
     const at = retry?.at ?? (dateKey(next) === day ? next : now).toISOString();
-    const provider = (refs?.length ? connected : shouldAskModel(ask, connected)) && connection?.provider;
+    const asking = refs?.length ? true : shouldAskModel(ask, true);
+    const waiting = asking && connection === undefined;
+    let provider = asking && connected && connection?.provider;
     const initial: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
-    const message: ChatMessage = { id: retry?.id ?? crypto.randomUUID(), at, ask,
-      ...(refs?.length ? { refs } : {}),
-      answer: provider ? initial : refs?.length
-        ? { ...initial, end: "failed", settings: true, error: "I need a model for that. Connect one in Settings." }
-        : answer(ask, now) };
+    const messageId = retry?.id ?? crypto.randomUUID();
+    const withoutModel = (): ChatAnswer => refs?.length
+      ? { ...initial, end: "failed", settings: true, error: "I need a model for that. Connect one in Settings." }
+      : answer(ask, now);
+    const message: ChatMessage = { id: messageId, at, ask, ...(refs?.length ? { refs } : {}),
+      answer: provider || waiting ? initial : withoutModel() };
     const letters = Array.from(ask.trim());
     const name = letters.length > 34 ? letters.slice(0, 34).join("") + "…" : ask.trim();
     const written = changeChat(account, id, current => {
@@ -217,22 +220,38 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
         messages: retry ? (current?.messages ?? []).map(m => m.id === retry.id ? message : m)
           : [...(current?.messages ?? []), message] };
     }, chat);
-    if (!provider) return;
+    if (!provider && !waiting) return;
     const history = retry ? messages.slice(0, messages.indexOf(retry)) : messages;
     const earlier = history.map(display);
     const source = original && refs?.length ? conversationsOf(messages.slice(0, messages.indexOf(original))) : list;
     const broughtIn = refs?.length ? source.filter(c => refs.includes(c.id)) : [];
-    const view = plannerView(store.getState(), parse(load(dayPlanKey(account))));
-    setStream({ id: message.id, answer: initial, writing: true });
-    cancel.current = startTurn(ask, earlier, now, view, provider, (answer, finished) => {
+    const keep = (answer: ChatAnswer) => written.then(() => changeChat(account, id, c => c && ({ ...c,
+      messages: c.messages.map(m => m.id === message.id ? { ...m, answer } : m),
+    })));
+    const update = (answer: TextAnswer, finished: boolean) => {
       setStream({ id: message.id, answer, writing: !finished });
       if (!finished) return;
       cancel.current = null;
       if (input.current?.nextElementSibling === document.activeElement) input.current?.focus();
-      void written.then(() => changeChat(account, id, c => c && ({ ...c,
-        messages: c.messages.map(m => m.id === message.id ? { ...m, answer } : m),
-      })));
-    }, broughtIn);
+      void keep(answer);
+    };
+    setStream({ id: message.id, answer: initial, writing: true });
+    if (waiting) {
+      let stopped = false;
+      cancel.current = () => { stopped = true; update(initial, true); };
+      const status = await check.current;
+      if (stopped) return;
+      provider = !!status?.connected && status.provider;
+      if (!provider) {
+        cancel.current = null;
+        await keep(withoutModel());
+        setStream(undefined);
+        return;
+      }
+    }
+    if (!provider) return;
+    const view = plannerView(store.getState(), parse(load(dayPlanKey(account))));
+    cancel.current = startTurn(ask, earlier, now, view, provider, update, broughtIn);
   }
 
   // Keep the final text on screen while the chat transaction catches up.
@@ -292,7 +311,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
           {!saved && <p role="alert" className="red-text">This chat isn’t saved on this device.</p>}
           <div className="sr-only" role="status">{announcement}</div>
           <BroughtIn held={selection.held} today={ledger.day} remove={id => setHeld(ids => ids.filter(i => i !== id))} />
-          <Composer autoFocus={started} name={identity.name} list={list} selection={selection} today={ledger.day} connected={connected} stop={writing ? () => cancel.current?.() : undefined} command={command} input={input} send={send} />
+          <Composer autoFocus={started} name={identity.name} list={list} selection={selection} today={ledger.day} connected={connected || connection === undefined} stop={writing ? () => cancel.current?.() : undefined} command={command} input={input} send={send} />
         </div>
       </div>
     </div>
