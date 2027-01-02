@@ -9,6 +9,7 @@ import { setSettingsTarget } from "../../state/settingsTarget";
 import { usePlannerSelector, useStore } from "../../state/store";
 import { Icon } from "../../ui/primitives/Icon";
 import { TASK_REMINDERS } from "../tasks";
+import { highlight } from "./FindPanel";
 import { applyProposal, type Applied } from "./applyProposal";
 import type { ProposalRow } from "./proposal";
 
@@ -19,7 +20,7 @@ export function reminderTime(row: ProposalRow) {
   return row.reminder !== null && row.due?.includes("T") ? addWall(row.due, 0, -row.reminder).slice(11) : "";
 }
 
-export function ProposalCard({ plan, edit }: { plan: Plan; edit?: Edit }) {
+export function ProposalCard({ plan, edit, query }: { query?: string; plan: Plan; edit?: Edit }) {
   const { value, state } = plan;
   const { rows, day, skippedRepeating } = value;
   const store = useStore();
@@ -51,7 +52,7 @@ export function ProposalCard({ plan, edit }: { plan: Plan; edit?: Edit }) {
   return (
     <section className="ap-card">
       <div className="ap-line">
-        <b>{single ? rows[0]?.title : `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`}</b>
+        <b>{single ? highlight(rows[0]?.title ?? "", query) : `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`}</b>
         <small>{saved ? "Saved" : "Not saved"}</small>
       </div>
       {rows.map(row => {
@@ -63,7 +64,7 @@ export function ProposalCard({ plan, edit }: { plan: Plan; edit?: Edit }) {
               const next = e.target.value;
               update({ due: next ? day + "T" + next : day, reminder: next ? row.reminder ?? 0 : null });
             }} /> : <small>{time || "Any"}</small>}
-            <span>{!single && row.title} <small>{projects.find(p => p.id === row.projectId)?.name}</small></span>
+            <span>{!single && highlight(row.title, query)} <small>{projects.find(p => p.id === row.projectId)?.name}</small></span>
             {!time && <small>Add a time to get a reminder.</small>}
             {open && time ? (
               <label className="ap-reminder">
@@ -79,6 +80,9 @@ export function ProposalCard({ plan, edit }: { plan: Plan; edit?: Edit }) {
         );
       })}
       {skippedRepeating > 0 && <small>{skippedRepeating} repeating {skippedRepeating === 1 ? "task" : "tasks"} left out.</small>}
+      {!!applied?.changed && <small role="status">{applied.changed === 1
+        ? "1 task changed since. It was left alone."
+        : applied.changed + " tasks changed since. They were left alone."}</small>}
       <footer className="ap-line">
         <small>{rows.length} {rows.length === 1 ? "task" : "tasks"}, {reminders} {reminders === 1 ? "reminder" : "reminders"}{saved && " saved"}</small>
         {open && <>

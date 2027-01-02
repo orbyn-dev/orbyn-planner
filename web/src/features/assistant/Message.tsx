@@ -1,4 +1,4 @@
-import { addDays, dateKey } from "../../core/planner/dates";
+import { addDays, dateKey, formatTime, MONTHS, shortDay } from "../../core/planner/dates";
 import type { DayLedger, LedgerRow } from "../../core/planner/dayLedger";
 import { isDesktop } from "../../lib/platform";
 import { useRouter } from "../../state/router";
@@ -8,6 +8,9 @@ import { usePlannerSelector } from "../../state/store";
 import { LedgerList } from "../progress";
 import { ProposalCard, type Edit, type Plan } from "./ProposalCard";
 import { ReviewCard } from "./ReviewCard";
+import type { Conversation } from "../../state/conversations";
+import { reference } from "./BroughtIn";
+import { highlight } from "./FindPanel";
 import { UNKNOWN_ANSWER } from "./answers";
 
 type Send = (text: string) => void;
@@ -30,12 +33,15 @@ export function Starters({ send, unknown, connected }: { send: Send; unknown?: b
   );
 }
 
-export function Message({ message, ledger, send, active, connected, writing, retry }: {
-  connected: boolean; writing: boolean; retry: () => void;
+export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query }: {
+  list: Conversation[]; open: (c: Conversation) => void; query?: string;
+  day?: string; connected: boolean; writing: boolean; retry: () => void;
   active?: { plan: Plan; edit: Edit }; message: ChatMessage; ledger: DayLedger; send: Send }) {
   const projects = usePlannerSelector(s => s.projects);
   const tasks = usePlannerSelector(s => s.tasks);
   const { answer } = message;
+  const date = new Date(message.at);
+  const label = day === ledger.day ? "Today" : shortDay(date) + " " + MONTHS[date.getMonth()]!.slice(0, 3);
   function live(row: LedgerRow): LedgerRow {
     const task = tasks.find(t => t.id === row.taskId && !t.deletedAt);
     if (!task) return { ...row, state: "dropped" };
@@ -44,24 +50,34 @@ export function Message({ message, ledger, send, active, connected, writing, ret
   }
   return (
     <>
-      <div className="ap-ask">{message.ask}</div>
+      {day && <h2 className="ap-stamp">{label} {formatTime(date)}</h2>}
+      <div className="ap-ask">
+        {message.refs?.map((id, i) => {
+          const c = list.find(item => item.id === id);
+          return c ? <a key={i} href={"#" + encodeURIComponent(id)} onClick={e => {
+            e.preventDefault();
+            open(c);
+          }}>{reference(c, ledger.day)}</a> : <small key={i}>Deleted</small>;
+        })}
+        {highlight(message.ask, query)}
+      </div>
       {answer?.kind === "unknown" && <Starters send={send} unknown connected={connected} />}
       {answer?.kind === "text" && <>
         {answer.steps.map((step, i) => <small key={i}>{step}</small>)}
-        <div className="ap-answer">{answer.text}{writing && <span className="ap-caret" />}</div>
+        <div className="ap-answer">{highlight(answer.text, query)}{writing && <span className="ap-caret" />}</div>
         {!writing && answer.end === "stopped" && <small>You stopped this answer.</small>}
         {!writing && answer.end === "failed" && <div className="ap-line ap-failure">
           <span>{answer.error}</span>
           {answer.settings && <OpenSettings />}
           <button className="ghost" onClick={retry}>Try again</button>
         </div>}
-        {answer.proposal && <ProposalCard plan={active?.plan ?? { kind: "proposal", ...answer.proposal }} edit={active?.edit} />}
+        {answer.proposal && <ProposalCard query={query} plan={active?.plan ?? { kind: "proposal", ...answer.proposal }} edit={active?.edit} />}
       </>}
       {answer?.kind === "proposal" && <>
         {active?.plan.state === "open" && !active.plan.value.rows[0]?.create
           && active.plan.value.day === dateKey(addDays(new Date(message.at), 1))
           && <p>Here is tomorrow, from what is still open today. Nothing is saved yet.</p>}
-        <ProposalCard plan={active?.plan ?? answer} edit={active?.edit} />
+        <ProposalCard query={query} plan={active?.plan ?? answer} edit={active?.edit} />
       </>}
       {answer?.kind === "review" && <ReviewCard review={answer} ledger={ledger} at={message.at} live={live} />}
       {answer?.kind === "focus" && (
