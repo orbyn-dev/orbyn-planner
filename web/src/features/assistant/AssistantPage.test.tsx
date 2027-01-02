@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { assistantShell } from "../../testing/assistantShell";
+import { profileKey } from "../../state/assistantProfileStorage";
 import { IDBFactory } from "fake-indexeddb";
 import { deleteAllChats, saveChat, useChats } from "../../state/assistantChats";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
@@ -9,7 +10,7 @@ import { openToday, resizable, showToday } from "../../testing/openToday";
 
 const now = new Date(2026, 11, 29, 16, 40);
 const day = "2026-12-29";
-const prompt = "Ask about your day, or type /";
+const prompt = "Message Orb, or @ to bring one in";
 const focus = "What should I finish before 6?";
 const plan = "Plan tomorrow and remind me";
 const progress = "How am I doing?";
@@ -18,7 +19,7 @@ const button = (name: string) => screen.getByRole("button", { name });
 const log = () => within(screen.getByRole("log"));
 const input = () => screen.getByPlaceholderText(prompt);
 const navigate = (name: string) => fireEvent.click(name === "Assistant"
-  ? within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })
+  ? within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" })
   : screen.getByRole("link", { name }));
 const enter = (text: string) => {
   fireEvent.change(input(), { target: { value: text } });
@@ -44,7 +45,10 @@ async function open(clockOverride?: () => Date) {
   return store;
 }
 
-beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); });
+beforeEach(() => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  localStorage.setItem(profileKey(null), "{}");
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -62,8 +66,8 @@ it("opens from the desktop link, the phone tab and its shortcut", async () => {
   await screen.findByPlaceholderText(prompt);
   today();
   resize("phone");
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Tabs" })).getByRole("link", { name: "Assistant" }));
-  expect(await screen.findByRole("heading", { name: "Assistant" })).toBeVisible();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Tabs" })).getByRole("link", { name: "Orb, assistant" }));
+  expect(await screen.findByRole("heading", { name: "Orb" })).toBeVisible();
 });
 
 it("shows the empty state", async () => {
@@ -335,7 +339,7 @@ it("shows chats from before the update", async () => {
 it("two tabs on one day show one thread", async () => {
   const store = await open();
   const second = showToday(store, now);
-  fireEvent.click(within(within(second.container).getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" }));
+  fireEvent.click(within(within(second.container).getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" }));
   await waitFor(() => expect(screen.getAllByRole("log")).toHaveLength(2));
   for (const [i, field] of screen.getAllByPlaceholderText(prompt).entries()) {
     fireEvent.change(field, { target: { value: "Question " + i } });
@@ -403,7 +407,7 @@ it("deletes all chats only after asking", async () => {
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(remove).toBeDisabled());
   fireEvent.click(button("Back to the main navigation"));
-  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
+  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" })).toHaveAttribute("aria-current", "page");
   await screen.findByPlaceholderText(prompt);
   expect(log().queryByText(/^Question/)).toBeNull();
   expect(log().getByText("Ask about your day")).toBeVisible();
@@ -594,7 +598,8 @@ async function connectedChat() {
   const shell = assistantShell();
   await openToday(undefined, () => now);
   navigate("Assistant");
-  const field = await screen.findByPlaceholderText("Ask anything, or type / for commands");
+  const field = await screen.findByPlaceholderText("Message Orb, or @ to bring one in");
+  await shell.connection();
   function send(text: string) {
     fireEvent.change(field, { target: { value: text } });
     fireEvent.keyDown(field, { key: "Enter" });
@@ -652,6 +657,10 @@ it("returns to the chat on a phone when opening a result", async () => {
   fireEvent.keyDown(find("Release"), { key: "Enter" });
   expect(screen.queryByRole("textbox", { name: "Find in this chat" })).toBeNull();
   expect(button("Back to now")).toBeVisible();
+  find("Release");
+  fireEvent.click(screen.getByText("Use in chat", { selector: ".ap-result button" }));
+  expect(screen.queryByRole("textbox", { name: "Find in this chat" })).toBeNull();
+  expect(input()).toHaveFocus();
 });
 
 it("finds the current conversation without offering to bring it into itself", async () => {
@@ -660,4 +669,88 @@ it("finds the current conversation without offering to bring it into itself", as
   find("doing");
   expect(screen.getByText("1 found")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Use in chat" })).toBeNull();
+});
+
+async function first() {
+  localStorage.removeItem(profileKey(null));
+  await openToday(undefined, () => now);
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" }));
+  await screen.findByRole("heading", { name: "Meet your assistant" });
+  expect(screen.queryByRole("log")).toBeNull();
+}
+
+it("opens with Meet your assistant once", async () => {
+  await first();
+  fireEvent.click(button("Start with Orb"));
+  await screen.findByRole("log");
+  expect(input()).toHaveFocus();
+  navigate("Progress");
+  navigate("Assistant");
+  expect(await screen.findByRole("log")).toBeVisible();
+});
+
+it("someone with earlier chats sees First open once, then all their chats", async () => {
+  await saveChat(null, chat("Earlier", "2026-12-28"));
+  await saveChat(null, chat("Later"));
+  await first();
+  fireEvent.click(button("Start with Orb"));
+  await screen.findByText("Earlier0");
+  expect(log().getByText("Later0")).toBeVisible();
+});
+
+it("an empty or spaces-only name becomes Orb", async () => {
+  await first();
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "   " } });
+  fireEvent.click(button("Start with Orb"));
+  await screen.findByRole("button", { name: "About Orb" });
+});
+
+it("a name is shown as text", async () => {
+  await first();
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "<b>x</b>" } });
+  fireEvent.click(button("Wide"));
+  expect(localStorage.getItem(profileKey(null))).toBeNull();
+  fireEvent.click(button("Start with <b>x</b>"));
+  expect(await screen.findByRole("heading", { name: "<b>x</b>" })).toHaveTextContent("<b>x</b>");
+});
+
+it("the profile changes the name everywhere", async () => {
+  await open();
+  fireEvent.click(button("About Orb"));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada" } });
+  fireEvent.click(button("Soft"));
+  fireEvent.click(button("Blue"));
+  expect(button("About Ada").querySelector("rect")).toBeTruthy();
+  expect(button("About Ada").querySelector("g")).toHaveAttribute("fill", "var(--c1)");
+  expect(screen.getByText("This browser")).toBeVisible();
+  expect(document.title).toContain("Ada");
+  fireEvent.click(within(screen.getByRole("complementary", { name: /^About/ })).getByRole("button", { name: "Back" }));
+  expect(screen.getByPlaceholderText("Message Ada, or @ to bring one in")).toBeVisible();
+  expect(button("About Ada")).toHaveFocus();
+});
+
+it("keeps Undo when opening and closing the profile panel", async () => {
+  await open();
+  await ask(plan);
+  await apply();
+  const undo = button("Undo");
+  fireEvent.click(button("About Orb"));
+  expect(screen.queryByRole("group", { name: "Side panel" })).toBeNull();
+  fireEvent.click(within(screen.getByRole("complementary", { name: /^About/ })).getByRole("button", { name: "Back" }));
+  expect(button("Undo")).toBe(undo);
+  expect(button("Activity")).toBeVisible();
+});
+
+it("returns focus to each phone panel opener", async () => {
+  const resize = resizable();
+  await open();
+  resize("phone");
+  expect(screen.queryByRole("group", { name: "Side panel" })).toBeNull();
+  for (const name of ["Today and activity", "About Orb", "Find in this chat"]) {
+    const opener = button(name);
+    fireEvent.click(opener);
+    expect(document.activeElement?.closest(".ap-body > aside")).toBeTruthy();
+    fireEvent.click(button(name === "About Orb" ? "Back" : "Close panel"));
+    expect(opener).toHaveFocus();
+  }
 });
