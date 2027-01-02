@@ -152,8 +152,10 @@ it("Stop ends the wait and nothing is sent later", async () => {
 it("starters and commands do not wait for the connection", async () => {
   await openEarly();
   for (const ask of [UNKNOWN_ANSWER.prompts[2], "/plan"]) enter(ask);
-  expect(await log().findByText(UNKNOWN_ANSWER.prompts[2])).toBeVisible();
-  expect(await log().findByText(UNKNOWN_ANSWER.prompts[1])).toBeVisible();
+  // The starter buttons say the same words until the first question replaces them.
+  const asked = { ignore: "button" };
+  expect(await log().findByText(UNKNOWN_ANSWER.prompts[2], asked)).toBeVisible();
+  expect(await log().findByText(UNKNOWN_ANSWER.prompts[1], asked)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
 });
 
