@@ -50,6 +50,10 @@ function parse(raw: string | null): AssistantProfile | null {
   }
 }
 
+export function readAssistantProfile(account: string | null) {
+  return parse(load(profileKey(account)));
+}
+
 export function useAssistantProfile() {
   const key = profileKey(usePlannerAccountId());
   const raw = useSyncExternalStore(subscribe, () => load(key));

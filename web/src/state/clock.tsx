@@ -6,8 +6,10 @@ const ClockContext = createContext<() => Date>(() => new Date());
 /** Lets tests and previews pin "now". */
 export const ClockProvider = ClockContext.Provider;
 
+export const useClock = () => useContext(ClockContext);
+
 export function useNow(): Date {
-  return useContext(ClockContext)();
+  return useClock()();
 }
 
 const minuteOf = (at: Date) => Math.floor(at.getTime() / 60_000);
@@ -17,7 +19,7 @@ const minuteOf = (at: Date) => Math.floor(at.getTime() / 60_000);
  * page is looked at again, because timers do not run while a computer sleeps. Neither draws anything while the minute is the same.
  */
 export function useMinute(): Date {
-  const clock = useContext(ClockContext);
+  const clock = useClock();
   const minute = minuteOf(clock());
   const drawn = useRef(minute);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
