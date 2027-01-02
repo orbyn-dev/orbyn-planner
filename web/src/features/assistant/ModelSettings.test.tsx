@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { AssistantContext } from "../../state/assistantIdentity";
+import { DEFAULT_ASSISTANT } from "../../state/assistantProfile";
 import { assistantShell } from "../../testing/assistantShell";
 import { ModelSettings } from "./ModelSettings";
 
@@ -12,8 +14,8 @@ it("never keeps the key in the page", async () => {
   const shell = assistantShell();
   shell.invoke.mockResolvedValueOnce({ provider: null, model: null, connected: false })
     .mockRejectedValueOnce(key);
-  render(<ModelSettings />);
-  await screen.findByText("The Assistant’s four starter questions work without a model.");
+  render(<AssistantContext value={{ ...DEFAULT_ASSISTANT, name: "Ada" }}><ModelSettings /></AssistantContext>);
+  await screen.findByText("Ada’s four starter questions work without a model.");
   pick("Provider", "openai");
   const input = screen.getByLabelText("API key");
   expect(input).toHaveAttribute("type", "password");
@@ -45,7 +47,7 @@ it("uses the returned list, waits for a model and removes the saved key", async 
   await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("m511"));
   expect(shell.calls("assistant_choose_model")).toEqual([{ model: "m511" }]);
   click("Remove");
-  await screen.findByText("The Assistant’s four starter questions work without a model.");
+  await screen.findByText("Orb’s four starter questions work without a model.");
   expect(shell.calls("assistant_disconnect")).toHaveLength(1);
 });
 

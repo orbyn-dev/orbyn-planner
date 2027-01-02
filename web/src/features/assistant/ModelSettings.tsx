@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useAssistantIdentity } from "../../state/assistantIdentity";
 import { choose, connect, desktop, disconnect, failure, models, providers, status, type Provider, type Status } from "../../state/assistantModel";
 
 const empty: Status = { provider: null, model: null, connected: false };
 
 export function ModelSettings() {
+  const assistant = useAssistantIdentity();
   const [saved, setSaved] = useState<Status>();
   const [provider, setProvider] = useState<Provider | "">("");
   const [secret, setSecret] = useState("");
@@ -121,6 +123,6 @@ export function ModelSettings() {
     </div>
     <p className="quiet">{local ? "Your messages stay on this computer." : provider
       ? `When you send a message, ${name} receives it with the tasks and events needed to answer. ${name} may charge you for use.`
-      : "The Assistant’s four starter questions work without a model."}</p>
+      : `${assistant.name}’s four starter questions work without a model.`}</p>
   </>;
 }
