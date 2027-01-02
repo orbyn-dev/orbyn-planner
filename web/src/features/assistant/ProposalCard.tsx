@@ -15,12 +15,17 @@ import type { ProposalRow } from "./proposal";
 
 export type Plan = Extract<ChatAnswer, { kind: "proposal" }>;
 export type Edit = (next: Plan) => void;
+/** What a card changed during this visit, so it can undo it. */
+export interface Saved { applied: Applied }
+export type Keep = (next: Plan, applied?: Applied) => void;
 
 export function reminderTime(row: ProposalRow) {
   return row.reminder !== null && row.due?.includes("T") ? addWall(row.due, 0, -row.reminder).slice(11) : "";
 }
 
-export function ProposalCard({ plan, edit, query }: { query?: string; plan: Plan; edit?: Edit }) {
+export function ProposalCard({ plan, edit, query, undoable, keep }: {
+  query?: string; plan: Plan; edit?: Edit; undoable?: Saved; keep: Keep;
+}) {
   const { value, state } = plan;
   const { rows, day, skippedRepeating } = value;
   const store = useStore();
@@ -28,7 +33,7 @@ export function ProposalCard({ plan, edit, query }: { query?: string; plan: Plan
   const projects = usePlannerSelector(s => s.projects);
   const { navigate } = useRouter();
   const { prefs } = usePrefs();
-  const [applied, setApplied] = useState<Applied>();
+  const applied = undoable?.applied;
   const [kept, setKept] = useState(0);
   const date = dateOf(day);
   const open = edit && state === "open";
@@ -39,15 +44,13 @@ export function ProposalCard({ plan, edit, query }: { query?: string; plan: Plan
   function apply() {
     if (!open || applied) return;
     const result = applyProposal(store, value);
-    setApplied(result);
     const keptRows = rows.filter(r => r.taskId === null || result.taskIds.includes(r.taskId));
-    edit?.({ ...plan, value: { ...value, rows: keptRows }, state: result.taskIds.length ? "saved" : "discarded" });
+    keep({ ...plan, value: { ...value, rows: keptRows }, state: result.taskIds.length ? "saved" : "discarded" }, result);
   }
   function undo() {
     if (!applied) return;
     setKept(applied.undo().kept);
-    setApplied(undefined);
-    edit?.({ ...plan, state: "discarded" });
+    keep({ ...plan, state: "discarded" });
   }
   return (
     <section className="ap-card">
@@ -89,7 +92,7 @@ export function ProposalCard({ plan, edit, query }: { query?: string; plan: Plan
           <button className="ghost" onClick={() => edit({ ...plan, state: "discarded" })}>Discard</button>
           <button className="btn" disabled={!rows.length} onClick={apply}>Apply</button>
         </>}
-        {edit && applied && applied.taskIds.length > 0 && <button className="ghost" onClick={undo}>Undo</button>}
+        {applied && applied.taskIds.length > 0 && <button className="ghost" onClick={undo}>Undo</button>}
       </footer>
       {kept > 0 && <p>{kept} {kept === 1 ? "task was" : "tasks were"} kept because of later changes.</p>}
       {state === "saved" && persistence.status !== "ok" && <p role="alert" className="red-text">

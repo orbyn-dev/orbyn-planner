@@ -6,7 +6,7 @@ import { setSettingsTarget } from "../../state/settingsTarget";
 import type { ChatMessage } from "../../state/assistantChats";
 import { usePlannerSelector } from "../../state/store";
 import { LedgerList } from "../progress";
-import { ProposalCard, type Edit, type Plan } from "./ProposalCard";
+import { ProposalCard, type Edit, type Keep, type Plan, type Saved } from "./ProposalCard";
 import { ReviewCard } from "./ReviewCard";
 import type { Conversation } from "../../state/conversations";
 import { reference } from "./BroughtIn";
@@ -33,7 +33,8 @@ export function Starters({ send, unknown, connected }: { send: Send; unknown?: b
   );
 }
 
-export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query }: {
+export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query, undoable, keep }: {
+  undoable?: Saved; keep: Keep;
   list: Conversation[]; open: (c: Conversation) => void; query?: string;
   day?: string; connected: boolean; writing: boolean; retry: () => void;
   active?: { plan: Plan; edit: Edit }; message: ChatMessage; ledger: DayLedger; send: Send }) {
@@ -71,13 +72,13 @@ export function Message({ message, day, ledger, send, active, connected, writing
           {answer.settings && <OpenSettings />}
           <button className="ghost" onClick={retry}>Try again</button>
         </div>}
-        {answer.proposal && <ProposalCard query={query} plan={active?.plan ?? { kind: "proposal", ...answer.proposal }} edit={active?.edit} />}
+        {answer.proposal && <ProposalCard query={query} plan={active?.plan ?? { kind: "proposal", ...answer.proposal }} edit={active?.edit} undoable={undoable} keep={keep} />}
       </>}
       {answer?.kind === "proposal" && <>
         {active?.plan.state === "open" && !active.plan.value.rows[0]?.create
           && active.plan.value.day === dateKey(addDays(new Date(message.at), 1))
           && <p>Here is tomorrow, from what is still open today. Nothing is saved yet.</p>}
-        <ProposalCard query={query} plan={active?.plan ?? answer} edit={active?.edit} />
+        <ProposalCard query={query} plan={active?.plan ?? answer} edit={active?.edit} undoable={undoable} keep={keep} />
       </>}
       {answer?.kind === "review" && <ReviewCard review={answer} ledger={ledger} at={message.at} live={live} />}
       {answer?.kind === "focus" && (

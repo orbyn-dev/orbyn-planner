@@ -25,9 +25,10 @@ import { BroughtIn } from "./BroughtIn";
 import { FindPanel, UseInChat } from "./FindPanel";
 import { Composer } from "./Composer";
 import { AssistantDayPanel } from "./DayPanel";
-import type { Plan } from "./ProposalCard";
+import type { Plan, Saved } from "./ProposalCard";
 import { readIntent } from "./intent";
 import { Message, Starters } from "./Message";
+import type { Applied } from "./applyProposal";
 import { proposeAdd, proposePlan } from "./proposal";
 
 export function AssistantPage() {
@@ -79,6 +80,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   const start = selected ? messages.indexOf(selected.messages[0]!) : messages.length;
   const offset = Math.max(0, Math.min(messages.length - limit, start));
   const [active, setActive] = useState<{ message: string; plan: Plan }>();
+  const [undoable, setUndoable] = useState<Record<string, Saved | undefined>>({});
   const { connection, check } = useConnection();
   const connected = !!connection?.connected;
   const cancel = useRef<(() => void) | null>(null);
@@ -132,10 +134,20 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   function edit(plan: Plan) {
     if (!current || !latest) return;
     setActive({ ...current, plan });
+    write(latest, plan);
+  }
+
+  function keep(message: ThreadMessage, plan: Plan, applied?: Applied) {
+    setUndoable(all => ({ ...all, [message.id]: applied && { applied } }));
+    if (current?.message === message.id) setActive({ ...current, plan });
+    write(message, plan);
+  }
+
+  function write(message: ThreadMessage, plan: Plan) {
     const answer = plan.state === "saved" && store.getState().persistence.status !== "ok"
       ? { ...plan, state: "discarded" as const } : plan;
-    void changeChat(account, latest.chatId, c => c && ({ ...c,
-      messages: c.messages.map(m => m.id !== current.message ? m : { ...m,
+    void changeChat(account, message.chatId, c => c && ({ ...c,
+      messages: c.messages.map(m => m.id !== message.id ? m : { ...m,
         answer: m.answer?.kind === "text" ? { ...m.answer, proposal: answer } : answer }),
     }));
   }
@@ -266,7 +278,8 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   function renderMessage(m: ThreadMessage, previous?: ThreadMessage, query?: string) {
     return <Message key={m.id} message={display(m)} day={previous?.day !== m.day ? m.day : undefined}
       list={list} open={open} query={query} connected={connected} writing={!!writing && stream?.id === m.id}
-      retry={() => send(m.ask, m)} active={current?.message === m.id ? { plan: current.plan, edit } : undefined}
+      retry={() => send(m.ask, m)} undoable={undoable[m.id]} keep={(plan, applied) => keep(m, plan, applied)}
+      active={current?.message === m.id ? { plan: current.plan, edit } : undefined}
       ledger={ledger} send={send} />;
   }
 
