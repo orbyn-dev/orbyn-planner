@@ -15,6 +15,7 @@ export function shouldAskModel(ask: string, connected: boolean) {
 }
 
 function excerpt({ day, start, messages }: Conversation) {
+  messages = messages.filter(m => m.ask && !m.from);
   const items: { ask: string; answer?: string; titles?: string[] }[] = [];
   let remaining = 32 * 1024 - bytes(JSON.stringify({ day, start, messages: [], trimmed: true }));
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -32,7 +33,7 @@ function excerpt({ day, start, messages }: Conversation) {
 export function contextFor(history: ChatMessage[], now: Date, refs: Conversation[] = []) {
   const broughtIn = refs.length ? refs.slice(0, 3).map(excerpt) : undefined;
   const today = dateKey(now);
-  const messages = history.filter(m => dateKey(new Date(m.at)) === today).slice(-20).flatMap(({ ask, answer }) => {
+  const messages = history.filter(m => m.ask && !m.from && dateKey(new Date(m.at)) === today).slice(-20).flatMap(({ ask, answer }) => {
     const items = [{ role: "user", text: ask }];
     if (answer?.kind === "text" && answer.text) items.push({ role: "assistant", text: answer.text });
     return items;

@@ -1,6 +1,6 @@
 import { useState, type RefObject } from "react";
 import { Icon } from "../../ui/primitives/Icon";
-import { findIn, type Conversation } from "../../state/conversations";
+import { conversationLabel, findIn, type Conversation } from "../../state/conversations";
 import { when } from "./BroughtIn";
 import type { Selection } from "./FindPanel";
 import { bytes } from "./modelTools";
@@ -70,7 +70,7 @@ export function Composer({ autoFocus, name, input, send, command, connected, sto
           {choices.map((c, i) => (
             <button key={c.id} role="option" aria-selected={i === selected} id={"mention-" + i} tabIndex={-1}
               onMouseDown={e => e.preventDefault()} onClick={() => bring(c)}>
-              <small>{when(c, today)}</small> {c.messages[0]!.ask}
+              <small>{when(c, today)}</small> {conversationLabel(c)}
             </button>
           ))}
         </div>}

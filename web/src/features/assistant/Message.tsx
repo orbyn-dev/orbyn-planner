@@ -52,7 +52,7 @@ export function Message({ message, day, ledger, send, active, connected, writing
   return (
     <>
       {day && <h2 className="ap-stamp">{label} {formatTime(date)}</h2>}
-      <div className="ap-ask">
+      {!!message.ask && <div className="ap-ask">
         {message.refs?.map((id, i) => {
           const c = list.find(item => item.id === id);
           return c ? <a key={i} href={"#" + encodeURIComponent(id)} onClick={e => {
@@ -61,7 +61,7 @@ export function Message({ message, day, ledger, send, active, connected, writing
           }}>{reference(c, ledger.day)}</a> : <small key={i}>Deleted</small>;
         })}
         {highlight(message.ask, query)}
-      </div>
+      </div>}
       {answer?.kind === "unknown" && <Starters send={send} unknown connected={connected} />}
       {answer?.kind === "text" && <>
         {answer.steps.map((step, i) => <small key={i}>{step}</small>)}
@@ -71,7 +71,7 @@ export function Message({ message, day, ledger, send, active, connected, writing
         {!writing && answer.end === "failed" && <div className="ap-line ap-failure">
           <span>{answer.error}</span>
           {answer.settings && <OpenSettings />}
-          <button className="ghost" onClick={retry}>Try again</button>
+          {message.ask && <button className="ghost" onClick={retry}>Try again</button>}
         </div>}
         {answer.proposal && <ProposalCard query={query} plan={active?.plan ?? { kind: "proposal", ...answer.proposal }} edit={active?.edit} undoable={undoable} keep={keep} />}
       </>}
