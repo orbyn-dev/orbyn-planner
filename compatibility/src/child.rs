@@ -55,7 +55,19 @@ impl Lines {
     }
 
     pub fn send(&mut self, line: &str) {
-        writeln!(self.stdin.as_mut().unwrap(), "{line}").unwrap();
+        let mut input = self.stdin.take().unwrap();
+        let line = line.to_owned();
+        let (sent, result) = channel();
+        std::thread::spawn(move || {
+            let write = writeln!(input, "{line}");
+            let _ = sent.send(write.map(|_| input));
+        });
+        self.stdin = Some(
+            result
+                .recv_timeout(self.limit)
+                .expect("the child did not accept input")
+                .unwrap(),
+        );
     }
 
     pub fn reply(&mut self) -> String {
@@ -69,7 +81,10 @@ impl Lines {
         drop(self.stdin.take());
         let end = Instant::now() + self.limit;
         loop {
-            if let Some(status) = self.child.try_wait().unwrap() {
+            // A descendant can inherit stderr and keep it open after the child exits.
+            if let Some(status) = self.child.try_wait().unwrap()
+                && self.errors.as_ref().unwrap().is_finished()
+            {
                 return (status, self.errors.take().unwrap().join().unwrap());
             }
             assert!(Instant::now() < end, "the child did not exit");
@@ -93,6 +108,21 @@ mod tests {
     #[test]
     #[ignore = "started by the tests below"]
     fn fixture() {
+        let kind = std::env::var("CHILD_FIXTURE").unwrap();
+        if kind == "blocked" {
+            std::thread::sleep(Duration::from_secs(6));
+            return;
+        }
+        if kind == "inherited" {
+            let _descendant = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--nocapture", "fixture"])
+                .env("CHILD_FIXTURE", "blocked")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            return;
+        }
         let mut line = String::new();
         std::io::stdin().read_line(&mut line).unwrap();
         if std::env::var("CHILD_FIXTURE").as_deref() == Ok("noisy") {
@@ -120,6 +150,26 @@ mod tests {
         let (status, errors) = child.finish();
         assert!(status.success());
         assert_eq!(errors.len() as u64, KEPT_DIAGNOSTICS);
+    }
+
+    #[test]
+    fn a_child_that_never_reads_cannot_block_a_write() {
+        let began = Instant::now();
+        let result = std::panic::catch_unwind(|| {
+            let mut child = start("blocked", Duration::from_secs(1));
+            child.send(&"x".repeat(1024 * 1024));
+        });
+        assert!(result.is_err());
+        assert!(began.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn inherited_stderr_cannot_block_finish() {
+        let began = Instant::now();
+        let result =
+            std::panic::catch_unwind(|| start("inherited", Duration::from_secs(1)).finish());
+        assert!(result.is_err());
+        assert!(began.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

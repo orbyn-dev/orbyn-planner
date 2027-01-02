@@ -8,6 +8,8 @@ cargo run --locked --manifest-path compatibility/Cargo.toml --target-dir desktop
 cargo test --locked --manifest-path compatibility/Cargo.toml --target-dir desktop/src-tauri/target/compat
 ```
 
+The Engineering check allows 30 seconds per request write, per reply and for exit including the end of diagnostics. It drains stderr while the child runs and keeps up to 64 KiB. Any diagnostic output fails the check.
+
 From `web`, run the local storage and encrypted sync regressions with
 
 ```text
