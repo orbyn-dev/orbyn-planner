@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    io::{BufRead, BufReader, Write},
-    process::{Command, Stdio},
+    process::Command,
+    time::Duration,
 };
 
 #[rustfmt::skip]
@@ -106,25 +106,18 @@ pub fn check() {
     let program = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../desktop/src-tauri/target/debug")
         .join(format!("orbyn-planner-mcp{}", std::env::consts::EXE_SUFFIX));
-    let mut child = Command::new(program)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let mut child = crate::child::Lines::spawn(&mut Command::new(program), Duration::from_secs(30))
         .expect("build orbyn-planner-mcp first");
-    let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut rpc = |id: Option<usize>, method: &str, params: Value| {
         let mut request = json!({"jsonrpc":"2.0", "method":method, "params":params});
         if let Some(id) = id {
             request["id"] = json!(id);
         }
-        writeln!(child.stdin.as_mut().unwrap(), "{request}").unwrap();
+        child.send(&request.to_string());
         if id.is_none() {
             return Value::Null;
         }
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        let reply: Value = serde_json::from_str(&line).unwrap();
+        let reply: Value = serde_json::from_str(&child.reply()).unwrap();
         assert_eq!(reply["id"], request["id"]);
         assert!(reply.get("error").is_none(), "{reply}");
         reply["result"].clone()
@@ -219,9 +212,8 @@ pub fn check() {
         partial.len() <= allowed_partial,
         "declaration regression: {partial:?}"
     );
-    drop(child.stdin.take());
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success() && output.stderr.is_empty());
+    let (status, errors) = child.finish();
+    assert!(status.success() && errors.is_empty());
     println!(
         "{PROTOCOL_VERSION}: 25 tools (6 reads, 19 effects), {} catalog bytes, {} registered, {} partial declarations: {}",
         catalog.to_string().len(),

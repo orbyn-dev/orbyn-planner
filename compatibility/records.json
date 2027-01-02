@@ -24,11 +24,11 @@
       "id": "e", "title": "Meeting", "calendarId": "personal", "zone": "America/New_York", "allDay": false,
       "start": "2028-03-11T09:00", "end": "2028-03-11T10:00", "overrideOf": null,
       "repeat": { "start": "2028-03-11", "repeat": { "frequency": "daily", "interval": 1, "weekdays": [], "end": { "type": "until", "value": "2028-03-16" } }, "extension": 42 },
-      "repeat.skip.2028-03-13": true, "people": ["Synthetic"], "extension": "retained"
+      "repeat.skip.2028-03-13": true, "people": ["Synthetic"], "profile": "Team", "colour": "c3", "extension": "retained"
     }],
     ["event", {
       "id": "once", "title": "Day", "calendarId": "personal", "zone": null, "allDay": true,
-      "start": "2028-03-15", "end": "2028-03-16", "overrideOf": { "id": "e", "date": "2028-03-13" }, "repeat": null
+      "start": "2028-03-15", "end": "2028-03-16", "overrideOf": { "id": "e", "date": "2028-03-13" }, "repeat": null, "profile": "", "colour": null
     }]
   ],
   "zone": "America/New_York",

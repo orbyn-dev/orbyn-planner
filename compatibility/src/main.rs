@@ -1,4 +1,5 @@
 //! Standalone, synthetic cross-check against the adjacent Engine and Engineering sources.
+mod child;
 mod engineering;
 #[cfg(planner_connector)]
 use engineering::connector as planner;

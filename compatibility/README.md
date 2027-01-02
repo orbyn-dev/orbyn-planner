@@ -5,6 +5,7 @@ This optional executable reads trusted sibling Engine and Engineering source che
 ```text
 cargo build --locked --manifest-path desktop/src-tauri/Cargo.toml -p orbyn-planner-mcp
 cargo run --locked --manifest-path compatibility/Cargo.toml --target-dir desktop/src-tauri/target/compat
+cargo test --locked --manifest-path compatibility/Cargo.toml --target-dir desktop/src-tauri/target/compat
 ```
 
 From `web`, run the local storage and encrypted sync regressions with
