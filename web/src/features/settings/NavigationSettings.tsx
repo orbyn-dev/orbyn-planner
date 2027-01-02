@@ -30,12 +30,13 @@ export function NavigationSettings() {
         <button type="button" aria-disabled={atDefault} onClick={reset}>Reset to default</button>
       </div>
       <div className="card">
-        {PAGE_ITEMS.map(({ path, icon, label: page }) => {
-          const assistant = path === "/assistant" && identity;
-          const label = assistant ? assistant.name : page;
+        {PAGE_ITEMS.map((item) => {
+          const { path } = item;
+          const assistant = path === "/assistant";
+          const label = assistant ? identity.name : item.label;
           return (
             <div className="kv" key={path}>
-              <span className="navigation-label">{assistant ? <><Face {...assistant} /><span className="ap-name">{label}</span></> : <><Icon name={icon} />{label}</>}</span>
+              <span className="navigation-label">{assistant ? <><Face {...identity} /><span className="ap-name">{label}</span></> : <><Icon name={item.icon} />{label}</>}</span>
               <div className="navigation-choice" role="radiogroup" aria-label={"Where " + label + " appears"}>
                 {[false, true].map((sidebar) => (
                   <label key={String(sidebar)}>

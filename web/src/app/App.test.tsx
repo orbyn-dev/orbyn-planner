@@ -3,6 +3,8 @@ import { StrictMode } from "react";
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ShellTabs } from "./ShellBar";
+import { useShellAssistant } from "../state/assistantIdentity";
 import { App } from "./App";
 import { PREFS_KEY } from "../state/prefs";
 import { LocalStore } from "../data/local/LocalStore";
@@ -40,7 +42,7 @@ describe("navigation", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Today", "Assistant", "Tasks", "Calendar", "Projects", "Progress",
+      "Today", "Orb", "Tasks", "Calendar", "Projects", "Progress",
     ]);
     expect(nav.closest(".topbar")).not.toBeNull();
     const side = within(screen.getByRole("complementary"));
@@ -60,7 +62,7 @@ describe("navigation", () => {
     expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     const sidebar = screen.getByRole("navigation", { name: "Settings" });
     expect(within(sidebar).getAllByRole("button").filter((button) => button.getAttribute("aria-label") !== "Back to the main navigation").map((button) => button.textContent)).toEqual([
-      "Account", "Planning", "Assistant", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy",
+      "Account", "Planning", "Orb", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy",
     ]);
     expect(within(sidebar).getByRole("button", { name: "Planning" })).toHaveAttribute("aria-current", "true");
     await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
@@ -104,6 +106,10 @@ describe("navigation", () => {
     expect(sidebar.queryByRole("button", { name: "Tags" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(sidebar.getByRole("button", { name: "Tags" })).toBeInTheDocument();
+    expect(sidebar.getByRole("button", { name: "Orb" })).toHaveAttribute("aria-label", "Orb");
+    const { result } = renderHook(useAssistantProfile);
+    act(() => result.current.change({ name: "Ada" }));
+    expect(sidebar.getByRole("button", { name: "Ada" })).toHaveAttribute("aria-label", "Ada");
   });
 
   it("starts with a skip link that moves focus to the content", async () => {
@@ -117,16 +123,18 @@ describe("navigation", () => {
 });
 
 describe("desktop page placement", () => {
-  const names = ["Today", "Assistant", "Tasks", "Calendar", "Projects", "Progress"];
+  const names = ["Today", "Orb, assistant", "Tasks", "Calendar", "Projects", "Progress"];
   const pages = () => screen.getByRole("navigation", { name: "Pages" });
   const top = () => screen.getByRole("navigation", { name: "Primary" });
   const labels = (nav: HTMLElement) => within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label"));
   const tasks = () => within(screen.getByRole("radiogroup", { name: "Where Tasks appears" }));
 
-  it("puts Assistant and Projects under New task by default", () => {
+  const pathOf = (name: string) => name === "Orb, assistant" ? "/assistant" : "/" + name.toLowerCase();
+
+  it("puts Orb and Projects under New task by default", () => {
     render(<App />);
     expect(labels(top())).toEqual(["Today", "Tasks", "Calendar", "Progress"]);
-    expect(labels(pages())).toEqual(["Assistant", "Projects"]);
+    expect(labels(pages())).toEqual(["Orb, assistant", "Projects"]);
     expect(pages().previousElementSibling).toHaveAccessibleName("New task");
     expect(pages().nextElementSibling).toHaveClass("side-scroll");
   });
@@ -143,7 +151,7 @@ describe("desktop page placement", () => {
     expect(labels(top())).toEqual(["Today", "Calendar", "Progress"]);
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
-    expect(labels(pages())).toEqual(["Assistant", "Tasks, 3 due", "Projects"]);
+    expect(labels(pages())).toEqual(["Orb, assistant", "Tasks, 3 due", "Projects"]);
     app.unmount();
     render(<App store={store} />);
     expect(labels(top())).toEqual(["Today", "Calendar", "Progress"]);
@@ -151,24 +159,25 @@ describe("desktop page placement", () => {
   });
 
   it("opens every page from the sidebar without an empty Primary landmark", async () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: names.map((name) => "/" + name.toLowerCase()) }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ sidebarPages: names.map(pathOf) }));
     render(<App />);
     expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
     expect(labels(pages())).toEqual(names);
     for (const name of names) {
       const link = within(pages()).getByRole("link", { name });
       await userEvent.click(link);
-      expect(location.pathname).toBe("/" + name.toLowerCase());
+      expect(location.pathname).toBe(pathOf(name));
       expect(link).toHaveAttribute("aria-current", "page");
     }
   });
 
   it("removes the Pages landmark when every page moves to the top bar", async () => {
     render(<App />);
-    expect(labels(pages())).toEqual(["Assistant", "Projects"]);
+    expect(labels(pages())).toEqual(["Orb, assistant", "Projects"]);
     await userEvent.click(screen.getByRole("link", { name: "Settings" }));
     await screen.findByRole("heading", { name: "Planning" });
-    for (const name of ["Assistant", "Projects"]) {
+    expect(screen.getByRole("radiogroup", { name: "Where Orb appears" }).previousElementSibling?.querySelector(".ap-face circle")).toBeTruthy();
+    for (const name of ["Orb", "Projects"]) {
       const group = within(screen.getByRole("radiogroup", { name: "Where " + name + " appears" }));
       await userEvent.click(group.getByRole("radio", { name: "Top bar" }));
     }
@@ -180,7 +189,7 @@ describe("desktop page placement", () => {
   it("keeps moved pages reachable by name on the collapsed rail", async () => {
     render(<App />);
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    for (const name of ["Assistant", "Projects"]) {
+    for (const name of ["Orb, assistant", "Projects"]) {
       const link = within(pages()).getByRole("link", { name });
       expect(link.title).toContain(name);
       await userEvent.click(link);
@@ -196,7 +205,7 @@ describe("desktop page placement", () => {
     for (const group of screen.getAllByRole("radiogroup", { name: /^Where / })) {
       await userEvent.click(within(group).getByRole("radio", { checked: false }));
     }
-    expect(labels(top())).toEqual(["Assistant", "Projects"]);
+    expect(labels(top())).toEqual(["Orb, assistant", "Projects"]);
     await userEvent.click(reset);
     expect(reset).toHaveFocus();
     expect(reset).toHaveAttribute("aria-disabled", "true");
@@ -219,7 +228,7 @@ describe("phone tab bar and menu", () => {
   it("has no More tab: Today, Assistant, Tasks, Calendar and Search", () => {
     render(<App />);
     const tabs = screen.getByRole("navigation", { name: "Tabs" });
-    expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "Assistant", "Tasks", "Calendar"]);
+    expect(within(tabs).getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "Orb", "Tasks", "Calendar"]);
     expect(within(tabs).getByRole("button", { name: "Search" })).toBeInTheDocument();
     expect(within(tabs).queryByRole("button", { name: "More" })).toBeNull();
   });
@@ -267,22 +276,39 @@ describe("initialsOf", () => {
   });
 });
 
+it("renders the default top tab without writing to storage", () => {
+  const before = { ...localStorage };
+  const { result } = renderHook(useShellAssistant);
+  expect(result.current).toEqual({ name: "Orb", shape: "round", color: "ink", status: "Here" });
+  render(<ShellTabs chrome={{ assistant: result.current, path: "/today", navigate: vi.fn(), sidebarPages: [], due: 0 }} />);
+  const tab = screen.getByRole("link", { name: "Orb, assistant" });
+  expect(tab.querySelector(".ap-face circle")).toHaveAttribute("r", "17");
+  expect({ ...localStorage }).toEqual(before);
+});
+
 it("the tab has the assistant's name and face", async () => {
   render(<App />);
-  const link = within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" });
-  expect(link.querySelector(".ap-face")).toBeNull();
+  const link = within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" });
+  expect(link.querySelector(".ap-face g")).toHaveAttribute("fill", "var(--btn)");
+  expect(link.querySelector(".ap-face circle")).toHaveAttribute("r", "17");
   const { result } = renderHook(useAssistantProfile);
-  act(() => result.current.change({}));
+  expect(result.current.profile).toBeNull();
   expect(link).toHaveAccessibleName("Orb, assistant");
   expect(link.querySelector(".ap-face")).toBeTruthy();
-  act(() => result.current.change({ name: "Ada" }));
+  await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  act(() => result.current.change({ name: "Ada", shape: "wide" }));
+  expect(link).toHaveAccessibleName("Ada, assistant");
+  expect(link.querySelector(".ap-face rect")).toHaveAttribute("width", "40");
+  await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
   expect(link).toHaveAccessibleName("Ada, assistant");
   await userEvent.click(screen.getByRole("link", { name: "Settings" }));
   const choice = await screen.findByRole("radiogroup", { name: "Where Ada appears" });
-  expect(choice.previousElementSibling?.querySelector(".ap-face")).toBeTruthy();
+  expect(choice.previousElementSibling?.querySelector(".ap-face rect")).toHaveAttribute("width", "40");
   await userEvent.click(within(choice).getByRole("radio", { name: "Top bar" }));
   await userEvent.click(screen.getByRole("button", { name: "Back to the main navigation" }));
-  expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Ada, assistant" })).toHaveTextContent("Ada");
+  const tab = within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Ada, assistant" });
+  expect(tab).toHaveTextContent("Ada");
+  expect(tab.querySelector(".ap-face rect")).toHaveAttribute("width", "40");
 });
 
 it("a 16-character name does not push out the other tabs", () => {
@@ -298,10 +324,12 @@ it("a 16-character name does not push out the other tabs", () => {
 it("the phone bar has Orb, and the menu has Lists", async () => {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
   const { result } = renderHook(useAssistantProfile);
-  act(() => result.current.change({}));
   render(<App />);
   const tabs = within(screen.getByRole("navigation", { name: "Tabs" }));
   expect(tabs.getByText("Orb").closest("a")).toHaveAccessibleName("Orb, assistant");
+  expect(tabs.getByText("Orb").closest("a")?.querySelector(".ap-face circle")).toBeTruthy();
+  act(() => result.current.change({ name: "Ada", shape: "wide" }));
+  expect(tabs.getByText("Ada").closest("a")?.querySelector(".ap-face rect")).toHaveAttribute("width", "40");
   await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
   expect(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Lists" })).toHaveAttribute("href", "/lists");
   vi.unstubAllGlobals();

@@ -212,7 +212,7 @@ function ShellTop({ action, windows, mac, sideHidden, onToggle }: { action: Page
 function Shell() {
   const assistant = useShellAssistant();
   const { path, navigate, canGoBack, canGoForward, back, forward } = useRouter();
-  const title = path === "/assistant" ? assistant?.name ?? "Assistant" : null;
+  const title = path === "/assistant" ? assistant.name : null;
   useLayoutEffect(() => {
     if (!title) return;
     const previous = document.title;

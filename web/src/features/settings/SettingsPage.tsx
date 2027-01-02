@@ -4,7 +4,7 @@ import { ConnectedApps } from "./ConnectedApps";
 import { usePlannerAccountId } from "../../state/account";
 import { deleteAllChats, useChats } from "../../state/assistantChats";
 import { Modal } from "../../ui/primitives/Modal";
-import { filterCategories, SETTINGS_ICONS, useSettingsNav } from "./SettingsNav";
+import { useCategories, useSettingsNav } from "./SettingsNav";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { ProtectionSettings } from "../account";
 import { useState, useSyncExternalStore } from "react";
@@ -43,7 +43,7 @@ export function SettingsPage() {
   // The profile menu can pick Dark or Dim while this page is open.
   const darkTheme = choice === "dark" || choice === "dim" ? choice : pickedDark;
   const { prefs, setPrefs } = usePrefs();
-  const shown = filterCategories(find);
+  const { shown, icon, label, title } = useCategories(find);
   const phone = useMediaQuery(PHONE_QUERY);
   const tight = !inSidebar || phone;
   const [listOpen, setListOpen] = useState(() => phone && !wanted.category);
@@ -78,8 +78,8 @@ export function SettingsPage() {
                   setListOpen(false);
                 }}
               >
-                <Icon name={SETTINGS_ICONS[c]} small />
-                <span className="lbl">{c}</span>
+                {icon(c, true)}
+                <span className="lbl ap-name">{label(c)}</span>
                 <Icon name="right" small />
               </button>
             ))}
@@ -95,14 +95,14 @@ export function SettingsPage() {
       <div className={tight ? "r st-main tight" : "r st-main"}>
         <h1 className="sr-only">Settings</h1>
         <div className="ph st-ph">
-          <h2 className="st-title">{phone ? "Settings" : category}</h2>
+          <h2 className="st-title">{phone ? "Settings" : title(category)}</h2>
         </div>
         <div className="pad st-pad">
           {tight && (
             <button type="button" className="ps-catrow" aria-haspopup="true" onClick={() => setListOpen(true)}>
               <span className="lbl">Category</span>
               <span className="val">
-                {category} <Icon name="right" small />
+                {title(category)} <Icon name="right" small />
               </span>
             </button>
           )}

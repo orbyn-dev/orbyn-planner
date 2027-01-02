@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useAssistantProfile } from "../state/assistantProfile";
+import { act, fireEvent, renderHook, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createMemoryKeyStore } from "../data/account/keyStore";
 import { createAuthServices } from "../state/services/auth";
@@ -345,4 +346,21 @@ it.each(["browser", "Windows"])("allows Search over Calendars but keeps it out o
   fireEvent.click(screen.getByRole("button", { name: "New event" }));
   fireEvent.keyDown(screen.getByLabelText("Title"), { key: "k", ctrlKey: true });
   expect(screen.queryByRole("dialog", { name: "Search or add" })).toBeNull();
+});
+
+it.each(["Orb", "Ada"])("uses %s in the page menu, title and both history directions", async name => {
+  const { result } = renderHook(useAssistantProfile);
+  if (name === "Ada") act(() => result.current.change({ name }));
+  await open();
+  fireEvent.contextMenu(side().getByRole("link", { name: name + ", assistant" }));
+  choose("Open " + name);
+  expect(location.pathname).toBe("/assistant");
+  expect(document.title).toBe(name + " – Orbyn Planner");
+  fireEvent.click(tab("Tasks"));
+  for (const [title, rows, target] of [["Back (⌘[)", name + " ⌘[ | Today", "Today"], ["Forward (⌘])", name + " ⌘] | Tasks", "Tasks"]] as const) {
+    fireEvent.contextMenu(top().getByTitle(title));
+    checkMenu(screen.getByRole("menu"), rows);
+    choose(target);
+    await waitFor(() => expect(location.pathname).toBe("/" + target.toLowerCase()));
+  }
 });

@@ -1,5 +1,6 @@
+import { useAssistantProfile } from "../../state/assistantProfile";
 import { StrictMode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { App } from "../../app/App";
@@ -32,7 +33,7 @@ it("shows the eight settings categories with their icons and opens each category
   await store.ready;
   render(<App store={store} />);
   expect(await screen.findByRole("heading", { name: "Planning", level: 2 })).toBeInTheDocument();
-  for (const name of ["Account", "Planning", "Assistant", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"]) {
+  for (const name of ["Account", "Planning", "Orb", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"]) {
     const item = screen.getByRole("button", { name });
     expect(item.querySelector("svg")).not.toBeNull(); // the native category icons
   }
@@ -64,4 +65,38 @@ it("on a phone opens the category list first and returns to it from the Category
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("opens the Assistant target under the default name and face", async () => {
+  window.history.replaceState(null, "", "/settings");
+  setSettingsTarget("Assistant");
+  render(<App />);
+  const heading = await screen.findByRole("heading", { name: "Orb", level: 2 });
+  expect(heading.querySelector(".ap-face circle")).toHaveAttribute("r", "17");
+  expect(screen.getByRole("button", { name: "Orb" })).toHaveAttribute("aria-current", "true");
+});
+
+it.each([false, true])("finds the assistant by category and current name (phone %s)", async phone => {
+  window.history.replaceState(null, "", "/settings");
+  if (phone) vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} }));
+  const { result } = renderHook(useAssistantProfile);
+  const store = new LocalStore({ persistence: new MemoryPersistence(), broadcast: false });
+  await store.ready;
+  render(<App store={store} />);
+  const search = await screen.findByLabelText("Find a setting");
+  const name = "abcdefghijklmnop";
+  for (const [query, label] of [["orb", "Orb"], ["assistant", "Orb"], [name, name], ["assistant", name]] as const) {
+    if (query === name) act(() => result.current.change({ name, shape: "wide" }));
+    fireEvent.change(search, { target: { value: query } });
+    const item = screen.getByRole("button", { name: label });
+    expect(item.querySelector(label === "Orb" ? ".ap-face circle" : ".ap-face rect")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Planning" })).toBeNull();
+  }
+  fireEvent.click(screen.getByRole("button", { name }));
+  const heading = phone ? await screen.findByRole("button", { name: /Category/ }) : await screen.findByRole("heading", { name });
+  expect(heading).toHaveTextContent(name);
+  expect(heading.querySelector(".ap-name")).toHaveTextContent(name);
+  expect(heading.querySelector(".ap-face rect")).toHaveAttribute("width", "40");
+  await screen.findByText("Chat history");
+  vi.unstubAllGlobals();
 });

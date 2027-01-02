@@ -2423,7 +2423,8 @@ input.check { width: var(--sp-16); height: var(--sp-16); }
 .ps-cat.on .ic:last-child { color: var(--t1); }
 .ps-catrow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); width: 100%; height: var(--sp-44); padding: 0 var(--sp-12); margin-bottom: var(--sp-10); border: 0; border-radius: var(--r-12); background: var(--raise); color: var(--t1); font: inherit; font-size: var(--fs-13); text-align: left; }
 .ps-catrow .lbl { color: var(--t3); font-size: var(--fs-12-5); }
-.ps-catrow .val { display: inline-flex; align-items: center; gap: var(--sp-4); font-weight: var(--fw-medium); }
+.st-title:has(.ap-face) { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.ps-catrow .val { min-width: 0; display: inline-flex; align-items: center; gap: var(--sp-4); font-weight: var(--fw-medium); }
 .ps-catrow .val .ic { color: var(--t3); }
 .st-main.tight { padding: 0 var(--sp-16) var(--sp-16); }
 .st-main.tight .st-ph { min-height: var(--sp-38); display: flex; align-items: center; padding: var(--sp-2) 0 0; margin: 0; }
@@ -2989,10 +2990,11 @@ li.fn-row:is(:hover, .on) { background: var(--sel); }
 .ap-who > button:last-child { justify-self: end; }
 .ap-who h1 { text-align: center; min-width: 0; }
 .assistant .ap-who .ghost { border: 0; max-width: 100%; }
-.ap-who .ap-face { width: var(--sp-44); }
-.ap-who strong, .ap-profile h2 { font-size: var(--fs-18); font-weight: var(--fw-medium); }
-.ap-who small { font-weight: var(--fw-regular); }
-.ap-who h1 .ghost { min-width: 0; }
+.ap-who .ap-face { width: calc(var(--sp-64) + var(--sp-8)); }
+.ap-who strong { max-width: 100%; font-size: var(--fs-16); font-weight: var(--fw-medium); }
+.ap-profile h2 { font-size: var(--fs-18); font-weight: var(--fw-medium); }
+.ap-who small { font-size: var(--fs-13); font-weight: var(--fw-regular); }
+.ap-who h1 .ghost { min-width: 0; flex-direction: column; gap: var(--sp-4); }
 .ap-who .ap-warning { color: var(--amber-text); }
 .ap-profile .ap-line { gap: var(--sp-8); border-bottom: var(--bw) solid var(--line); }
 .ap-profile .ap-line > button:first-child { flex: none; }

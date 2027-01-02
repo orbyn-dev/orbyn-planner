@@ -64,12 +64,12 @@ export function ShellTabs({ chrome, disabled = false, sidebar = false }: { chrom
     <nav ref={sidebar ? undefined : fitTabs} id={sidebar ? undefined : "primary-navigation"} aria-label={sidebar ? "Pages" : "Primary"} className={sidebar ? "side-pages" : "shell-tabs"}>
       {items.map((item) => {
         const due = item.path === "/tasks" && chrome.due > 0 ? chrome.due : 0;
-        const assistant = item.path === "/assistant" && chrome.assistant;
-        const name = assistant ? assistantLabel(assistant) : due ? `${item.label}, ${due} due` : item.label;
+        const assistant = item.path === "/assistant";
+        const name = assistant ? assistantLabel(chrome.assistant) : due ? `${item.label}, ${due} due` : item.label;
         return (
-          <ShellLink {...menu(assistant ? assistant.name : item.label, item.path)} key={item.path} to={item.path} chrome={chrome} disabled={disabled} className={sidebar ? "nav" : "shell-tab"} aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
-            {assistant ? <Face {...assistant} /> : <Icon name={item.icon} />}
-            <span className={"lbl side-label" + (assistant ? " ap-name" : "")}>{assistant ? assistant.name : item.label}</span>
+          <ShellLink {...menu(assistant ? chrome.assistant.name : item.label, item.path)} key={item.path} to={item.path} chrome={chrome} disabled={disabled} className={sidebar ? "nav" : "shell-tab"} aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
+            {assistant ? <Face {...chrome.assistant} /> : <Icon name={item.icon} />}
+            <span className={"lbl side-label" + (assistant ? " ap-name" : "")}>{assistant ? chrome.assistant.name : item.label}</span>
             {due > 0 && <span className="n amber">{due}</span>}
           </ShellLink>
         );

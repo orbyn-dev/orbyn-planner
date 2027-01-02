@@ -97,7 +97,7 @@ it("sends nothing before choosing a model and refreshes after settings changes",
   await screen.findByPlaceholderText(prompt);
   await waitFor(() => expect(screen.queryByText(hint)).toBeNull());
   go("Settings");
-  click("Assistant");
+  click("Orb");
   fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
   await screen.findByText("Choose");
   click("Back to the main navigation");
