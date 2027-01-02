@@ -39,7 +39,7 @@ function registerApp() {
 function publish(over: Partial<ShellChromeSnapshot> = {}) {
   const snapshot: ShellChromeSnapshot = {
     sync: { status: { kind: "local" }, retry: vi.fn(), waiting: [] }, action: null, path: "/today", navigate: vi.fn(), due: 0, unread: 0,
-    openSearch: vi.fn(), account: null, signIn: vi.fn(), sidebarPages: [], ...over,
+    openSearch: vi.fn(), account: null, signIn: vi.fn(), sidebarPages: [], assistant: null, ...over,
   };
   const entry = registerShellChrome(snapshot);
   cleanups.push(entry.unregister);
@@ -269,4 +269,17 @@ describe("Windows title row with tabs", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(invoke).toHaveBeenLastCalledWith("desktop_shell", { action: "fallback" });
   });
+});
+
+it("the Windows title bar follows too", () => {
+  registerApp();
+  const chrome = publish();
+  render(<DesktopTitlebar />);
+  const link = screen.getByRole("link", { name: "Assistant" });
+  const assistant = { name: "Ada", shape: "wide", color: "blue", status: "Needs you" } as const;
+  act(() => chrome.update({ ...chrome, assistant }));
+  expect(link).toHaveAccessibleName("Ada, assistant, needs you");
+  expect(link.querySelector("rect")).toHaveAttribute("width", "40");
+  act(() => chrome.update({ ...chrome, assistant: { ...assistant, status: "Paused" } }));
+  expect(link).toHaveAccessibleName("Ada, assistant, paused");
 });

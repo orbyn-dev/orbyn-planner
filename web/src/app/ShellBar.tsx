@@ -5,6 +5,7 @@ import { SyncLine } from "../features/sync";
 import { hasMacShortcuts, shortcutText, useShortcuts } from "../state/shortcuts";
 import { ariaShortcut, shortcutTitle, shortcutHint } from "../lib/shortcuts";
 import { isCurrentPath } from "../state/router";
+import { assistantLabel, Face } from "../ui/product/Face";
 import { Icon } from "../ui/primitives/Icon";
 import { PageActionButton } from "../ui/product/PageAction";
 import { PAGE_ITEMS } from "../ui/product/navigation";
@@ -52,7 +53,7 @@ function fitTabs(tabs: HTMLElement | null) {
   return () => observer.disconnect();
 }
 
-type PageChrome = Pick<ShellChromeSnapshot, "path" | "navigate" | "sidebarPages" | "due">;
+type PageChrome = Pick<ShellChromeSnapshot, "path" | "navigate" | "sidebarPages" | "due" | "assistant">;
 
 export function ShellTabs({ chrome, disabled = false, sidebar = false }: { chrome: PageChrome; disabled?: boolean; sidebar?: boolean }) {
   const menu = useShellMenu();
@@ -63,11 +64,12 @@ export function ShellTabs({ chrome, disabled = false, sidebar = false }: { chrom
     <nav ref={sidebar ? undefined : fitTabs} id={sidebar ? undefined : "primary-navigation"} aria-label={sidebar ? "Pages" : "Primary"} className={sidebar ? "side-pages" : "shell-tabs"}>
       {items.map((item) => {
         const due = item.path === "/tasks" && chrome.due > 0 ? chrome.due : 0;
-        const name = due ? `${item.label}, ${due} due` : item.label;
+        const assistant = item.path === "/assistant" && chrome.assistant;
+        const name = assistant ? assistantLabel(assistant) : due ? `${item.label}, ${due} due` : item.label;
         return (
-          <ShellLink {...menu(item.label, item.path)} key={item.path} to={item.path} chrome={chrome} disabled={disabled} className={sidebar ? "nav" : "shell-tab"} aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
-            <Icon name={item.icon} />
-            <span className="lbl side-label">{item.label}</span>
+          <ShellLink {...menu(assistant ? assistant.name : item.label, item.path)} key={item.path} to={item.path} chrome={chrome} disabled={disabled} className={sidebar ? "nav" : "shell-tab"} aria-label={name} title={shortcutTitle(name, shortcutText(item.path.slice(1) as ShortcutId, shortcuts))}>
+            {assistant ? <Face {...assistant} /> : <Icon name={item.icon} />}
+            <span className={"lbl side-label" + (assistant ? " ap-name" : "")}>{assistant ? assistant.name : item.label}</span>
             {due > 0 && <span className="n amber">{due}</span>}
           </ShellLink>
         );
