@@ -1,3 +1,3 @@
 export * from "./LedgerList";
-export { EngineeringNotice } from "./LinksPage";
+export { EngineeringNotice, workLabel, workName } from "./LinksPage";
 export * from "./WeekTable";
