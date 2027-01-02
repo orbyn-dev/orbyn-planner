@@ -687,9 +687,9 @@ fn main() {
 }
 
 mod assistant;
-mod engineering;
 #[cfg(test)]
 mod desktop_shell_tests;
+mod engineering;
 
 #[cfg(test)]
 mod tests {

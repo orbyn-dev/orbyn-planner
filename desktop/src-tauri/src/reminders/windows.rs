@@ -7,6 +7,11 @@ use windows::UI::Notifications::{
 use windows::core::{HSTRING, IInspectable, Interface};
 
 pub struct Handle(ToastNotifier, ToastNotification);
+impl super::Notification for Handle {
+    fn withdraw(&mut self) -> bool {
+        self.0.Hide(&self.1).is_ok()
+    }
+}
 impl Drop for Handle {
     fn drop(&mut self) {
         let _ = self.0.Hide(&self.1);

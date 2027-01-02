@@ -106,12 +106,14 @@ export async function openEditor(invoke: Invoke) {
     throw new CommandError("unavailable");
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let drained = false;
   function close() {
     closed = true;
     clearTimeout(timer);
     store.close();
   }
   async function refresh() {
+    if (drained) { await send({ op: "release", session }); drained = false; return; }
     if (await send({ op: "closing", session })) {
       const status = store.getState().persistence;
       // A rejected stale edit was rolled back, so it is safe to close once the
@@ -124,8 +126,10 @@ export async function openEditor(invoke: Invoke) {
         await tail;
       } while (boundary !== store.flush());
       if (store.getState().persistence.status === "ok") {
+        // Nothing is left to save, so only the release itself is retried.
         close();
-        await send({ op: "release", session });
+        drained = true;
+        await refresh();
         return;
       }
     } else {
@@ -137,12 +141,12 @@ export async function openEditor(invoke: Invoke) {
     }
   }
   async function poll() {
-    if (closed) return;
+    if (closed && !drained) return;
     // A busy mailbox may reject a refresh. Keep polling for a close request
     // and retry from the same revision, never open a local fallback.
     try { await refresh(); }
     catch { /* The supervisor fences a dead owner. The next tick can retry transient failures. */ }
-    if (!closed) timer = setTimeout(() => { void poll(); }, 500);
+    if (!closed || drained) timer = setTimeout(() => { void poll(); }, 500);
   }
   return { store, close, poll };
 }

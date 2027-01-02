@@ -216,6 +216,7 @@ pub struct Lifecycle {
     disabling: bool,
     destroying: bool,
     managing: bool,
+    attached: bool,
 }
 
 impl Lifecycle {
@@ -225,6 +226,7 @@ impl Lifecycle {
             disabling: false,
             destroying: false,
             managing: false,
+            attached: false,
         }
     }
 
@@ -238,10 +240,14 @@ impl Lifecycle {
         self.opening |=
             channel.reopen.swap(false, Ordering::AcqRel) || action == Some(Action::Show);
         self.disabling |= action == Some(Action::Disable);
+        let ready = channel.ready.load(Ordering::Acquire);
+        self.attached |= ready;
+        // Keep a request made while the owner starts: its launcher was told it arrived.
+        // After that, not ready means account management is already open.
         self.managing |= (channel.manage.swap(false, Ordering::AcqRel)
             || action == Some(Action::Account))
-            && channel.ready.load(Ordering::Acquire);
-        if self.managing && !self.disabling {
+            && (ready || !self.attached);
+        if self.managing && ready && !self.disabling {
             if present {
                 channel.closing.store(true, Ordering::Release);
             } else if !channel.closing.load(Ordering::Acquire) {
@@ -294,6 +300,34 @@ mod tests {
             Step::Open
         );
     }
+    #[test]
+    fn an_account_launch_during_startup_waits_for_the_owner() {
+        let mut lifecycle = Lifecycle::new();
+        let channel = Channel::new();
+        lifecycle.background();
+        let account = || Some(Action::Account);
+        assert_eq!(lifecycle.tick(&channel, account(), false), Step::Wait);
+        assert!(!channel.account.load(Ordering::Acquire));
+        channel.ready.store(true, Ordering::Release);
+        assert_eq!(lifecycle.tick(&channel, None, false), Step::Wait);
+        assert!(channel.account.swap(false, Ordering::AcqRel));
+        // Another launch while account management is open does not queue a second round.
+        assert_eq!(lifecycle.tick(&channel, account(), false), Step::Wait);
+        channel.ready.store(true, Ordering::Release);
+        assert_eq!(lifecycle.tick(&channel, None, false), Step::Open);
+        assert!(!channel.account.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn disable_during_startup_wins_over_an_account_launch() {
+        let mut lifecycle = Lifecycle::new();
+        let channel = Channel::new();
+        lifecycle.tick(&channel, Some(Action::Account), false);
+        let step = lifecycle.tick(&channel, Some(Action::Disable), false);
+        assert_eq!(step, Step::Exit);
+        assert!(!channel.account.load(Ordering::Acquire));
+    }
+
     #[tokio::test]
     async fn management_detaches_before_a_new_account_can_open() {
         let mut lifecycle = Lifecycle::new();

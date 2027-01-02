@@ -9,30 +9,53 @@ pub struct Handle {
     child: Child,
     id: Option<u32>,
 }
+
+fn close(id: u32) -> bool {
+    Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--timeout",
+            "2",
+            "--dest",
+            "org.freedesktop.Notifications",
+            "--object-path",
+            "/org/freedesktop/Notifications",
+            "--method",
+            "org.freedesktop.Notifications.CloseNotification",
+            &id.to_string(),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+impl Handle {
+    /// notify-send exits once its notification is closed, acted on or expired.
+    fn gone(&mut self) -> bool {
+        self.child.try_wait().ok().flatten().is_some()
+    }
+}
+impl super::Notification for Handle {
+    fn withdraw(&mut self) -> bool {
+        if self.gone() {
+            return true;
+        }
+        if !self.id.is_some_and(close) {
+            return false;
+        }
+        // Closed already, so dropping the handle must not close the ID again.
+        self.id = None;
+        true
+    }
+}
 impl Drop for Handle {
     fn drop(&mut self) {
-        if self.child.try_wait().ok().flatten().is_none() {
+        if !self.gone() {
             let _ = self.child.kill();
             if let Some(id) = self.id {
-                std::thread::spawn(move || {
-                    let _ = Command::new("gdbus")
-                        .args([
-                            "call",
-                            "--session",
-                            "--timeout",
-                            "2",
-                            "--dest",
-                            "org.freedesktop.Notifications",
-                            "--object-path",
-                            "/org/freedesktop/Notifications",
-                            "--method",
-                            "org.freedesktop.Notifications.CloseNotification",
-                            &id.to_string(),
-                        ])
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
-                });
+                std::thread::spawn(move || close(id));
             }
         }
         let _ = self.child.wait();

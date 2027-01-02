@@ -16,6 +16,13 @@ unsafe extern "C" fn planner_action(ticket: *const c_char, snooze: bool) {
 }
 
 pub struct Handle(CString);
+impl super::Notification for Handle {
+    // The notification centre reports no failure to remove a notification.
+    fn withdraw(&mut self) -> bool {
+        unsafe { planner_cancel(self.0.as_ptr()) }
+        true
+    }
+}
 impl Drop for Handle {
     fn drop(&mut self) {
         unsafe { planner_cancel(self.0.as_ptr()) }

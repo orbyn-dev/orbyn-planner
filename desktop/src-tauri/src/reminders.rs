@@ -71,7 +71,58 @@ fn action(ticket: &str, name: &str) {
     }
 }
 
-type Active = HashMap<String, (Instant, platform::Handle)>;
+/// A notification the OS accepted. Dropping it withdraws on a best-effort basis.
+trait Notification {
+    /// True once the notification is no longer shown.
+    fn withdraw(&mut self) -> bool;
+}
+
+const CAPACITY: usize = 128;
+const LIFETIME: Duration = Duration::from_secs(86400);
+
+struct Handles<H>(HashMap<String, (Instant, H)>);
+
+impl<H> Default for Handles<H> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<H: Notification> Handles<H> {
+    /// Keeps the handle when the OS refuses, so the owner's next pulse can try again.
+    fn cancel(&mut self, ticket: &str) -> Result<(), ()> {
+        if let Some((start, handle)) = self.0.get_mut(ticket)
+            && start.elapsed() < LIFETIME
+            && !handle.withdraw()
+        {
+            return Err(());
+        }
+        self.0.remove(ticket);
+        Ok(())
+    }
+
+    /// Drops expired notifications, then the oldest ones until a new reminder fits.
+    /// A reminder that is due matters more than one already shown.
+    fn make_room(&mut self) -> Vec<String> {
+        let mut oldest: Vec<_> = self
+            .0
+            .iter()
+            .map(|(id, (at, _))| (*at, id.clone()))
+            .collect();
+        oldest.sort();
+        let excess = (oldest.len() + 1).saturating_sub(CAPACITY);
+        let mut dropped = Vec::new();
+        for (index, (at, id)) in oldest.into_iter().enumerate() {
+            if index < excess || at.elapsed() >= LIFETIME {
+                self.0.remove(&id);
+                dropped.push(id);
+            }
+        }
+        dropped
+    }
+}
+
+type Active = Handles<platform::Handle>;
 pub struct Channel {
     active: Arc<Mutex<Active>>,
     pulse: Mutex<Option<Instant>>,
@@ -167,7 +218,7 @@ impl Channel {
             match request {
                 Request::Reset => {
                     inbox.lock()?.reset();
-                    handles.clear();
+                    handles.0.clear();
                     observation.store(0, std::sync::atomic::Ordering::Relaxed);
                 }
                 Request::Ack { ticket } if valid(&ticket) => {
@@ -175,26 +226,20 @@ impl Channel {
                 }
                 Request::Cancel { ticket } if valid(&ticket) => {
                     inbox.lock()?.cancel(&ticket);
-                    handles.remove(&ticket);
+                    handles.cancel(&ticket)?;
                 }
                 Request::Show { ticket, epoch } if valid(&ticket) && valid(&epoch) => {
-                    handles.retain(|id, (start, _)| {
-                        if start.elapsed() < Duration::from_secs(86400) {
-                            return true;
-                        }
-                        if let Ok(mut queue) = inbox.lock() {
-                            queue.cancel(id);
-                        }
-                        false
-                    });
-                    if handles.contains_key(&ticket) || handles.len() >= 128 {
+                    if handles.0.contains_key(&ticket) {
                         return Err(());
+                    }
+                    for id in handles.make_room() {
+                        inbox.lock()?.cancel(&id);
                     }
                     inbox.lock()?.arm(&ticket, &epoch)?;
                     match platform::show(&ticket) {
                         Ok(handle) => {
                             observation.store(4, std::sync::atomic::Ordering::Relaxed);
-                            handles.insert(ticket, (Instant::now(), handle));
+                            handles.0.insert(ticket, (Instant::now(), handle));
                             return Ok(json!("accepted"));
                         }
                         Err(status) => {
@@ -221,6 +266,41 @@ impl Channel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Fake(Vec<bool>);
+    impl Notification for Fake {
+        fn withdraw(&mut self) -> bool {
+            self.0.remove(0)
+        }
+    }
+
+    #[test]
+    fn a_refused_withdrawal_keeps_its_handle_for_another_attempt() {
+        let mut handles = Handles::default();
+        handles
+            .0
+            .insert("one".into(), (Instant::now(), Fake(vec![false, true])));
+        assert_eq!(handles.cancel("one"), Err(()));
+        assert!(handles.0.contains_key("one"));
+        assert_eq!(handles.cancel("one"), Ok(()));
+        assert!(handles.0.is_empty());
+        assert_eq!(handles.cancel("one"), Ok(()));
+    }
+
+    #[test]
+    fn a_full_set_gives_up_its_oldest_reminder_for_a_new_one() {
+        let mut handles = Handles::default();
+        let start = Instant::now();
+        for index in 0..CAPACITY {
+            assert!(handles.make_room().is_empty());
+            let at = start + Duration::from_millis(index as u64);
+            handles.0.insert(index.to_string(), (at, Fake(vec![])));
+        }
+        assert_eq!(handles.make_room(), ["0"]);
+        assert_eq!(handles.0.len(), CAPACITY - 1);
+        assert!(handles.make_room().is_empty());
+    }
+
     #[tokio::test]
     async fn owner_mailbox_redelivers_the_head_until_an_owner_acknowledges() {
         use crate::owner::LABEL;
