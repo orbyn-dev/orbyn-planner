@@ -8,13 +8,14 @@ import { useUi } from "../../ui/product/UiProvider";
 import { LedgerList, WeekTable } from "../progress";
 
 interface Props {
+  summary?: string;
   review: Extract<ChatAnswer, { kind: "review" }>;
   ledger: DayLedger;
   at: string;
   live: (row: LedgerRow) => LedgerRow;
 }
 
-export function ReviewCard({ review, ledger, at, live }: Props) {
+export function ReviewCard({ summary, review, ledger, at, live }: Props) {
   const store = useStore();
   const ui = useUi();
   const now = useMinute();
@@ -55,8 +56,8 @@ export function ReviewCard({ review, ledger, at, live }: Props) {
   }
   return (
     <section className="ap-review">
-      <p>{today ? "Today so far" : shortDay(dateOf(review.day))}, at {formatTime(new Date(at))}: {snapshot.done} of {snapshot.planned} planned tasks done, {snapshot.left} left.
-        {" "}{snapshot.unplannedDone.length} more finished that were not planned.</p>
+      {summary ? <p>{summary}</p> : <p>{today ? "Today so far" : shortDay(dateOf(review.day))}, at {formatTime(new Date(at))}: {snapshot.done} of {snapshot.planned} planned tasks done, {snapshot.left} left.
+        {" "}{snapshot.unplannedDone.length} more finished that were not planned.</p>}
       <LedgerList title="Left" rows={rows.filter(r => r.state !== "done")} actions={actions} />
       <LedgerList title="Done" rows={rows.filter(r => r.state === "done")} />
       <LedgerList title="Finished, not planned" rows={snapshot.unplannedDone.map(live)} />

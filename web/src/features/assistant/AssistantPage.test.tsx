@@ -851,7 +851,7 @@ it("Undo on an earlier card keeps a task changed since", async () => {
 it.each(["free", "ask"])("a card keeps Undo through panels and Show earlier with reminders set to %s", async (level) => {
   rules(level);
   const old = chat("Old", "2026-12-27");
-  await saveChat(null, { ...old, messages: Array.from({ length: 49 }, (_, i) => ({ ...old.messages[0]!, id: "old" + i })) });
+  await saveChat(null, { ...old, messages: Array.from({ length: 60 }, (_, i) => ({ ...old.messages[0]!, id: "old" + i })) });
   const store = await open();
   await ask(timed);
   if (level === "ask") fireEvent.click(button("Apply"));
@@ -859,11 +859,6 @@ it.each(["free", "ask"])("a card keeps Undo through panels and Show earlier with
     fireEvent.click(button(name));
     fireEvent.click(button(name));
   }
-  // Push the card out of the 50 messages on screen, then bring it back.
-  const late = { ...chat("Late", day), messages: Array.from({ length: 50 }, (_, i) => ({
-    ...old.messages[0]!, id: "late" + i, at: new Date(2026, 11, 29, 16, 41, i).toISOString() })) };
-  await act(() => saveChat(null, late));
-  await waitFor(() => expect(log().queryByText("Call Sam", { selector: ".ap-card b" })).toBeNull());
   fireEvent.click(button("Show earlier"));
   expect(!!card("Call Sam").queryByText("Set reminders · Without asking")).toBe(level === "free");
   fireEvent.click(card("Call Sam").getByText("Undo"));

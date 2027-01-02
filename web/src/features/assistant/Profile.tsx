@@ -36,7 +36,7 @@ const levels: Record<Level, string> = {
 export function Profile({ value, close }: { value: AssistantIdentity; close: () => void }) {
   const { profile, change } = useAssistantProfile();
   if (!profile) return null;
-  const { rules } = profile;
+  const { rules, paused, schedule, speak } = profile;
   return (
     <aside className="ap-profile" aria-label={"About " + value.name} onKeyDown={e => {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
@@ -44,6 +44,7 @@ export function Profile({ value, close }: { value: AssistantIdentity; close: () 
       <div className="ap-line">
         <button autoFocus className="ghost" aria-label="Back" onClick={close}><Icon name="left" /></button>
         <h2 className="ap-name">About {value.name}</h2>
+        <button className="ghost" onClick={() => change({ paused: !paused })}>{paused ? "Resume" : "Pause"}</button>
       </div>
       <Identity value={value} change={change} />
       <h3 className="ledger-heading">What it may do</h3>
@@ -59,6 +60,29 @@ export function Profile({ value, close }: { value: AssistantIdentity; close: () 
           </label>
         </div>;
       })}
+      <h3 className="ledger-heading">When it speaks first</h3>
+      <div className="ap-line">
+        <span>Messages</span>
+        <label className="ghost ap-reminder">
+          <Icon name="down" small />{speak === "need" ? "When something needs me" : "Never"}
+          <select aria-label="Messages" value={speak} onChange={e => change({ speak: e.target.value === "need" ? "need" : "never" })}>
+            <option value="need">When something needs me</option>
+            <option value="never">Never</option>
+          </select>
+        </label>
+      </div>
+      <small>Never stops only messages before events. Scheduled messages have their own switches.</small>
+      <h3 className="ledger-heading">Scheduled</h3>
+      {(["morning", "evening"] as const).map(key => {
+        const name = key === "morning" ? "Morning plan" : "Evening review";
+        const action = schedule[key] ? "Turn off" : "Turn on";
+        return <div className="ap-line" key={key}>
+          <span>{name}<br /><small>{key === "morning" ? "Weekdays 08:30" : "Every day 18:30"}</small></span>
+          <button className="ghost" aria-label={action + " " + name}
+            onClick={() => change({ schedule: { ...schedule, [key]: !schedule[key] } })}>{action}</button>
+        </div>;
+      })}
+      <small>Pause stops all these messages. Work in Engineering continues.</small>
       <h3 className="ledger-heading">Where it runs</h3>
       <div className="ap-line"><span>{isDesktop() ? "This computer" : "This browser"}</span><small>Only while Planner is open</small></div>
     </aside>

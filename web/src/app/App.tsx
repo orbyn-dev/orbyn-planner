@@ -11,7 +11,7 @@ import { loadSettingsPage, SettingsNavProvider } from "../features/settings";
 import { FirstRun, useFirstRun } from "../features/firstRun";
 import { SearchDialog } from "../features/search";
 import { initialViewFor, memoryPlannerFor, plannerFor } from "../data/local/planners";
-import { StoreProvider, usePlannerSelector } from "../state/store";
+import { StoreProvider, usePlannerSelector, useStore } from "../state/store";
 import type { PlannerState, PlannerStore } from "../core/planner/types";
 import { Toast } from "../ui/primitives/Toast";
 import { useNow } from "../state/clock";
@@ -22,6 +22,8 @@ import { AuthProvider, useAuth, usePlannerAccountId } from "../state/account";
 import type { AuthServices } from "../state/services/auth";
 import { PrefsProvider, usePrefs } from "../state/prefs";
 import { useReminders } from "../state/reminders";
+import { AssistantClock } from "../state/assistantClock";
+import { useAssistantProfile } from "../state/assistantProfile";
 import { useRecordDay } from "../state/dayPlan";
 import { useSubscriptionRefresh } from "../state/subscriptions";
 import { TodayPage } from "../features/today";
@@ -127,7 +129,11 @@ function PlannerEffects() {
   useSubscriptionRefresh();
   useRecordDay();
   useReminders((message) => ui.showToast(message));
-  return null;
+  const store = useStore();
+  const ready = usePlannerSelector(s => s.ready);
+  const { profile } = useAssistantProfile();
+  if (!ready || store.ownerClient || !profile || profile.paused) return null;
+  return profile.speak === "need" || profile.schedule.morning || profile.schedule.evening ? <AssistantClock /> : null;
 }
 
 /** Whole-planner aggregates stay loading until all records are covered. */
