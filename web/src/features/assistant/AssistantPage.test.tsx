@@ -397,7 +397,7 @@ it("deletes all chats only after asking", async () => {
   for (let i = 0; i < 6; i++) await saveChat(null, chat("Question " + i));
   await open();
   navigate("Settings");
-  fireEvent.click(await screen.findByRole("button", { name: "Assistant" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Orb" }));
   const remove = await screen.findByRole("button", { name: "Delete chat history" });
   expect(screen.getByText("Chat history")).toBeVisible();
   await waitFor(() => expect(remove).toBeEnabled());
@@ -799,8 +799,9 @@ it("finds the current conversation without offering to bring it into itself", as
 async function first() {
   localStorage.removeItem(profileKey(null));
   await openToday(undefined, () => now);
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Assistant" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Orb, assistant" }));
   await screen.findByRole("heading", { name: "Meet your assistant" });
+  expect(localStorage.getItem(profileKey(null))).toBeNull();
   expect(screen.queryByRole("log")).toBeNull();
 }
 
@@ -812,6 +813,17 @@ it("opens with Meet your assistant once", async () => {
   navigate("Progress");
   navigate("Assistant");
   expect(await screen.findByRole("log")).toBeVisible();
+});
+
+it("stacks the 72 px face above the name and status in one profile button", async () => {
+  await open();
+  expect(button("About Orb").querySelector(".ap-face + strong + small")).toHaveTextContent("Here");
+  const nodeFs = "node:fs";
+  const fs = await import(/* @vite-ignore */ nodeFs) as { readFileSync(path: string, encoding: "utf8"): string };
+  const css = fs.readFileSync("src/styles/app.css", "utf8");
+  expect(css).toContain(".ap-who .ap-face { width: calc(var(--sp-64) + var(--sp-8)); }");
+  expect(css).toMatch(/\.ap-who h1 \.ghost\s*\{[^}]*flex-direction: column/);
+  expect(css).toMatch(/@media \(max-height: 500px\) \{\s*\.ap-who \.ap-face \{ width: var\(--sp-44\); \}\s*\.ap-who h1 \.ghost \{ flex-direction: row/);
 });
 
 it("someone with earlier chats sees First open once, then all their chats", async () => {

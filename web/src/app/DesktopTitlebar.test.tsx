@@ -1,3 +1,4 @@
+import { DEFAULT_ASSISTANT } from "../state/assistantProfile";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -39,7 +40,7 @@ function registerApp() {
 function publish(over: Partial<ShellChromeSnapshot> = {}) {
   const snapshot: ShellChromeSnapshot = {
     sync: { status: { kind: "local" }, retry: vi.fn(), waiting: [] }, action: null, path: "/today", navigate: vi.fn(), due: 0, unread: 0,
-    openSearch: vi.fn(), account: null, signIn: vi.fn(), sidebarPages: [], assistant: null, ...over,
+    openSearch: vi.fn(), account: null, signIn: vi.fn(), sidebarPages: [], assistant: DEFAULT_ASSISTANT, ...over,
   };
   const entry = registerShellChrome(snapshot);
   cleanups.push(entry.unregister);
@@ -47,7 +48,7 @@ function publish(over: Partial<ShellChromeSnapshot> = {}) {
 }
 
 describe("Windows title row with tabs", () => {
-  it("draws every icon but the mark with Lucide, at the sizes Orbyn Notes uses for the window buttons", async () => {
+  it("draws every icon but the mark and assistant face with Lucide, at the sizes Orbyn Notes uses for the window buttons", async () => {
     registerApp();
     publish();
     render(<DesktopTitlebar />);
@@ -63,7 +64,9 @@ describe("Windows title row with tabs", () => {
     const brand = screen.getByText("Orbyn Planner").parentElement!;
     const drawn = [...screen.getByRole("banner", { name: "Window" }).querySelectorAll("svg")].filter((svg) => !brand.contains(svg));
     expect(drawn.length).toBeGreaterThanOrEqual(8);
-    for (const svg of drawn) expect(svg).toHaveClass("lucide");
+    const face = screen.getByRole("link", { name: "Orb, assistant" }).querySelector(".ap-face");
+    expect(face).toBeTruthy();
+    for (const svg of drawn) if (svg !== face) expect(svg).toHaveClass("lucide");
   });
 
   it("shows the mark and name, and no tabs or profile before the planner is open", async () => {
@@ -117,7 +120,7 @@ describe("Windows title row with tabs", () => {
     const app = publish({ path: "/projects/garden", due: 5, unread: 2 });
     render(<DesktopTitlebar />);
     const tabs = within(screen.getByRole("navigation", { name: "Primary" }));
-    expect(tabs.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Assistant", "Tasks, 5 due", "Calendar", "Projects", "Progress"]);
+    expect(tabs.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Today", "Orb, assistant", "Tasks, 5 due", "Calendar", "Projects", "Progress"]);
     expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
     await userEvent.click(tabs.getByRole("link", { name: "Calendar" }));
     expect(app.navigate).toHaveBeenLastCalledWith("/calendar");
@@ -275,7 +278,8 @@ it("the Windows title bar follows too", () => {
   registerApp();
   const chrome = publish();
   render(<DesktopTitlebar />);
-  const link = screen.getByRole("link", { name: "Assistant" });
+  const link = screen.getByRole("link", { name: "Orb, assistant" });
+  expect(link.querySelector(".ap-face circle")).toHaveAttribute("r", "17");
   const assistant = { name: "Ada", shape: "wide", color: "blue", status: "Needs you" } as const;
   act(() => chrome.update({ ...chrome, assistant }));
   expect(link).toHaveAccessibleName("Ada, assistant, needs you");

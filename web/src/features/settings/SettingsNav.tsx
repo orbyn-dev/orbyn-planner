@@ -1,3 +1,5 @@
+import { useAssistantIdentity } from "../../state/assistantIdentity";
+import { Face } from "../../ui/product/Face";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { hasMacShortcuts } from "../../state/shortcuts";
 import { consumeSettingsTarget, peekSettingsTarget, subscribeSettingsTarget } from "../../state/settingsTarget";
@@ -6,15 +8,29 @@ import type { IconName } from "../../ui/primitives/icons";
 
 export const SETTINGS_CATEGORIES = ["Account", "Planning", "Assistant", "Shortcuts", "Notifications", "Connected apps", "Calendars", "Tags", "Privacy"] as const;
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
-export const SETTINGS_ICONS: Record<SettingsCategory, IconName> = {
-  Account: "user", Planning: "clock", Assistant: "chat", Shortcuts: "keyboard", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
+const SETTINGS_ICONS: Record<Exclude<SettingsCategory, "Assistant">, IconName> = {
+  Account: "user", Planning: "clock", Shortcuts: "keyboard", Notifications: "bell", "Connected apps": "link", Calendars: "cal", Tags: "tag", Privacy: "shield",
 };
 
-export const filterCategories = (find: string): SettingsCategory[] =>
-  SETTINGS_CATEGORIES.filter((category) => (category !== "Shortcuts" || hasMacShortcuts()) && category.toLowerCase().includes(find.trim().toLowerCase()));
+function available(category: SettingsCategory) {
+  return category !== "Shortcuts" || hasMacShortcuts();
+}
+
+export function useCategories(find: string) {
+  const assistant = useAssistantIdentity();
+  const label = (id: SettingsCategory) => id === "Assistant" ? assistant.name : id;
+  const query = find.trim().toLowerCase();
+  const shown = SETTINGS_CATEGORIES.filter(id => available(id) &&
+    (id.toLowerCase().includes(query) || label(id).toLowerCase().includes(query)));
+  const icon = (id: SettingsCategory, small = false) => id === "Assistant"
+    ? <Face {...assistant} /> : <Icon name={SETTINGS_ICONS[id]} small={small} />;
+  const title = (id: SettingsCategory) => id === "Assistant"
+    ? <>{icon(id)}<span className="ap-name">{label(id)}</span></> : id;
+  return { shown, label, icon, title };
+}
 
 function openingCategory(target: ReturnType<typeof peekSettingsTarget>): SettingsCategory {
-  return filterCategories("").find((category) => category === target.category) ?? "Planning";
+  return SETTINGS_CATEGORIES.find((category) => available(category) && category === target.category) ?? "Planning";
 }
 
 interface SettingsNavState {
@@ -54,6 +70,7 @@ export function useSettingsNav(): SettingsNavState {
 export function SettingsSidebar({ collapsed, onBack }: { collapsed: boolean; onBack: () => void }) {
   const { category, setCategory, wanted } = useSettingsNav();
   const [find, setFind] = useState("");
+  const { shown, label, icon } = useCategories(collapsed ? "" : find);
   const [handled, setHandled] = useState(wanted);
   if (wanted !== handled) {
     setHandled(wanted);
@@ -70,10 +87,10 @@ export function SettingsSidebar({ collapsed, onBack }: { collapsed: boolean; onB
         <input placeholder="Find a setting" aria-label="Find a setting" value={find} onChange={(event) => setFind(event.target.value)} />
       </label>
       {/* The rail has no search field, so it cannot be filtered: nothing there could clear it. */}
-      {filterCategories(collapsed ? "" : find).map((name) => (
-        <button key={name} type="button" className={name === category ? "nav on" : "nav"} aria-label={name} aria-current={name === category ? "true" : undefined} onClick={() => setCategory(name)}>
-          <Icon name={SETTINGS_ICONS[name]} />
-          <span className="side-label">{name}</span>
+      {shown.map((name) => (
+        <button key={name} type="button" className={name === category ? "nav on" : "nav"} aria-label={label(name)} aria-current={name === category ? "true" : undefined} onClick={() => setCategory(name)}>
+          {icon(name)}
+          <span className="side-label ap-name">{label(name)}</span>
         </button>
       ))}
     </nav>

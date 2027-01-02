@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateKey, formatTime } from "../../core/planner/dates";
 import { expandEvents } from "../../core/planner/occurrences";
-import { changeNote, readAssistantProfile, useAssistantProfile } from "../../state/assistantProfile";
+import { type AssistantProfile, changeNote, readAssistantProfile, useAssistantProfile } from "../../state/assistantProfile";
 import { useAssistantIdentity, type AssistantIdentity } from "../../state/assistantIdentity";
 import { Face } from "../../ui/product/Face";
 import { useEngineering } from "../../state/engineeringLink";
@@ -40,14 +40,16 @@ export function AssistantPage() {
   const { ledger, week } = useDayPlan();
   const identity = useAssistantIdentity();
   const [started, setStarted] = useState(false);
-  if (!identity) return <FirstOpen key={account} start={() => setStarted(true)} />;
+  const { profile } = useAssistantProfile();
+  if (!profile) return <FirstOpen key={account} start={() => setStarted(true)} />;
   if (!ready || !ledger) return null;
-  return <Conversation key={account ?? "device"} {...{ started, identity, account, chats, saved, ledger, week }} />;
+  return <Conversation key={account ?? "device"} {...{ started, identity, profile, account, chats, saved, ledger, week }} />;
 }
 
 interface Props {
   started: boolean;
   identity: AssistantIdentity;
+  profile: AssistantProfile;
   account: string | null;
   chats: Chat[];
   saved: boolean;
@@ -55,9 +57,8 @@ interface Props {
   week: ReturnType<typeof useDayPlan>["week"];
 }
 
-function Conversation({ started, identity, account, chats, saved, ledger, week }: Props) {
+function Conversation({ started, identity, profile, account, chats, saved, ledger, week }: Props) {
   const store = useStore();
-  const { profile } = useAssistantProfile();
   const { prefs } = usePrefs();
   const messages = useMemo(() => threadOf(chats), [chats]);
   const [anchor, setAnchor] = useState(messages.at(-50)?.id ?? messages[0]?.id);

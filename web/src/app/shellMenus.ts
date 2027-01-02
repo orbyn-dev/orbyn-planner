@@ -34,7 +34,7 @@ const colours: Record<ListColour, string> = { c1: "Blue", c2: "Green", c3: "Purp
 
 // planner-mac-shortcuts.html v1, mac-menu-tabs through mac-menu-dark.
 export function menuItems(target: Target, action: (id: ShortcutId) => Run | undefined, store: PlannerStore,
-  router: ReturnType<typeof useRouter>, ui: ReturnType<typeof useUi>, assistant?: string): ContextItem[] {
+  router: ReturnType<typeof useRouter>, ui: ReturnType<typeof useUi>, assistant: string): ContextItem[] {
   const state = store.getState();
   const shortcuts = getShortcuts();
   const hint = (id: ShortcutId) => ({ shortcut: shortcutText(id, shortcuts), ariaKeys: ariaShortcut(shortcuts[id]) });
@@ -63,7 +63,7 @@ export function menuItems(target: Target, action: (id: ShortcutId) => Run | unde
       view("As List", "tasks-list"), view("As Board", "tasks-board"), "-", completed()];
     case "/calendar": return [item("Open Calendar", "calendar"), "-", event(), item("Go to today", "calendar-today"), "-",
       view("Month", "calendar-month"), view("Week", "calendar-week"), view("Day", "calendar-day"), view("Agenda", "calendar-agenda"), "-", manage()];
-    case "/assistant": return [item("Open " + (assistant ?? "Assistant"), "assistant")];
+    case "/assistant": return [item("Open " + assistant, "assistant")];
     case "/progress": return [item("Open Progress", "progress")];
     case "/projects": return [item("Open Projects", "projects"), "-", project(), "-", view("Active", "projects-active"), view("Done", "projects-done")];
     case "back": case "forward": {

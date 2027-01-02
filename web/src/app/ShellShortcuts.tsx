@@ -108,7 +108,7 @@ export function ShellShortcuts({ setup, newEvent, children }: { setup: boolean; 
   if (!mac) return children;
   const trigger: ContextType<typeof ShellMenuContext> = (label, target, selected) => {
     if (setup || overlay || locked) return {};
-    const handlers = bind(label, () => isRecordingShortcut() ? [] : menuItems(target, action, store, router, ui, assistant?.name));
+    const handlers = bind(label, () => isRecordingShortcut() ? [] : menuItems(target, action, store, router, ui, assistant.name));
     return {
       draggable: false,
       onContextMenu: handlers.onContextMenu,

@@ -20,7 +20,7 @@ export interface ShellChromeSnapshot {
   /** Tasks due today or earlier, beside the Tasks tab. */
   due: number;
   unread: number;
-  assistant: AssistantIdentity | null;
+  assistant: AssistantIdentity;
   openSearch: () => void;
   /** Who is signed in, or null for the planner of this device alone. */
   account: { name?: string; email: string } | null;
@@ -44,8 +44,8 @@ function sameSync(a: ShellChromeSync, b: ShellChromeSync): boolean {
 
 const same = (a: ShellChromeSnapshot, b: ShellChromeSnapshot): boolean =>
   a.sidebarPages.length === b.sidebarPages.length && a.sidebarPages.every((page, i) => page === b.sidebarPages[i])
-  && a.assistant?.name === b.assistant?.name && a.assistant?.shape === b.assistant?.shape
-  && a.assistant?.color === b.assistant?.color && a.assistant?.status === b.assistant?.status
+  && a.assistant.name === b.assistant.name && a.assistant.shape === b.assistant.shape
+  && a.assistant.color === b.assistant.color && a.assistant.status === b.assistant.status
   && sameSync(a.sync, b.sync) && a.action === b.action && a.path === b.path && a.navigate === b.navigate && a.due === b.due && a.unread === b.unread
   && a.openSearch === b.openSearch && a.signIn === b.signIn && a.account?.name === b.account?.name && a.account?.email === b.account?.email;
 

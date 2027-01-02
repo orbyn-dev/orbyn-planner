@@ -4,6 +4,8 @@ import { forgetAssistantProfile, load, profileKey, save, subscribe } from "./ass
 
 export { forgetAssistantProfile };
 
+export const DEFAULT_ASSISTANT = { name: "Orb", shape: "round", color: "ink", status: "Here" } as const;
+
 export type Level = "free" | "ask" | "say" | "me";
 
 const MAX_NOTES = 50;
@@ -27,9 +29,9 @@ function level(value: unknown): Level {
 function normalize(value: Partial<AssistantProfile>): AssistantProfile {
   const { name, shape, color, rules, schedule, ran, notes } = value;
   return {
-    name: typeof name === "string" && name.trim() ? [...name.trim()].slice(0, 16).join("").trimEnd() : "Orb",
-    shape: shape === "soft" || shape === "wide" || shape === "drop" ? shape : "round",
-    color: color === "blue" || color === "green" || color === "violet" || color === "orange" ? color : "ink",
+    name: typeof name === "string" && name.trim() ? [...name.trim()].slice(0, 16).join("").trimEnd() : DEFAULT_ASSISTANT.name,
+    shape: shape === "soft" || shape === "wide" || shape === "drop" ? shape : DEFAULT_ASSISTANT.shape,
+    color: color === "blue" || color === "green" || color === "violet" || color === "orange" ? color : DEFAULT_ASSISTANT.color,
     rules: { remind: level(rules?.remind), move: level(rules?.move) },
     speak: value.speak === "need" ? "need" : "never",
     paused: value.paused === true,

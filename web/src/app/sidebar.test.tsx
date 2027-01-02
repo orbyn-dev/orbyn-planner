@@ -47,7 +47,7 @@ describe("desktop shell: top-row toggle and 48 px rail", () => {
     expect(screen.queryByText("Navigation")).toBeNull();
     expect(screen.getByText("Appearance")).toBeInTheDocument();
     const tabs = within(screen.getByRole("navigation", { name: "Tabs" }));
-    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Today", "Assistant", "Tasks", "Calendar"]);
+    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Today", "Orb", "Tasks", "Calendar"]);
     expect(tabs.getByRole("button", { name: "Search" })).toBeInTheDocument();
     await userEvent.click(tabs.getByRole("link", { name: "Today" }));
     await userEvent.click(await screen.findByRole("button", { name: "Menu" }));
