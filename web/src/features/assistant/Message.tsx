@@ -33,8 +33,8 @@ export function Starters({ send, unknown, connected }: { send: Send; unknown?: b
   );
 }
 
-export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query, undoable, keep }: {
-  undoable?: Saved; keep: Keep;
+export function Message({ message, day, ledger, send, active, connected, writing, retry, list, open, query, changeRule, undoable, keep }: {
+  changeRule: (button: HTMLButtonElement) => void; undoable?: Saved; keep: Keep;
   list: Conversation[]; open: (c: Conversation) => void; query?: string;
   day?: string; connected: boolean; writing: boolean; retry: () => void;
   active?: { plan: Plan; edit: Edit }; message: ChatMessage; ledger: DayLedger; send: Send }) {
@@ -66,6 +66,7 @@ export function Message({ message, day, ledger, send, active, connected, writing
       {answer?.kind === "text" && <>
         {answer.steps.map((step, i) => <small key={i}>{step}</small>)}
         <div className="ap-answer">{highlight(answer.text, query)}{writing && <span className="ap-caret" />}</div>
+        {answer.changeRule && <button className="ghost" onClick={e => changeRule(e.currentTarget)}>Change this</button>}
         {!writing && answer.end === "stopped" && <small>You stopped this answer.</small>}
         {!writing && answer.end === "failed" && <div className="ap-line ap-failure">
           <span>{answer.error}</span>

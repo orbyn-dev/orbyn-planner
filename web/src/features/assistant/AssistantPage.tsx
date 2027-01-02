@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateKey, formatTime } from "../../core/planner/dates";
 import { expandEvents } from "../../core/planner/occurrences";
+import { useAssistantProfile } from "../../state/assistantProfile";
 import { useAssistantIdentity, type AssistantIdentity } from "../../state/assistantIdentity";
 import { Face } from "../../ui/product/Face";
 import { useEngineering } from "../../state/engineeringLink";
@@ -28,7 +29,8 @@ import { AssistantDayPanel } from "./DayPanel";
 import type { Plan, Saved } from "./ProposalCard";
 import { readIntent } from "./intent";
 import { Message, Starters } from "./Message";
-import type { Applied } from "./applyProposal";
+import { applyProposal, type Applied } from "./applyProposal";
+import { decide, refusal } from "./rules";
 import { proposeAdd, proposePlan } from "./proposal";
 
 export function AssistantPage() {
@@ -54,6 +56,7 @@ interface Props {
 
 function Conversation({ started, identity, account, chats, saved, ledger, week }: Props) {
   const store = useStore();
+  const { profile } = useAssistantProfile();
   const { prefs } = usePrefs();
   const messages = useMemo(() => threadOf(chats), [chats]);
   const [limit, setLimit] = useState(50);
@@ -138,7 +141,7 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   }
 
   function keep(message: ThreadMessage, plan: Plan, applied?: Applied) {
-    setUndoable(all => ({ ...all, [message.id]: applied && { applied } }));
+    setUndoable(all => ({ ...all, [message.id]: applied && { applied, automatic: false } }));
     if (current?.message === message.id) setActive({ ...current, plan });
     write(message, plan);
   }
@@ -199,8 +202,40 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     }
   }
 
+  async function saveNow(plan: Plan) {
+    let applied: Applied | undefined;
+    try {
+      applied = applyProposal(store, plan.value);
+      await store.flush?.();
+      if (store.getState().persistence.status === "ok" && applied.taskIds.length === plan.value.rows.length) return applied;
+    } catch {
+      // Keep the proposal open for a manual retry.
+    }
+    applied?.undo();
+  }
+
+  /** The answer from local rules, saved at once when the person's rules allow it. */
+  async function settle(id: string, ask: string, now: Date, fresh: boolean): Promise<ChatAnswer> {
+    const local = answer(ask, now);
+    if (!profile || local.kind !== "proposal") return local;
+    const decision = decide(profile, local.value, "typed", now);
+    if (decision === "refuse") {
+      return { kind: "text", text: refusal(profile, local.value), steps: [], proposal: null, end: "done", changeRule: true };
+    }
+    if (decision === "apply" && fresh && store.getState().persistence.status === "ok") {
+      const applied = await saveNow(local);
+      if (applied) {
+        const plan: Plan = { ...local, state: "saved" };
+        setActive({ message: id, plan });
+        setUndoable(all => ({ ...all, [id]: { applied, automatic: true } }));
+        return plan;
+      }
+    }
+    return local;
+  }
+
   async function send(ask: string, original?: ThreadMessage) {
-    if (cancel.current) return;
+    if (cancel.current || !profile) return;
     if (document.activeElement !== input.current?.nextElementSibling) input.current?.focus();
     setStream(undefined);
     const now = new Date(store.nowIso());
@@ -219,11 +254,11 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
     let provider = asking && connected && connection?.provider;
     const initial: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
     const messageId = retry?.id ?? crypto.randomUUID();
-    const withoutModel = (): ChatAnswer => refs?.length
-      ? { ...initial, end: "failed", settings: true, error: "I need a model for that. Connect one in Settings." }
-      : answer(ask, now);
+    const withoutModel = () => refs?.length
+      ? { ...initial, end: "failed" as const, settings: true, error: "I need a model for that. Connect one in Settings." }
+      : settle(messageId, ask, now, !original);
     const message: ChatMessage = { id: messageId, at, ask, ...(refs?.length ? { refs } : {}),
-      answer: provider || waiting ? initial : withoutModel() };
+      answer: provider || waiting ? initial : await withoutModel() };
     const letters = Array.from(ask.trim());
     const name = letters.length > 34 ? letters.slice(0, 34).join("") + "…" : ask.trim();
     const written = changeChat(account, id, current => {
@@ -256,14 +291,14 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
       provider = !!status?.connected && status.provider;
       if (!provider) {
         cancel.current = null;
-        await keep(withoutModel());
+        await keep(await withoutModel());
         setStream(undefined);
         return;
       }
     }
     if (!provider) return;
     const view = plannerView(store.getState(), parse(load(dayPlanKey(account))));
-    cancel.current = startTurn(ask, earlier, now, view, provider, update, broughtIn);
+    cancel.current = startTurn(ask, earlier, now, view, profile, provider, update, broughtIn);
   }
 
   // Keep the final text on screen while the chat transaction catches up.
@@ -278,8 +313,9 @@ function Conversation({ started, identity, account, chats, saved, ledger, week }
   function renderMessage(m: ThreadMessage, previous?: ThreadMessage, query?: string) {
     return <Message key={m.id} message={display(m)} day={previous?.day !== m.day ? m.day : undefined}
       list={list} open={open} query={query} connected={connected} writing={!!writing && stream?.id === m.id}
-      retry={() => send(m.ask, m)} undoable={undoable[m.id]} keep={(plan, applied) => keep(m, plan, applied)}
-      active={current?.message === m.id ? { plan: current.plan, edit } : undefined}
+      retry={() => send(m.ask, m)} changeRule={button => { opener.current = button; setPanel("profile"); }}
+      undoable={undoable[m.id]} keep={(plan, applied) => keep(m, plan, applied)}
+      active={current?.message === m.id ? { ...current, edit } : undefined}
       ledger={ledger} send={send} />;
   }
 

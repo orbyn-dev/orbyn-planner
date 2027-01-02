@@ -9,7 +9,7 @@ export type ChatAnswer =
   | { kind: "review"; day: string; ledger?: DayLedger; week?: WeekDay[] }
   | { kind: "proposal"; value: Proposal; state: ProposalState }
   | { kind: "unknown" }
-  | { kind: "text"; error?: string; settings?: boolean; steps: string[]; text: string; end: "done" | "stopped" | "failed";
+  | { kind: "text"; changeRule?: boolean; error?: string; settings?: boolean; steps: string[]; text: string; end: "done" | "stopped" | "failed";
       proposal: { value: Proposal; state: ProposalState } | null };
 export interface ChatMessage { id: string; at: string; ask: string; refs?: string[]; answer: ChatAnswer | null }
 export interface Chat { id: string; name: string; createdAt: string; updatedAt: string; messages: ChatMessage[] }
@@ -36,7 +36,8 @@ function repeat(v: unknown) {
 
 function proposal(v: unknown) {
   if (!object(v) || !object(v.value) || !date(v.value.day) || !count(v.value.skippedRepeating)) return false;
-  return (v.state === "open" || v.state === "saved" || v.state === "discarded")
+  return (v.value.wholeDay === undefined || typeof v.value.wholeDay === "boolean")
+    && (v.state === "open" || v.state === "saved" || v.state === "discarded")
     && list(v.value.rows, r => object(r) && string(r.id) && string(r.title) && optional(r.projectId)
       && due(r.due) && due(r.wasDue) && (r.reminder === null || count(r.reminder))
       && (r.create === null ? string(r.taskId) : r.taskId === null && object(r.create) && optional(r.create.listId)
@@ -57,7 +58,8 @@ function answer(a: unknown) {
       && (a.week === undefined || list(a.week, d => object(d) && date(d.day)
         && ((count(d.planned) && count(d.done)) || (d.planned === null && d.done === null))));
     case "proposal": return proposal(a);
-    case "text": return (a.error === undefined || string(a.error)) && (a.settings === undefined || typeof a.settings === "boolean")
+    case "text": return (a.changeRule === undefined || typeof a.changeRule === "boolean")
+      && (a.error === undefined || string(a.error)) && (a.settings === undefined || typeof a.settings === "boolean")
       && list(a.steps, string) && string(a.text) && (a.end === "done" || a.end === "stopped" || a.end === "failed")
       && (a.proposal === null || proposal(a.proposal));
     default: return false;

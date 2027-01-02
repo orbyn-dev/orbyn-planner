@@ -57,14 +57,16 @@ export function proposePlan(
     }
     if (row.due === day) row.reminder = null;
   }
-  return { day, rows, skippedRepeating };
+  return { day, rows, skippedRepeating, wholeDay: true };
 }
 
 export function proposeAdd(
   text: string, remind: boolean, now: Date, lists: readonly TaskList[], weekStart: WeekStart,
 ): Proposal {
   const input = text.replace(/^\s*(?:remind\s+me(?:\s+to)?|add)\b\s*/i, "");
-  const { title, due, ...create } = parseQuickAdd(input, now, lists, weekStart);
+  const { title: raw, due, ...create } = parseQuickAdd(input, now, lists, weekStart);
+  const title = raw.replace(/^\p{L}/u, letter =>
+    /^\p{Lu}/u.test(raw.slice(letter.length)) ? letter : letter.toLocaleUpperCase());
   return {
     day: due ? dueDayKey(due) : dateKey(now),
     rows: [{

@@ -2,6 +2,8 @@ import { dateKey } from "../../core/planner/dates";
 import type { ChatAnswer, ChatMessage } from "../../state/assistantChats";
 import { channel, failure, reply, send, stop, type Provider } from "../../state/assistantModel";
 import { planTitles, type Conversation } from "../../state/conversations";
+import type { AssistantProfile } from "../../state/assistantProfile";
+import { decide, refusal } from "./rules";
 import { UNKNOWN_ANSWER } from "./answers";
 import { bytes, runTool, type PlannerView } from "./modelTools";
 
@@ -44,7 +46,7 @@ export function contextFor(history: ChatMessage[], now: Date, refs: Conversation
 }
 
 export function startTurn(message: string, history: ChatMessage[], now: Date, planner: PlannerView,
-  provider: Provider, update: (answer: TextAnswer, finished: boolean) => void, refs: Conversation[] = []) {
+  profile: AssistantProfile, provider: Provider, update: (answer: TextAnswer, finished: boolean) => void, refs: Conversation[] = []) {
   const turn = crypto.randomUUID();
   let answer: TextAnswer = { kind: "text", text: "", steps: [], proposal: null, end: "stopped" };
   let ended = false;
@@ -63,12 +65,19 @@ export function startTurn(message: string, history: ChatMessage[], now: Date, pl
     switch (event.type) {
       case "done": case "stopped": return finish(event.type);
       case "failed": return finish("failed", failure(provider, event.reason), ["Key", "Model", "Store"].includes(event.reason));
-      case "text": answer = { ...answer, text: answer.text + event.delta }; break;
+      case "text":
+        if (!answer.changeRule) answer = { ...answer, text: answer.text + event.delta };
+        break;
       case "tool": {
         const { content, step, proposal } = runTool(event.name, event.arguments, planner, now);
         if (step) answer = { ...answer, steps: [...answer.steps, step] };
-        if (proposal) answer = { ...answer, proposal: { value: proposal, state: "open" } };
-        void reply(turn, event.callId, content).catch(cancel);
+        if (proposal && decide(profile, proposal, "model", now) === "refuse") {
+          answer = { ...answer, changeRule: true, text: refusal(profile, proposal), proposal: null };
+          void reply(turn, event.callId, "Nothing proposed. Nothing saved.").catch(cancel);
+        } else {
+          if (proposal) answer = { ...answer, proposal: { value: proposal, state: "open" } };
+          void reply(turn, event.callId, content).catch(cancel);
+        }
         break;
       }
     }

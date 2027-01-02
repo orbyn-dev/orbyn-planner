@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { isDesktop } from "../../lib/platform";
 import type { AssistantIdentity } from "../../state/assistantIdentity";
-import { useAssistantProfile } from "../../state/assistantProfile";
+import { useAssistantProfile, type Level } from "../../state/assistantProfile";
 import { Icon } from "../../ui/primitives/Icon";
 import { colors, Face, shapes } from "../../ui/product/Face";
 
@@ -29,8 +29,14 @@ export function Identity({ value, change }: { value: AssistantIdentity; change: 
   );
 }
 
+const levels: Record<Level, string> = {
+  free: "Without asking", ask: "Ask me first", say: "Only when I say so", me: "Leave it to me",
+};
+
 export function Profile({ value, close }: { value: AssistantIdentity; close: () => void }) {
-  const { change } = useAssistantProfile();
+  const { profile, change } = useAssistantProfile();
+  if (!profile) return null;
+  const { rules } = profile;
   return (
     <aside className="ap-profile" aria-label={"About " + value.name} onKeyDown={e => {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
@@ -40,6 +46,19 @@ export function Profile({ value, close }: { value: AssistantIdentity; close: () 
         <h2 className="ap-name">About {value.name}</h2>
       </div>
       <Identity value={value} change={change} />
+      <h3 className="ledger-heading">What it may do</h3>
+      {(["remind", "move"] as const).map(key => {
+        const name = key === "remind" ? "Set reminders" : "Move tasks";
+        return <div className="ap-line" key={key}>
+          <span>{name}</span>
+          <label className="ghost ap-reminder">
+            <Icon name="down" small />{levels[rules[key]]}
+            <select aria-label={name} value={rules[key]} onChange={e => change({ rules: { ...rules, [key]: e.target.value as Level } })}>
+              {Object.entries(levels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </label>
+        </div>;
+      })}
       <h3 className="ledger-heading">Where it runs</h3>
       <div className="ap-line"><span>{isDesktop() ? "This computer" : "This browser"}</span><small>Only while Planner is open</small></div>
     </aside>

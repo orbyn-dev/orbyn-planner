@@ -33,7 +33,7 @@ describe("applying a proposal", () => {
     const created = applyProposal(store, add);
     const id = created.taskIds[0]!;
     expect(get(id)).toMatchObject({
-      title: "pay rent", due: today + "T15:00", reminder: 0, listId: home.id,
+      title: "Pay rent", due: today + "T15:00", reminder: 0, listId: home.id,
       priority: "high", repeat: { start: today, skipped: [], repeat: add.rows[0]!.create!.repeat },
     });
     expect(created.undo()).toEqual({ restored: 1, kept: 0 });
